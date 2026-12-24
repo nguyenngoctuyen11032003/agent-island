@@ -1,4 +1,4 @@
-import { heldNotice, noticeTarget } from "../core/notice-peek";
+import { heldNotice, noticeTarget, stillLive } from "../core/notice-peek";
 import { MotionConfig, useReducedMotion } from "motion/react";
 import { shouldReduceMotion } from "../core/prefs";
 import { isWide, onWide, requestLive, setPinner } from "./liveBus";
@@ -38,7 +38,8 @@ import { ReminderNotice, reminderOf } from "./calendar/ReminderNotice";
 import { api } from "./ipc-ns";
 import { currentHoverDelay, HOVER_CLOSE_MS, onHoldChange, SOFT_CLOSE_MS } from "./live-motion";
 import { hardSaving, powerOf } from "../core/power";
-import { insideIsland, isWindowExit, wantMouse } from "../core/hit-zone";
+import { insideIsland, isWindowExit, screenPoint, wantMouse } from "../core/hit-zone";
+import { heldCap, TabHold } from "./island/tab-hold";
 import { HIT_RETEST_EVENT, useHitRetest } from "./island/useHitRetest";
 import { useIslandShape } from "./island/useIslandShape";
 import { TAB_GRACE_MS, tabMemory } from "./island/tab-memory";
@@ -160,6 +161,7 @@ export function App() {
   const [peeking, setPeeking] = useState(false);
   const noticeUp = useRef(false);
   const heldRef = useRef<Activity | null>(null);
+  const waitRef = useRef<Activity | null>(null); // thẻ chờ người đang nằm dưới con trỏ
   const [openSession, setOpenSession] = useState<{ id: string | null; n: number }>({ id: null, n: 0 });
   const [view, setView] = useState<View>("home");
   const consumeSession = useCallback(() => setOpenSession((o) => (o.id ? { id: null, n: o.n } : o)), []);
@@ -193,7 +195,7 @@ export function App() {
   // Chuột xuyên qua phần trong suốt: chỉ bật bắt chuột khi con trỏ nằm trên island.
   useEffect(() => {
     const move = (e: MouseEvent) => {
-      lastMouse.current = { sx: e.screenX, sy: e.screenY };
+      lastMouse.current = screenPoint(e, window);
       // Orb / ẩn (ux-smart-ui): dò chuột theo hình tròn của Orb; ẩn thì không bắt chuột.
       if (orbUi.current.hidden || orbUi.current.active) {
         if (orbDragState.active) return;
@@ -261,6 +263,9 @@ export function App() {
       // i-live: đang Live, không ghim, chuột rời island đã mở ⇒ thu về Orb (Live tiếp tục), không đứng mở đè lên việc đang làm.
       if (!inside && shown.current.expanded && !pinnedRef.current && decideCollapse(decisionHolds(), "hover-timeout") === "to-orb") { requestCollapseRef.current("hover-timeout"); return; }
       if (inside && noticeUp.current) { setPeeking(true); return; }
+      // Thông báo vừa tắt dưới con trỏ đứng yên: khung còn đang co nên `inside` tính theo hình cũ. Xét lại theo cỡ ĐÍCH (.iv-frame) trước khi bung.
+      const frame = inside && !orbUi.current.active ? boxRef.current?.parentElement?.getBoundingClientRect() : undefined, m = lastMouse.current;
+      if (frame && m && !insideIsland(frame, m.sx - window.screenX, m.sy - window.screenY, true, hotzoneRef.current)) { insideRef.current = false; setInside(false); void window.island.invoke("island:hit", false); return; }
       setHoverOpen(inside); setPeeking(false);
     }, d);
     return () => clearTimeout(t);
@@ -269,6 +274,11 @@ export function App() {
   useEffect(() => { void window.island.invoke("island:pinned", pinned); void window.island.invoke("island:hit", inside); if (!pinned) void window.island.invoke("island:keyboard", false); }, [pinned]);
   // Báo main chuột đang trên island để nó dò con trỏ rời (không dò khi nhàn rỗi).
   useEffect(() => { void window.island.invoke("island:inside", inside); }, [inside]);
+  // Bấm tab dock sang trang thấp hơn: giữ chiều cao để dock không tụt khỏi con trỏ (island/tab-hold.ts). Ghim cứng thì không cần.
+  const [tabHeld, setTabHeld] = useState(0);
+  const [tabHold] = useState(() => new TabHold(setTabHeld));
+  useLayoutEffect(() => tabHold.view(view), [view, tabHold]);
+  useEffect(() => tabHold.pointer(inside), [inside, tabHold]);
   // Cửa sổ island không nhận focus (focusable: false): bấm vào ô nhập thì phải xin bàn phím trước, nếu không chữ gõ đi thẳng vào ứng dụng khác.
   // Chặn ở một chỗ cho mọi ô nhập trong island (ghi chú, Tập trung, trợ lý, khởi chạy...); các ô đã tự xin thì xin lại vô hại.
   useEffect(() => {
@@ -472,11 +482,13 @@ export function App() {
   useEffect(() => { if (!pinned && !hoverOpen && !holdOpen && !keepRef.current && !ocOpen) { const t = setTimeout(() => { if (!keepRef.current) { setView("home"); tabMemory.clear(); } }, TAB_GRACE_MS); return () => clearTimeout(t); } }, [pinned, hoverOpen, holdOpen, keepTick, ocOpen]); // keepRef đọc lúc hẹn giờ nổ: Orb vừa bật (thu do bỏ ghim/chuột rời lúc Live) thì giữ cây trợ lý, không về trang chủ làm Live biến mất
   const heldNow = heldNotice(heldRef.current, arb?.mode === "notice" ? arb.primary : undefined, peeking && !expanded);
   heldRef.current = heldNow;
-  const primary = heldNow ?? arb?.primary;
+  const stay = inside && !expanded ? stillLive(waitRef.current, [arb?.primary, arb?.secondary, ...(arb?.queue ?? [])]) : undefined;
+  const primary = stay ?? heldNow ?? arb?.primary;
   // Bung ra rồi (nhấp) hoặc thông báo chờ người đã xong: thôi xem trước.
   useEffect(() => { if (peeking && (expanded || !heldNow)) setPeeking(false); }, [peeking, expanded, !heldNow]);
   const mode: Mode = expanded ? "expanded" : arb?.mode === "notice" || heldNow ? "notice" : "pill";
   noticeUp.current = mode === "notice";
+  waitRef.current = inside && mode === "notice" && primary?.persistent && primary.moduleId === "agents" ? primary : null;
   // Nội dung thật sự dựng: đang ở đĩa/orb thì rỗng, trừ khi phải giữ trợ lý (ẩn).
   // Bóng trò chuyện vừa mở: chờ Orb hiện rồi mới dựng cây trợ lý (ẩn) dưới đĩa, để đĩa đang co không lộ một mảng giao diện trợ lý. Cây đã dựng thì giữ nguyên.
   const treeUp = useRef(false);
@@ -531,8 +543,8 @@ export function App() {
   // Bấm viên thuốc/thông báo: ghim mềm (tự thu khi chuột rời). hoverOpen không đủ: đang có thông báo thì nó bị chặn.
   const openFromClick = () => pin("click-open");
   // Bấm hoạt động trên island thu gọn (viên thuốc / thông báo): mở đúng trang của nó.
-  const openActivity = (a?: Activity) => {
-    ackActivity(a); // nhấp = đã đọc (hộp thư + huy hiệu)
+  const openActivity = (a?: Activity, ack = true) => {
+    if (ack) ackActivity(a); // nhấp = đã đọc (hộp thư + huy hiệu)
     const n = notifOf(a);
     if (n) {
       // Thông báo Windows: mở app đã gửi; không mở được (không có app / không phải Windows) thì mở trang Thông báo.
@@ -547,6 +559,13 @@ export function App() {
     else if (a) setView("home"); // trong ân hạn giữ tab (TAB_GRACE_MS) `view` còn là tab cũ: hoạt động không có trang riêng vẫn phải mở trang chủ
     openFromClick();
   };
+  // AG-01: thẻ agent mở đúng phiên NÓ đang hiện (chủ của yêu cầu đầu hàng), không phải hoạt động đang đứng đầu trọng tài.
+  // Thẻ đã tự gửi "đã xem" cho phiên đó; không đánh dấu phiên nào khác.
+  const openSessionCard = (a: Activity, sid: string) =>
+    openActivity((a.data as { sessionId?: string } | undefined)?.sessionId === sid ? a : { ...a, key: `wait:${sid}`, data: { sessionId: sid } }, false);
+  const openAgents = () => { setView("agents"); setOpenSession((o) => ({ id: null, n: o.n + 1 })); openFromClick(); };
+  // Bấm chip / icon hộp thư trên viên thuốc: mở thẳng hộp thư (không đánh dấu đã đọc hoạt động đang hiện).
+  const openInbox = () => { if (findTab("inbox")) setView("inbox"); openFromClick(); };
   // Tab Trợ lý: nới khung (cửa sổ lớn trước, thu nhỏ sau khi hoạt ảnh co lại xong để không bị cắt).
   const [aiWide, setAiWide] = useState(isWide);
   useEffect(() => onWide(setAiWide), []);
@@ -554,6 +573,7 @@ export function App() {
   const tallMax = tallMaxOf({ winH, availH: window.screen?.availHeight || 0, floor: MAX_H, hardMax: SIZE.wideMaxH, screenShare: SIZE.wideScreenShare });
   useEffect(() => {
     void window.island.invoke("island:expanded", mode === "expanded");
+    if (mode !== "expanded") tabHold.release();
     // Thu lại (kể cả do rời chuột): trả bàn phím cho ứng dụng khác, ô nhập đã biến mất.
     if (mode !== "expanded") void window.island.invoke("island:keyboard", false);
   }, [mode]);
@@ -565,9 +585,11 @@ export function App() {
     if (!n) return;
     const measure = () => { const kids = Array.from(n.children) as HTMLElement[]; setNoticeH(noticeHeightOf(kids.map((k) => k.offsetHeight))); setNoticeTerm(!!n.querySelector(".pq-term, .nd")); };
     const ro = new ResizeObserver(measure);
-    for (const k of Array.from(n.children)) ro.observe(k);
-    measure();
-    return () => ro.disconnect();
+    const watch = () => { ro.disconnect(); for (const k of Array.from(n.children)) ro.observe(k); measure(); };
+    const mo = new MutationObserver(watch);
+    mo.observe(n, { childList: true });
+    watch();
+    return () => { ro.disconnect(); mo.disconnect(); };
   }, [mode, cmode, snap?.permissions.length, snap?.permissions[0]?.id, primary?.key, primary?.createdAt, peeking]);
 
   // Viên thuốc co giãn theo nội dung (như Dynamic Island): đo bề rộng tự nhiên của từng phần, không để khoảng trống thừa.
@@ -613,15 +635,16 @@ export function App() {
   const peek = peekOf(primary);
 
   // Kích thước theo ba trạng thái.
-  const pillHas = (snap?.sessions ?? []).some((x) => x.state !== "ended") || ((snap?.settings.modules.inbox === true && (snap.data.inbox as InboxSnapData | undefined)?.counts?.unread) || 0) > 0;
-  const pillW = pillWidth(pillNat, { hasPrimary: !!arb?.primary, hasContent: pillHas, hasSecondary: !!arb?.secondary, notchWidth: layout.notchWidth });
-  const bubbleSize = bubblesOn ? viewSize("bubbles", { widthAvailable: Math.max(0, winW - 24), secondaryW: bubbleSec, ...(bubbleNat ? { naturalW: bubbleNat } : {}) }) : null;
+  const inboxOn = snap?.settings.modules.inbox === true;
+  const ibx = inboxOn ? (snap.data.inbox as InboxSnapData | undefined) : undefined;
+  const pillW = pillWidth(pillNat, { hasPrimary: !!arb?.primary, hasSecondary: !!arb?.secondary, notchWidth: layout.notchWidth });
   const ts = readTextScale();
+  const bubbleSize = bubblesOn ? viewSize("bubbles", { widthAvailable: Math.max(0, winW - 24), bubbleH: pillHeightFor(ts, SIZE.pillH), secondaryW: bubbleSec, ...(bubbleNat ? { naturalW: bubbleNat } : {}) }) : null;
   const pillH = pillHeightFor(ts, SIZE.pillH), noticeH2 = noticeHeightFor(ts, SIZE.noticeH), permMaxH = permMaxHeightFor(ts, winH, SIZE.permMaxH);
   const size = orb.view.disc ? { w: ORB_BODY, h: ORB_BODY, r: ORB_BODY / 2 } : bubbleSize ? { w: bubbleSize.w, h: bubbleSize.h, r: bubbleSize.r } : mode === "pill" ? { w: pillW, h: pillH, r: SIZE.pillH / 2 }
     : mode === "notice" ? (perms.length ? { w: SIZE.panelW, h: even(Math.min(permMaxH, Math.max(128, noticeH))), r: 28 } : noticeTerm ? { w: SIZE.panelW, h: even(Math.min(permMaxH, Math.max(noticeH2, noticeH))), r: 28 } : { w: SIZE.noticeW, h: noticeH2, r: noticeH2 / 2 })
     : tall ? { w: page === "assistant" ? wideWidth(SIZE.wideW, winW) : SIZE.panelW, h: even(Math.min(tallMax, Math.max(150, contentH))), r: 32 }
-    : { w: SIZE.panelW, h: even(Math.min(MAX_H, Math.max(150, contentH))), r: 32 };
+    : { w: SIZE.panelW, h: even(Math.min(heldCap(MAX_H, tabHeld, tallMax), Math.max(150, contentH))), r: 32 };
 
   useHitRetest(cmode, size.w, size.h, oc.on); // đổi chế độ/cỡ dưới con trỏ đứng yên: xét lại vùng hit
 
@@ -673,20 +696,21 @@ export function App() {
             <div ref={setContent} className="content" data-tabfx={tabFxAttr}>
               {bubblesOn && bubbleChoice?.primary && bubbleChoice.secondary && <BubblePair primary={bubbleChoice.primary} secondary={bubbleChoice.secondary} onActivate={(a) => openActivity(a)} onSwap={() => setSwapped(swapped === pairKey ? null : pairKey)} renderBubble={(a, role) => bubbleBody(a, role, snap.data.media as MediaState | undefined, roster, board)}
                 describe={(_a, role) => (role === "primary" ? extraRingsText(snap.settings.language, roster, board) : undefined)} />}
-              {cmode === "pill" && !bubblesOn && <Pill arb={arb} sessions={snap.sessions} dnd={snap.settings.dnd} now={now} onOpen={() => openActivity(primary)} media={snap.data.media as MediaState | undefined} saving={saving} savingHard={savingHard} roster={roster} board={board} trailing={snap.settings.modules.inbox === true ? <InboxBadge className="inb-pill" counts={(snap.data.inbox as InboxSnapData | undefined)?.counts} topPriority={(snap.data.inbox as InboxSnapData | undefined)?.topPriority} /> : null} />}
+              {cmode === "pill" && !bubblesOn && <Pill arb={arb} sessions={snap.sessions} dnd={snap.settings.dnd} now={now} onOpen={() => openActivity(primary)} media={snap.data.media as MediaState | undefined} saving={saving} savingHard={savingHard} roster={roster} board={board} trailing={inboxOn ? <InboxBadge className="inb-pill" counts={ibx?.counts} topPriority={ibx?.topPriority} /> : null} unread={ibx?.counts?.unread ?? 0} unreadIconKey={ibx?.latestIconKey} onOpenInbox={openInbox} />}
               {cmode === "pill" && !bubblesOn && snap.profile && <ProfileBadge className="prf-pill" />}
               {cmode === "pill" && !bubblesOn && snap.profile?.policy.display === "edge-reveal" && (snap.data.media || snap.profile.hiddenCount > 0) && <MovieEdge media={snap.data.media as never} hiddenCount={snap.profile.hiddenCount} onOpenInbox={openFromClick} />}
               {cmode === "notice" && primary && (isMergedNotice(primary)
                 ? <MergedNotice a={primary} onOpen={() => openActivity(primary)} />
                 : agentSession
-                ? <AgentNotice key={agentSession.id} session={agentSession} now={now} perms={perms} onOpen={() => openActivity(primary)} detail={peeking} sessions={snap?.sessions} defaults={snap ? permDefaults(snap) : undefined} />
+                // Khóa: có yêu cầu quyền thì KHÔNG theo phiên đang đứng đầu (đổi thứ tự sẽ dựng lại hàng đợi, người đang đọc #3 bị về #1).
+                ? <AgentNotice key={perms.length ? "perm" : agentSession.id} session={agentSession} now={now} perms={perms} onOpen={(sid) => openSessionCard(primary, sid)} onOpenList={openAgents} detail={peeking} sessions={snap?.sessions} defaults={snap ? permDefaults(snap) : undefined} />
                 : peek
                   ? <div className="notice" onClick={openFromClick}><div className="notice-row"><PeekView data={peek} /></div></div>
                   : reminderOf(primary)
                     ? <ReminderNotice a={primary} now={now} detail={peeking} onOpen={() => openActivity(primary)} />
                     : <GenericNotice key={primary.createdAt} a={primary} now={now} detail={peeking} onOpen={() => openActivity(primary)} />)}
               {cmode === "expanded" && (
-                <Expanded snap={snap} pinned={hardPinned} view={page} target={view} setView={setView} focusSignal={focusSignal} autoListen={autoListen} onHeight={setContentH} onPin={togglePin} toast={toast} setToast={setToast} openSession={openSession} onSessionOpened={consumeSession} keyHints={focus.active} />
+                <Expanded snap={snap} pinned={hardPinned} view={page} target={view} setView={setView} focusSignal={focusSignal} autoListen={autoListen} onHeight={setContentH} onPin={togglePin} toast={toast} setToast={setToast} openSession={openSession} onSessionOpened={consumeSession} keyHints={focus.active} tabHeld={tabHeld} onTabHold={tabHold.start} />
               )}
             </div>
         </IslandFrame>

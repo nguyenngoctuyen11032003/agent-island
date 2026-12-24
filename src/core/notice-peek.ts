@@ -14,6 +14,14 @@ export function heldNotice(held: Activity | null, live: Activity | undefined, pe
   return live ?? null;
 }
 
+/**
+ * AG-05: thẻ chờ người đang nằm dưới con trỏ không nhường chỗ cho phiên khác (vừa "đã xem" làm đổi thứ tự) chừng nào việc đó còn sống.
+ * Trả bản mới nhất của `held`, hoặc undefined nếu nó đã hết.
+ */
+export function stillLive(held: Activity | null, live: readonly (Activity | undefined)[]): Activity | undefined {
+  return held ? live.find((a): a is Activity => !!a && a.moduleId === held.moduleId && a.key === held.key && a.createdAt === held.createdAt) : undefined;
+}
+
 /** Module có trang riêng mang tên khác. */
 const VIEW_OF: Record<string, string> = { pomodoro: "timer", clipboard: "clip", voice: "assistant" };
 const CORE = new Set(["assistant", "agents", "timer", "notes", "clip", "system", "shelf"]);

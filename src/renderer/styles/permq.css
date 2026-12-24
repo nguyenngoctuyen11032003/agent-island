@@ -3,7 +3,7 @@
    M7: màu nền/chữ của các khối khai báo thành biến --pq-* NHƯNG là bí danh của token --ai-* (một nguồn sự thật; test tương phản đọc token qua tests/agents/css-tokens.ts).
    Chỉ animate màu nền ngắn/transform; tắt khi giảm chuyển động. Nút nhìn ≥ 32 px, vùng bấm 44 px bằng ::after. Trạng thái nguy hiểm luôn kèm icon + chữ. */
 
-.pq, .pq-danger, .pq-dialog, .pq-always, .pq-oldest, .pq-notice, .pq-gone, .pq-left {
+.pq, .pq-danger, .pq-dialog, .pq-always, .pq-oldest, .pq-notice, .pq-gone, .pq-left, .pq-chip {
   --pq-fg: var(--ai-fg);
   --pq-mut: var(--ai-fg-muted);
   --pq-surface: var(--ai-surface-2);
@@ -28,6 +28,7 @@
 
 /* ---- đầu hàng đợi: "1/3", tên phiên, điều hướng ---- */
 .pq-head { display: flex; align-items: center; gap: var(--ai-sp-2); min-width: 0; }
+.pq-head-tall { min-height: var(--ai-sp-8); }
 .pq-pos { flex: none; padding: 0 var(--ai-sp-2); border-radius: var(--ai-r-pill); background: var(--pq-info-bg); color: var(--pq-info-fg); font-family: var(--ai-font-mono); font-size: var(--pq-fs-m); font-weight: var(--ai-fw-semibold); line-height: var(--ai-lh-body); font-variant-numeric: var(--ai-num); }
 .pq-who { flex: 1; font-size: var(--pq-fs-m); font-weight: var(--ai-fw-semibold); line-height: var(--ai-lh-body); }
 .pq-nav { display: flex; gap: var(--ai-sp-1); flex: none; }
@@ -62,6 +63,25 @@
 .pq-term { display: flex; align-items: center; gap: var(--ai-sp-2); flex-wrap: wrap; margin-top: var(--ai-sp-2); font-size: var(--pq-fs-m); line-height: var(--ai-lh-body); }
 .pq-term-note { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 
+/* ---- "đang xin quyền" khi thẻ không nằm trong khung nhìn (PermBanner.tsx) ---- */
+.pq-chip { position: relative; display: inline-flex; flex: 0 1 auto; align-items: center; gap: var(--ai-sp-1); min-width: 0; max-width: 100%; min-height: var(--ai-sp-6); padding: 0 var(--ai-sp-2); border: 0; border-radius: var(--ai-r-pill); background: var(--pq-warn-bg); color: var(--pq-warn-fg); box-shadow: inset 0 0 0 1px currentColor; font: inherit; font-size: var(--pq-fs-s); font-weight: var(--ai-fw-semibold); line-height: var(--ai-lh-body); cursor: pointer; }
+.pq-chip::after { content: ""; position: absolute; inset: calc((var(--ai-sp-6) - var(--ai-hit)) / 2) 0; }
+.pq-chip > svg { flex: none; }
+.pq-chip-text { display: flex; min-width: 0; overflow: hidden; white-space: nowrap; }
+/* Chật thì TÊN phiên co trước; phần "xin quyền …" là thứ phải đọc được, chỉ rút gọn khi tự nó không vừa. */
+.pq-chip-name, .pq-chip-ask { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.pq-chip-name { flex: 0 1 auto; }
+.pq-chip-ask { flex: none; max-width: 100%; white-space: pre; } /* flex: none: chia phần co thì dù 0,1px cũng thành dấu … */
+.pq-chip-more, .pq-chip-go { flex: none; }
+.pq-chip-go { text-decoration: underline; text-underline-offset: 3px; }
+/* Trang không có đầu trang: lớp phủ ở đỉnh vùng trang (ô cao 0), không đẩy gì. Nền đặc để chữ bên dưới không lẫn vào. */
+.pq-float { position: relative; z-index: 7; display: flex; justify-content: center; flex: none; height: 0; margin-top: calc(-1 * var(--ai-sp-2)); }
+.pq-float > .pq-chip { align-self: flex-start; max-width: max(64%, min(100%, 15em)); background: linear-gradient(var(--pq-warn-bg), var(--pq-warn-bg)), var(--ai-bg); }
+/* Trợ lý: hàng đầu trang toàn nút bấm (lịch sử, chọn mô hình...): chip nằm ngay dưới hàng đó, không che nút nào. Hàng cao theo nút chọn
+   mô hình (một dòng chữ body, lớn theo cỡ chữ; tối thiểu 30px) nên khoảng né cũng vậy. */
+.pq-float.is-low > .pq-chip { margin-top: calc(max(var(--ai-sp-8), var(--ai-fs-body) * var(--ai-text-scale) * var(--ai-lh-body)) + var(--ai-sp-3)); }
+/* Trang chủ không có đầu trang: chip phủ lên đỉnh vùng trang CÓ CHỦ Ý (đẩy hàng xuống dưới con trỏ đang giữ còn tệ hơn). */
+
 /* ---- lý do nguy hiểm (icon + chữ + viền, không chỉ màu) ---- */
 .pq-danger { padding: var(--ai-sp-2) var(--ai-sp-3); border-radius: var(--ai-r-sm); background: var(--pq-danger-bg); color: var(--pq-danger-fg); box-shadow: inset 0 0 0 1px var(--pq-danger-fg); font-size: var(--pq-fs-m); line-height: var(--ai-lh-body); }
 .pq-danger-head { display: flex; align-items: center; gap: var(--ai-sp-2); font-weight: var(--ai-fw-semibold); }
@@ -73,6 +93,8 @@
 .pq-gone { padding: var(--ai-sp-2) var(--ai-sp-3); border-radius: var(--ai-r-sm); background: var(--pq-warn-bg); color: var(--pq-warn-fg); font-size: var(--pq-fs-m); font-weight: var(--ai-fw-semibold); line-height: var(--ai-lh-body); }
 
 /* ---- thẻ hành động (ghi đè nhẹ khối nút lõi) ---- */
+.pq-armable { transition: opacity var(--ai-dur-fast) linear; }
+.pq-armable.pq-arming { opacity: .5; } /* vừa hiện / vừa trượt tới: chưa nhận bấm (permq/arm.ts) */
 .pq-actions { flex-wrap: wrap; align-items: center; }
 .pq-always-btn { white-space: nowrap; }
 
@@ -98,14 +120,14 @@
 .pq-notice-bad { background: var(--pq-danger-bg); color: var(--pq-danger-fg); box-shadow: inset 0 0 0 1px var(--pq-danger-fg); }
 
 /* ---- bàn phím: vòng focus thấy được ---- */
-.pq-navbtn:focus-visible, .pq-link:focus-visible, .pq-always-btn:focus-visible, .pq-opt input:focus-visible, .pq-all:focus-visible, .pq-denyall:focus-visible,
+.pq-chip:focus-visible, .pq-navbtn:focus-visible, .pq-link:focus-visible, .pq-always-btn:focus-visible, .pq-opt input:focus-visible, .pq-all:focus-visible, .pq-denyall:focus-visible,
 .pq-cancel:focus-visible, .pq-confirm:focus-visible { outline: var(--ai-focus-width) solid var(--pq-focus); outline-offset: var(--ai-focus-offset); }
 
-@media (prefers-reduced-motion: reduce) { .pq-navbtn, .pq-link { transition: none; } .pq-navbtn:active:not(:disabled) { transform: none; } }
-html[data-motion="reduced"] .pq-navbtn, html[data-motion="reduced"] .pq-link { transition: none; }
+@media (prefers-reduced-motion: reduce) { .pq-navbtn, .pq-link, .pq-armable { transition: none; } .pq-navbtn:active:not(:disabled) { transform: none; } }
+html[data-motion="reduced"] .pq-navbtn, html[data-motion="reduced"] .pq-link, html[data-motion="reduced"] .pq-armable { transition: none; }
 html[data-motion="reduced"] .pq-navbtn:active:not(:disabled) { transform: none; }
 @media (prefers-contrast: more) { .pq-danger, .pq-dialog { border: 2px solid currentColor; } }
 @media (forced-colors: active) {
-  .pq-danger, .pq-dialog, .pq-always, .pq-gone, .pq-notice, .pq-broad, .pq-oldest, .pq-pos, .pq-tag, .pq-seen, .pq-navbtn { border: 1px solid CanvasText; forced-color-adjust: auto; }
+  .pq-danger, .pq-dialog, .pq-always, .pq-gone, .pq-notice, .pq-broad, .pq-oldest, .pq-pos, .pq-tag, .pq-seen, .pq-navbtn, .pq-chip { border: 1px solid CanvasText; forced-color-adjust: auto; }
   .pq-link { text-decoration-thickness: 2px; }
 }

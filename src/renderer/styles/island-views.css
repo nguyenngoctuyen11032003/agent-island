@@ -101,17 +101,17 @@
 /* Đẩy sóng nhạc sang phải bằng margin, không cho chữ giãn: bề rộng chữ còn dùng để đo cỡ bong bóng. */
 .iv-bubble-end { margin-inline-start: auto; }
 .iv-bubble-art > * { box-shadow: none; }
-.iv-bubble.is-primary:has(> .iv-bubble-art) { padding-inline-start: var(--ai-sp-2); }
+.iv-bubble.is-primary:has(> .iv-bubble-art) { padding-inline-start: calc(var(--ai-sp-3) / 2); }
 /* Vòng đã xong / chưa giao việc đi kèm ở bong bóng trái. */
 .iv-bubble-rings { display: inline-flex; flex: none; gap: var(--ai-sp-1); }
 .iv-bubble.is-primary:has(> .iv-bubble-rings:last-child) { padding-inline: calc(var(--ai-sp-3) / 2); gap: var(--ai-sp-1); }
 /* Chỉ có hình (vòng đếm agent): bong bóng tròn, đệm đều hai bên. */
 .iv-bubble.is-primary:has(> .iv-bubble-art:only-child) { justify-content: center; padding-inline: var(--ai-sp-1); }
-.iv-bubble.is-secondary { flex: none; width: var(--ai-sp-10); padding: 0; }
+.iv-bubble.is-secondary { flex: none; aspect-ratio: 1; padding: 0; }
 /* Nhạc ở bong bóng phụ: ảnh bìa + nhịp, rộng theo nội dung. */
-.iv-bubble.is-secondary:has(> .iv-bubble-end) { width: auto; padding-inline: calc(var(--ai-sp-3) / 2) var(--ai-sp-3); }
-/* Vùng bấm đủ 44 px dù bong bóng cao 40. */
-.iv-bubble::after { content: ""; position: absolute; inset: calc(var(--ai-sp-1) / -2); }
+.iv-bubble.is-secondary:has(> .iv-bubble-end) { aspect-ratio: auto; padding-inline: calc(var(--ai-sp-3) / 2) var(--ai-sp-3); }
+/* Vùng bấm đủ 44 px dù bong bóng cao 36. */
+.iv-bubble::after { content: ""; position: absolute; inset: calc(var(--ai-sp-1) * -1); }
 .iv-bubble-text {
   min-width: 0;
   overflow: hidden;

@@ -97,3 +97,40 @@ describe("aumid-icons", () => {
     expect(run).not.toHaveBeenCalled();
   });
 });
+
+describe("aumid-icons: nhận sẵn từ tiến trình đọc thông báo", () => {
+  it("prime trước register/get: có ảnh ngay, không chạy PowerShell; tên trên toast vẫn được ưu tiên", async () => {
+    const x = setup();
+    x.icons.prime("App.One", { name: "Tên shell", png: PNG });
+    const k = x.icons.register("App.One", "Tên toast")!;
+    x.icons.warm(k);
+    expect(await x.icons.get(k)).toEqual({ url: `data:image/png;base64,${PNG}`, name: "Tên toast" });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(x.run).not.toHaveBeenCalled();
+  });
+
+  it("ảnh rỗng cũng nhớ (vẽ biểu tượng ngay); AUMID không an toàn hoặc ảnh giả bị bỏ; rỗng không đè ảnh đã có", async () => {
+    const x = setup();
+    x.icons.prime("..\\x", { png: PNG });
+    x.icons.prime("No.Icon", { png: "" });
+    expect(await x.icons.get(x.icons.register("No.Icon")!)).toEqual({});
+    expect(x.run).not.toHaveBeenCalled();
+    x.icons.prime("App.Two", { png: PNG });
+    x.icons.prime("App.Two", { png: "khong phai png" });
+    expect((await x.icons.get(x.icons.register("App.Two")!)).url).toContain(PNG);
+  });
+
+  it("đang chờ lô PowerShell mà kết quả sẵn tới: trả lời ngay, lô rỗng không đè ảnh", async () => {
+    let finish!: (s: string) => void;
+    const x = setup(() => new Promise<string>((res) => { finish = res; }));
+    const k = x.icons.register("Slow.App")!;
+    const first = x.icons.get(k);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(x.run).toHaveBeenCalledTimes(1);
+    x.icons.prime("Slow.App", { png: PNG });
+    expect((await first).url).toContain(PNG);
+    finish("");
+    await new Promise((r) => setTimeout(r, 0));
+    expect((await x.icons.get(k)).url).toContain(PNG);
+  });
+});

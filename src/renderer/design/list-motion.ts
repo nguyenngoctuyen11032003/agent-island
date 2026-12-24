@@ -21,7 +21,7 @@ export function planListMotion(prev: ReadonlyMap<string, number>, next: Readonly
   return out;
 }
 
-const reducedNow = () => motionReduced({ os: !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches, attr: document.documentElement.dataset.motion, stageReduced: !!document.querySelector(".stage.rm") });
+export const reducedNow = () => motionReduced({ os: !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches, attr: document.documentElement.dataset.motion, stageReduced: !!document.querySelector(".stage.rm") });
 const easing = (e: readonly number[]) => `cubic-bezier(${e.join(",")})`;
 
 /** Vị trí bố cục trong khung (offsetTop: không dính transform của hoạt ảnh đang chạy). */

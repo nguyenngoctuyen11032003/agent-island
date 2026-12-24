@@ -1,6 +1,7 @@
 // Sắp xếp / nhóm / tìm kiếm của bảng agent khi có 10–20 phiên (thuần, test không cần DOM). G2 (quản lý nhiều phiên).
 // Không đổi dữ liệu của lõi (core/agent-board.ts): chỉ chọn và xếp lại các mục đã có theo ý người dùng.
 import type { AgentBoard, BoardItem, BoardStatus } from "../../../core/agent-board";
+import { heldOrder } from "../../../core/held-rows";
 import type { Lang } from "../../i18n";
 import { placeText, type BoardFilter } from "./model";
 
@@ -125,6 +126,21 @@ export function arrange(board: AgentBoard, o: ArrangeOptions): Arranged {
     return { sections: out, ...base };
   }
   return { sections: [{ key: "flat", kind: "flat", items: pinFirst(o.filter === "needs" ? snoozeLast(items, o.meta, o.now) : items, o.pinned), needs: needsOf(items) }], ...base };
+}
+
+/**
+ * AG-06: đang trỏ/focus vào bảng thì mọi hàng đứng yên (mục và thứ tự), nội dung lấy bản mới. Hàng biến mất giữ chỗ (`gone`),
+ * hàng mới xuống một mục không tiêu đề ở CUỐI: không có gì chen vào phía trên con trỏ.
+ */
+export function holdSections(held: readonly Section[] | null, live: readonly Section[]): { sections: readonly Section[]; gone: ReadonlySet<string> } {
+  if (!held?.length) return { sections: live, gone: new Set() };
+  const rows = heldOrder(held.flatMap((s) => s.items), live.flatMap((s) => s.items), (i) => i.sessionId);
+  const by = new Map(rows.map((r) => [r.item.sessionId, r]));
+  const had = new Set(held.flatMap((s) => s.items.map((i) => i.sessionId)));
+  const sections: Section[] = held.map((s) => ({ ...s, items: s.items.map((i) => by.get(i.sessionId)!.item) }));
+  const added = rows.filter((r) => !had.has(r.item.sessionId)).map((r) => r.item);
+  if (added.length) sections.push({ key: "held-new", kind: "flat", items: added, needs: added.filter((i) => i.status === "needs").length });
+  return { sections, gone: new Set(rows.filter((r) => r.gone).map((r) => r.item.sessionId)) };
 }
 
 /** Thứ tự phẳng của mọi mục đang hiện (cho điều hướng mũi tên). */

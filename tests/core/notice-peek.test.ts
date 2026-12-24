@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Activity } from "../../src/core/activity";
-import { heldNotice, noticeTarget } from "../../src/core/notice-peek";
+import { heldNotice, noticeTarget, stillLive } from "../../src/core/notice-peek";
 
 const act = (o: Partial<Activity> = {}): Activity => ({ moduleId: "agents", key: "done:s1", priority: 2, persistent: false, createdAt: 10, summary: { icon: "check", text: "web" }, data: { sessionId: "s1" }, ...o });
 const none = { hasTab: () => false };
@@ -30,4 +30,14 @@ describe("noticeTarget: nhấp thông báo", () => {
     expect(noticeTarget(act({ moduleId: "study" }), o)).toEqual({ view: "study" });
   });
   it("không có trang riêng", () => { expect(noticeTarget(act({ moduleId: "la" }), none)).toBeNull(); expect(noticeTarget(undefined, none)).toBeNull(); });
+});
+
+describe("stillLive: thẻ chờ dưới con trỏ không nhảy sang phiên khác (AG-05)", () => {
+  const web = act({ key: "wait:web", priority: 4, persistent: true });
+  const api = act({ key: "wait:api", priority: 4, persistent: true });
+  it("còn chờ (dù đã bị đẩy xuống hàng đợi): giữ, lấy bản mới nhất", () => {
+    const seen = { ...web, data: { sessionId: "web", seen: true } };
+    expect(stillLive(web, [api, undefined, seen])).toBe(seen);
+  });
+  it("đã được trả lời: thôi giữ", () => { expect(stillLive(web, [api])).toBeUndefined(); expect(stillLive(null, [api])).toBeUndefined(); });
 });

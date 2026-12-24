@@ -1,4 +1,4 @@
-import { useAppIcons } from "./appIcons";
+import { useAgentIcon } from "./appIcons";
 import type { AgentSource } from "../core/types";
 import type React from "react";
 import type { AgentState } from "../core/types";
@@ -49,9 +49,9 @@ export const HideIcon = ({ size = 14 }: { size?: number }) => (<svg width={snapS
 /** Ảnh đại diện agent: vòng tròn kính tráng gương, màu theo trạng thái, hình theo trạng thái. */
 /** Có icon ứng dụng thật (VS Code / app Claude / terminal): chỉ hiện icon đó. Trạng thái đã có ở vòng quay, màu và dòng chữ của hàng; không đè thêm icon nhỏ. */
 export function AgentAvatar({ state, label, source }: { state: AgentState; label: string; source?: AgentSource }) {
-  const icons = useAppIcons();
-  const url = source ? icons[source] : undefined;
-  if (url) return <span className={`av app ${state}`} role="img" aria-label={label} title={label}><img src={url} alt="" width={22} height={22} draggable={false} /></span>;
+  const url = useAgentIcon(source);
+  // Đang chờ (null): giữ vòng tròn trống cùng cỡ, không vẽ biểu tượng trạng thái rồi đổi sang icon app.
+  if (url !== undefined) return <span className={`av app ${state}`} role="img" aria-label={label} title={label}>{url && <img src={url} alt="" width={22} height={22} draggable={false} />}</span>;
   return <span className={`av ${state}`} role="img" aria-label={label} title={label}><StateIcon state={state} size={16} still /></span>;
 }
 
@@ -73,7 +73,8 @@ const PATHS: Record<string, React.ReactElement> = {
   prev: <><path d="m18 5-9 7 9 7Z" fill="currentColor" /><path d="M5 5v14" /></>,
   system: <><rect x="5" y="5" width="14" height="14" rx="4" /><path d="M9.5 2.5V5M14.5 2.5V5M9.5 19v2.5M14.5 19v2.5M2.5 9.5H5M2.5 14.5H5M19 9.5h2.5M19 14.5h2.5" /><rect x="9.5" y="9.5" width="5" height="5" rx="1.5" /></>,
   chat: <><path d="M12 4.5c4.7 0 8.5 3.1 8.5 7s-3.8 7-8.5 7c-1 0-2-.1-2.9-.4L4.5 19.5l1.2-3.3C4.3 14.9 3.5 13.3 3.5 11.5c0-3.9 3.8-7 8.5-7Z" /><path d="M12 8.6c.3 1.4 1.1 2.3 2.6 2.6-1.5.3-2.3 1.2-2.6 2.6-.3-1.4-1.1-2.3-2.6-2.6 1.5-.3 2.3-1.2 2.6-2.6Z" fill="currentColor" stroke="none" /></>,
-  tools: <><path d="M14.5 6.5a4 4 0 0 0-5 5L4 17l3 3 5.5-5.5a4 4 0 0 0 5-5l-2.5 2.5-2.5-.5-.5-2.5Z" /></>,
+  // Cờ lê phủ khung 16,4 đơn vị, đúng tâm (12,12) như các icon khác ở dock.
+  tools: <path d="M16.4 4a4.8 4.8 0 0 0-6 6L3.8 16.6l3.6 3.6 6.6-6.6a4.8 4.8 0 0 0 6-6l-3 3-3-.6-.6-3Z" />,
   folder: <><path d="M3.5 7.5A2 2 0 0 1 5.5 5.5h3.6l2 2.2h7.4a2 2 0 0 1 2 2v7.8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2Z" /></>,
   note: <><path d="M7 3h6.5L19 8.5V19a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" /><path d="M13 3.2V7a2 2 0 0 0 2 2h3.8M8.8 13h6.4M8.8 16.8h4" /></>,
   live: <g transform="translate(-1.6 0)"><path d="M8.2 4.2c3.1.3 5.3 2.6 5.3 5.6 0 .5.1.9.4 1.3l1.2 1.9c.2.3 0 .7-.4.7h-1.2v1.8a1.6 1.6 0 0 1-1.6 1.6h-1.6l-.6 2.7" /><path d="M17.6 9.4a3.6 3.6 0 0 1 0 5" /><path d="M20.2 7.2a7 7 0 0 1 0 9.4" /></g>,

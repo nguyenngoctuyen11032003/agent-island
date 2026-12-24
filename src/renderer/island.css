@@ -76,7 +76,11 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; background: 
 .notice-row { display: flex; align-items: center; gap: 10px; }
 .notice-count { flex: none; min-width: 22px; padding: 0 7px; border-radius: var(--ai-r-pill); background: var(--ai-warning); color: var(--ai-fg-on-accent); font-size: var(--is-fs-12); font-weight: var(--ai-fw-semibold); font-variant-numeric: var(--ai-num); line-height: 20px; text-align: center; }
 .notice.done .notice-count { background: var(--ai-success); }
-.notice.waiting { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ai-warning) 35%, transparent); border-radius: inherit; }
+/* "+N phiên khác đang chờ": nút nhỏ, vùng bấm rộng hơn hình. */
+button.notice-count { position: relative; }
+button.notice-count::after { content: ""; position: absolute; inset: calc(-1 * var(--ai-sp-2)) calc(-1 * var(--ai-sp-1)); }
+/* Viền chờ theo đúng góc bo của khung (IslandFrame đặt --iv-radius); .content không có góc bo nên "inherit" ra góc vuông. */
+.notice.waiting { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ai-warning) 35%, transparent); border-radius: var(--iv-radius, inherit); }
 .notice.waiting .ic-wait { animation: blink 1.6s ease-in-out infinite; }
 .cmd { margin: 0; padding: 6px var(--ai-sp-2); border-radius: 8px; background: var(--ai-surface-sunken); color: var(--ai-fg-soft); font: var(--is-fs-115)/1.4 var(--ai-font-mono); max-height: calc(var(--ai-sp-10) * var(--ai-text-scale)); overflow: hidden; white-space: pre-wrap; word-break: break-all; }
 .actions { display: flex; gap: var(--ai-sp-2); }
@@ -120,7 +124,9 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; background: 
 .step.subagent .dot { background: var(--ai-info); }
 .step .label { flex: 1; min-width: 0; } .step .dur { color: var(--mut); font-variant-numeric: tabular-nums; font-size: var(--is-fs-11); }
 .step.muted { color: var(--mut); }
-.toast { position: sticky; bottom: 0; margin-top: var(--ai-sp-2); padding: 6px 10px; border-radius: var(--ai-r-sm); background: var(--ai-surface-2); color: var(--fg); font-size: var(--is-fs-12); text-align: center; }
+/* Ô thông báo ngắn cao 0 ở đỉnh vùng trang (margin âm bù đúng một khe flex): thông báo phủ lên, không đổi chiều cao island. */
+.toast-slot { position: relative; flex: none; height: 0; margin-top: calc(-1 * var(--ai-sp-2)); z-index: 8; }
+.toast { position: absolute; left: var(--ai-sp-6); right: var(--ai-sp-6); width: fit-content; margin-inline: auto; top: var(--toast-y, var(--ai-sp-2)); pointer-events: none; padding: 6px 10px; border-radius: var(--ai-r-sm); background: var(--ai-surface-2); color: var(--fg); font-size: var(--is-fs-12); text-align: center; }
 
 /* hiệu ứng trạng thái */
 @keyframes blink { 50% { opacity: .35; } }
@@ -216,6 +222,19 @@ body { font-size: var(--is-fs-135); }
 .gicon { width: 32px; height: 32px; background: color-mix(in srgb, var(--accent) 16%, transparent); }
 .gicon.warn { background: color-mix(in srgb, var(--ai-stale) 15%, transparent); } .gicon.danger { background: color-mix(in srgb, var(--ai-danger) 15%, transparent); }
 .gicon.pulse { animation: blink 1.6s ease-in-out infinite; }
+/* FB-08/09: chuyển động "vừa tới", đúng một lượt và chỉ khi giá trị mới (renderer/arrival.ts gắn .is-new). Chỉ transform/opacity. */
+@keyframes ic-arrive { 0% { transform: scale(.7); opacity: 0; } 60% { transform: scale(1.1); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
+@keyframes ic-ring { 0%, 100% { transform: rotate(0deg); } 15% { transform: rotate(14deg); } 30% { transform: rotate(-12deg); } 45% { transform: rotate(8deg); } 60% { transform: rotate(-5deg); } 75% { transform: rotate(2deg); } }
+@media (prefers-reduced-motion: no-preference) {
+  .stage:not(.rm):not(.eco-hard) .notice.is-new .notice-row > .gicon[data-ic="bell"] > svg { transform-origin: 50% 12%; animation: ic-ring .7s ease-in-out .12s 1; }
+  .stage:not(.rm):not(.eco-hard) .notice.is-new .notice-row > .gicon:not(.pulse, [data-ic="bell"]) { animation: ic-arrive var(--ai-dur-slow) var(--ai-ease-out) 1; }
+  .stage:not(.rm):not(.eco-hard) .badge-n.is-new { animation: ic-arrive var(--ai-dur-slow) var(--ai-ease-out) 1; }
+  .stage:not(.rm):not(.eco-hard) .cc-done > svg { animation: pop .3s ease-out 1; }
+}
+/* Nhãn nút "Chép mã" chừa sẵn bề rộng của chữ ban đầu (data-idle). */
+.cc-lbl { display: inline-grid; justify-items: center; }
+.cc-lbl > span, .cc-lbl::after { grid-area: 1 / 1; }
+.cc-lbl::after { content: attr(data-idle); visibility: hidden; }
 .home-empty { text-align: center; padding: var(--ai-sp-5) 10px 10px; }
 .home-empty .clock { font-size: var(--is-fs-40); font-weight: 300; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .home-empty .hint { margin-top: 14px; color: var(--mut); } .home-empty small { display: block; margin-top: var(--ai-sp-1); opacity: .75; max-width: 320px; margin-inline: auto; }
@@ -255,6 +274,7 @@ body { font-size: var(--is-fs-135); }
 /* agents trong thẻ */
 .agents-card .row { padding: 7px var(--ai-sp-1); border-radius: var(--ai-r-md); }
 .agents-card .card-head > .sub { flex: none; } /* "+8" và "Xem tất cả" không bị dải trạng thái ép mất chữ */
+.agents-card .card-head > .sub.needs-more { color: var(--wait); font-weight: var(--ai-fw-semibold); } /* trong phần khuất có phiên cần bạn */
 .perm-card { background: color-mix(in srgb, var(--ai-warning) 9%, transparent); border-color: color-mix(in srgb, var(--ai-warning) 25%, transparent); }
 .due-card { border-color: color-mix(in srgb, var(--ai-stale) 30%, transparent); }
 
@@ -583,7 +603,7 @@ input:placeholder-shown { text-overflow: ellipsis; } /* chữ gợi ý dài hơn
 .gicon { width: 32px; height: 32px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; flex: none;
   background: var(--m-fill); border: 1px solid var(--mirror-rim); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ai-fg-on-deny) 22%, transparent); }
 .banner { border-radius: 16px; border: 1px solid color-mix(in srgb, var(--wait) 30%, transparent); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ai-fg-on-deny) 12%, transparent); }
-.toast { border: 1px solid var(--mirror-rim); background: color-mix(in srgb, var(--bg) 70%, transparent); backdrop-filter: blur(16px) saturate(1.5); box-shadow: var(--m-shadow); border-radius: var(--ai-r-pill); }
+.toast { border: 1px solid var(--mirror-rim); background: color-mix(in srgb, var(--bg) 92%, var(--ai-wash)); backdrop-filter: blur(16px) saturate(1.5); box-shadow: var(--m-shadow); border-radius: var(--ai-r-pill); }
 .empty { color: var(--mut); }
 
 /* Quyền: khối lệnh như khung code của ChatGPT */
@@ -721,6 +741,17 @@ button, .row, .agent-row, .clips li, .chip { -webkit-tap-highlight-color: transp
 .btn, .icon-btn, .dock-btn, .send-btn, .orb, .live-btn, .seg button, .hist-toggle, .link, .ctl { transition: transform var(--t-fast) var(--ease-out), background-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out), opacity var(--t-fast) var(--ease-out); }
 .btn:active:not(:disabled), .icon-btn:active, .dock-btn:active, .send-btn:active:not(:disabled), .orb:active, .live-btn:active, .seg button:active, .hist-toggle:active, .ctl:active { transform: scale(var(--ai-press-scale)); transition-duration: .06s; }
 .row:active, .agent-row:active, .clips li:active { background: color-mix(in srgb, var(--fg) 10%, transparent); transition-duration: .05s; }
+/* FB-05: mọi thứ bấm được đều đáp lại ngay. Nền chung có độ đặc hiệu 0 (:where) nên luật riêng của từng nút luôn thắng; chỉ mờ đi, không xê dịch.
+   Trừ nút đã có kiểu nhấn riêng và khung chứa nút con (nhấn nút con không được làm mờ cả khung). */
+:where(.stage) :where(button, [role="button"], [role="option"], [role="menuitem"], [role="tab"], [role="radio"], summary):where(:active:not([role="button"]:has(button:active, input:active), :disabled, [aria-disabled="true"], button.pill, div.notice, .btn, .icon-btn, .dock-btn, .send-btn, .orb, .live-btn, .ctl, .ai-ib, .ai-tool, .ai-send, .chip-btn, .pm-btn, .fh-go)) { opacity: .7; }
+/* Giảm chuyển động: --ai-press-scale = 1 nên nút chỉ co lại sẽ không còn phản hồi gì; cho chúng mờ đi như nền chung. */
+:where(.stage.rm, html[data-motion="reduced"] .stage) :where(.btn, .icon-btn, .dock-btn, .send-btn, .orb, .live-btn, .ctl, .ai-ib, .ai-tool, .ai-send, .chip-btn, .fh-go):where(:active:not(:disabled, [aria-disabled="true"])) { opacity: .7; }
+@media (prefers-reduced-motion: reduce) {
+  :where(html:not([data-motion="full"]) .stage) :where(.btn, .icon-btn, .dock-btn, .send-btn, .orb, .live-btn, .ctl, .ai-ib, .ai-tool, .ai-send, .chip-btn, .fh-go):where(:active:not(:disabled, [aria-disabled="true"])) { opacity: .7; }
+}
+.link:active:not(:disabled), .qopt:active:not(:disabled), button.notice-count:active { transform: scale(var(--ai-press-scale)); transition-duration: .06s; }
+/* Thẻ thông báo bấm được: mờ hàng đầu; đang nhấn nút / ô nhập / khung trả lời bên trong thì không (cú bấm đó không mở thẻ). */
+.content .notice:active:not(:has(button:active, input:active, .qform:active)) > .notice-row { opacity: .7; }
 .row, .agent-row { transition: background-color var(--t-fast) var(--ease-out); }
 /* Nội dung tab mới hiện ra mượt: trượt lên 4px + mờ dần trong 120 ms (--ai-dur-fast, cùng nhịp cross-fade của ViewSwitch; chỉ transform/opacity).
    Tab Trợ lý nằm trong .assistant-mount (display: contents, hoạt ảnh trên chính nó không có tác dụng) nên áp lên con của lớp bọc.
@@ -910,12 +941,14 @@ svg { shape-rendering: geometricPrecision; }
 /* Tiết kiệm pin: mọi hoạt ảnh lặp chỉ chạy một lượt rồi dừng (hoạt ảnh một lần như hiện/ẩn vẫn giữ). */
 .stage.eco *, .stage.eco *::before, .stage.eco *::after { animation-iteration-count: 1 !important; }
 /* Trừ CHỈ BÁO TRẠNG THÁI đang sống khi mới chỉ rút sạc (chưa tới mức .eco-hard = pin yếu / ép luôn tiết kiệm): vòng agent đang chạy, sóng nhạc đang phát,
-   nhịp "cần bạn". Chúng đứng im thì người dùng tưởng app treo. Chạy ở ~20 khung/giây (1/3 chi phí vẽ của lưới 60 khung/giây ở trên).
+   nhịp "cần bạn", vòng quay / ba chấm "đang xử lý". Chúng đứng im thì người dùng tưởng app treo. Chạy ở ~20 khung/giây (1/3 chi phí vẽ của lưới 60 khung/giây ở trên).
    Giảm chuyển động thắng (khối cuối tệp ép thời lượng 1 ms: lặp vô hạn sẽ thành nhấp nháy). Vòng đếm agent (.ros-*) có quy tắc tương ứng ở styles/roster.css. */
 @media (prefers-reduced-motion: no-preference) {
   .stage.eco:not(.eco-hard):not(.rm) .av.running::after { animation-iteration-count: infinite !important; animation-timing-function: steps(2, end) !important; }
   .stage.eco:not(.eco-hard):not(.rm) .island .wave.on i { animation-iteration-count: infinite !important; animation-timing-function: steps(2, end) !important; }
   .stage.eco:not(.eco-hard):not(.rm) .island .ic-wait { animation-iteration-count: infinite !important; }
+  .stage.eco:not(.eco-hard):not(.rm) .ai-spin { animation-iteration-count: infinite !important; animation-timing-function: steps(12, end) !important; }
+  .stage.eco:not(.eco-hard):not(.rm) .island .dots i { animation-iteration-count: infinite !important; }
 }
 
 /* ===== Nút nhạc trên viên thuốc (rê chuột) + âm lượng khi cuộn ===== */
@@ -1006,7 +1039,7 @@ button.pill:active:not(:has(.pm-slot:active)) { transform: scale(.97); opacity: 
 .btn, .chip, .chip-btn, .hist-toggle, .tab, .app-tag, .qopt { max-width: 100%; }
 .chip, .app-tag { min-width: 0; overflow: hidden; white-space: nowrap; }
 .chip-btn, .hist-toggle { min-width: 0; white-space: nowrap; } /* không overflow:hidden: sẽ cắt lớp giả ::after tạo vùng bấm 44 px */
-.vtitle { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-inline: 1px; margin-inline: -1px; } /* 1 px đệm: overflow:hidden không cắt nét chữ vượt mép (chữ nghiêng/đậm, letter-spacing âm) */
+.vtitle { flex: none; max-width: 60%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-inline: 1px; margin-inline: -1px; } /* 1 px đệm: overflow:hidden không cắt nét chữ vượt mép (chữ nghiêng/đậm, letter-spacing âm). Đầu trang chật thì phần bên cạnh co, tên trang giữ nguyên. */
 
 /* ===== M7: Giảm chuyển động (Prompt 11.2) =====
    Bật khi hệ điều hành yêu cầu (prefers-reduced-motion), hoặc Cài đặt › Chuyển động = Giảm (.stage.rm / html[data-motion="reduced"]),

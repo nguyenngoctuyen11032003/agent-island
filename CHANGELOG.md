@@ -6,6 +6,22 @@
 
 ## [Chưa phát hành]
 
+### Viên thuốc, bảng mở rộng, phản hồi bấm và agent (2026-12-24)
+
+- **Viên thuốc một cỡ:** mọi trạng thái thu gọn rộng tối thiểu 112, cao 36; hai món đứng hai đầu, một món đứng giữa. Vòng hay ô đứng một mình thì có icon app ở đầu kia. Phiên đang hỏi hoặc lỗi hiện ô "cần bạn", không còn hiện vòng xanh đã xong. Bấm ô hộp thư mở thẳng hộp thư.
+- **Icon thông báo hiện đúng ngay:** không còn vẽ icon tạm rồi mới đổi; icon VS Code, app Claude và terminal nét hơn.
+- **Agent:** bấm thẻ xin quyền mở đúng phiên đang xin; bấm đúp "Cho phép" không còn duyệt nhầm yêu cầu kế tiếp; có yêu cầu quyền mới thì thấy ở mọi trang; danh sách không nhảy thứ tự khi đang rê chuột; thông báo "Mở" của agent nhảy đúng phiên.
+- **Sửa trạng thái sai:** phiên không còn kẹt "đang chạy" khi agent phụ chen ngang lúc Stop hoặc sau `claude --resume`; hook bắn lặp không đếm hai lần.
+- **Trang Hồ sơ hết giật:** bảng chọn là lớp phủ, không đẩy thanh công cụ; chữ không co giật khi bấm mục nhảy; mở lại không hiện khung chờ.
+- **Phản hồi bấm:** nút có trạng thái nhấn, chặn bấm đúp; thông báo ngắn không đẩy bố cục; thanh công cụ không còn nút bị cắt một nửa.
+- **Chuyển động:** chuông và icon nảy một lần khi có thông báo mới; chỉ báo vẫn chạy khi tiết kiệm pin mức nhẹ.
+
+### Island hiện đủ mọi agent (2026-12-24)
+
+- **Phiên đám mây của app Claude** (tab Chat và Cowork) giờ có trên island: đang chạy, đang chờ bạn, vừa xong. Island đọc bộ nhớ đệm cục bộ của app Claude, chỉ lấy tên, trạng thái, thời điểm, mã phiên và thư mục; không ghi log, không gửi đi. Bấm vào phiên thì mở app Claude.
+- **Phiên trên máy đang mở sẵn** (VS Code, terminal) hiện ngay cả khi chưa gửi hook nào: mở trước khi bật island, hoặc đang đứng chờ.
+- **Giới hạn:** phiên đám mây không có chi tiết lệnh đang chạy và không duyệt quyền từ island được; app Claude phải đang mở. Định dạng đệm không được Anthropic công bố, bản cập nhật app Claude có thể làm mất tính năng này. Phiên đám mây của tab Code chưa được đọc. Trạng thái "đang chờ bạn" và "vừa xong" của phiên đám mây mới kiểm bằng dữ liệu giả.
+
 ### Viên thuốc, nút nhạc và icon thông báo (2026-12-24)
 
 - **Nút nhạc chỉ hiện khi rê vào nhịp sóng**, cuộn ra cạnh tên bài, nút 30 px không xê dịch khi nhấn. Lúc nghỉ viên không còn khoảng trống giữa ảnh bìa và nhịp.

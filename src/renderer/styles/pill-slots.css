@@ -2,29 +2,40 @@
    vì island.css (lõi) không được nhắc tới lớp của tính năng khác (.inb-badge, .nte-island-rec) còn tệp tính năng thì không được
    định nghĩa lại lớp lõi (.island, .pill). Tệp nạp sau inbox/notes (thứ tự chữ cái) nên thắng ở độ đặc hiệu ngang nhau. */
 /* ===== Viên thuốc: đệm hai đầu =====
-   Mọi phần (gồm huy hiệu hộp thư) nằm trong luồng nên bề rộng luôn ôm sát nội dung. Từ hai phần trở lên, vòng đếm / chip tròn ở đầu nào thì đệm đầu đó
-   bằng khoảng hở trên dưới của nó: hình tròn đồng tâm với đầu tròn của viên, như Dynamic Island. Chữ và một hình đơn lẻ giữ đệm sp-3.
+   Mọi phần (gồm huy hiệu hộp thư) nằm trong luồng nên bề rộng ôm sát nội dung, sàn 112 px (core/island-size.ts). Từ hai hình trở lên, hai hình đứng
+   ở hai đầu; hình tròn / chip ở đầu nào thì đệm đầu đó bằng khoảng hở trên dưới của nó (đồng tâm với đầu tròn của viên, như Dynamic Island).
+   Chữ, hình đơn nét giữ sp-3; một hình đơn lẻ nằm đúng giữa (đệm đều).
    Chấm đang ghi âm (.nte-island-rec) vẫn neo tuyệt đối ở mép phải nên có một ô riêng. */
 :where(.island.pill) button.pill { --pill-start: var(--ai-sp-3); --pill-end: var(--ai-sp-3); --pill-ring-pad: calc(var(--ai-sp-1) + 2px); padding-inline: var(--pill-start) var(--pill-end); }
-:where(.island.pill) button.pill:has(> :nth-child(2)):has(> .pl:first-child > .ros-badge > .ros-run:first-child, > .pl:first-child > .ros-ring:first-child, > .ros-run:first-child) { --pill-start: var(--pill-ring-pad); }
-:where(.island.pill) button.pill:has(> .pl:first-child > .ros-badge > .ros-chip:first-child) { --pill-start: var(--ai-sp-2); }
-:where(.island.pill) button.pill:has(> .pl:first-child > .ros-badge > .ros-run:first-child + :not(.ros-sr)) { --pill-start: var(--pill-ring-pad); }
-:where(.island.pill) button.pill:has(> .pl:last-child > [data-end="ring"]:last-child, > * + .ros-run:last-child, > .pr:last-child > .ros-ring, > .pr:last-child > [data-end="ring"]) { --pill-end: var(--pill-ring-pad); }
-:where(.island.pill) button.pill:has(> .inb-pill:last-child) { --pill-end: var(--pill-ring-pad); }
-/* Đồng tâm với đầu bo (Dynamic Island): hình 24 px (ảnh bìa, icon app) cách đầu viên 6 px như cách mép trên dưới; chữ và hình đơn nét giữ sp-3. */
-:where(.island.pill) button.pill:has(> .pl:first-child > :is(.cover, img):first-child) { --pill-start: var(--pill-ring-pad); }
-:where(.island.pill) button.pill:has(> .pr:last-child > :is(.cover, img):last-child) { --pill-end: var(--pill-ring-pad); }
+/* "Hai hình" tính cả hình và chữ trong cùng một cụm trái. Điều kiện đặt trong :where để thứ tự trong tệp quyết định. Biểu tượng loại
+   (.badge) trên viên thuốc không có nền (live-look.css) nên là hình đơn nét: giữ sp-3. */
+:where(.island.pill) button.pill:where(:has(> :nth-child(2))) { justify-content: space-between; }
+:where(.island.pill) button.pill:where(:has(> :nth-child(2), > .pl > :nth-child(2))):where(:has(> :is(.pill-lead, .pill-sender, .ros-badge):first-child, > .pl:first-child > :is(.cover, .ros-ring, .ros-run, img):first-child)) { --pill-start: var(--pill-ring-pad); }
+:where(.island.pill) button.pill:where(:has(> :nth-child(2), > .pl > :nth-child(2))):where(:has(> :is(.inb-pill, .ros-badge, .pill-agents):last-child, > .pl:last-child > :is(.cover, .ros-badge, .ros-ring, .ros-run, img):last-child, > .pr:last-child > :is(.cover, .ros-badge, .ros-ring, .ros-run, img):last-child)) { --pill-end: var(--pill-ring-pad); }
 /* Nút nhạc đã cuộn ra ở cuối viên: nút tròn 30 px cũng đồng tâm (3 px). */
-:where(.island.pill) button.pill:has(> [data-slot="media"][data-open]:last-child):not(:has(> .pr, > .ros-run, > .pill-count)) { --pill-end: 3px; }
+:where(.island.pill) button.pill:has(> [data-slot="media"][data-open]:last-child):not(:has(> .pr, > .ros-badge, > .pill-count, > .pill-agents)) { --pill-end: 3px; }
 /* Nhạc ở đầu trái: nhịp/nút liền tên bài, phần còn lại đứng sau (thứ tự tương đối giữa chúng giữ nguyên, hộp thư vẫn cuối). */
 :where(.island.pill) button.pill.media-lead > :not(.pl, [data-slot="media"], .pill-lead) { order: 1; }
-:where(.island.pill) button.pill.media-lead:has(> .pr > :is(.ros-ring, [data-end="ring"]):last-child):has(> .pr + [data-slot="media"]:last-child) { --pill-end: var(--pill-ring-pad); }
-:where(.island.pill) button.pill.has-lead { --pill-end: var(--pill-ring-pad); justify-content: space-between; }
-:where(.island.pill) .pill-lead { display: inline-flex; flex: none; color: var(--ai-fg-muted); }
+:where(.island.pill) button.pill.media-lead:has(> :is(.pr, .pill-agents) + [data-slot="media"]:last-child) { --pill-end: var(--pill-ring-pad); }
+/* ===== Ô icon ở đầu trái (icon nơi agent chạy, icon app của tin chưa đọc): cùng cỡ với vòng đếm, giữ chỗ khi ảnh chưa tới ===== */
+:where(.island.pill) :is(.pill-lead, .pill-sender) { display: inline-flex; flex: none; align-items: center; justify-content: center; width: calc(var(--ai-sp-6) + var(--ai-sp-3) * (var(--ai-text-scale) - 1)); height: calc(var(--ai-sp-6) + var(--ai-sp-3) * (var(--ai-text-scale) - 1)); color: var(--ai-fg-muted); }
+:where(.island.pill) :is(.pill-lead, .pill-sender) > img.app-icon { width: 100%; height: 100%; } /* cỡ chữ 200%: ảnh lớn theo ô như vòng đếm */
+:where(.island.pill) .pill-lead > svg { width: 66.67%; height: 66.67%; }
+:where(.island.pill) .pill-agents { display: inline-flex; flex: none; }
+/* Chip "cần bạn" cao bằng vòng đếm và chip hộp thư; khe trong cụm agent bằng khe của viên (8 px). */
+:where(.island.pill) .ros-pill .ros-chip { min-height: calc(var(--ai-sp-6) + var(--ai-sp-3) * (var(--ai-text-scale) - 1)); }
+:where(.island.pill) .ros-badge.ros-pill { gap: var(--ai-sp-2); }
 /* Chip hộp thư lớn cùng nhịp với vòng đếm khi tăng cỡ chữ (trước đây đứng yên ở 11px trong khi chip bên cạnh lên 22px). */
-:where(.island.pill) .inb-badge.inb-pill { min-width: calc(var(--ai-sp-10) + var(--ai-sp-1)); height: calc(var(--ai-sp-6) + var(--ai-sp-3) * (var(--ai-text-scale) - 1)); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); }
-:where(.island.pill):has(.nte-island-rec) button.pill.pill { padding-inline-end: calc(var(--pill-end) + var(--ai-sp-2) + var(--ai-sp-3)); }
-:where(.island.pill) .nte-island-rec { top: 50%; transform: translateY(-50%); right: var(--ai-sp-2); }
+:where(.island.pill) .inb-badge.inb-pill { min-width: calc(var(--ai-sp-10) + var(--ai-sp-2)); height: calc(var(--ai-sp-6) + var(--ai-sp-3) * (var(--ai-text-scale) - 1)); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); }
+/* Chấm 12 px cách mép 12 px: tâm cách 18 px, đồng tâm với vòng đếm. */
+:where(.island.pill):has(.nte-island-rec) button.pill.pill { padding-inline-end: calc(var(--pill-end) + var(--ai-sp-3) + var(--ai-sp-3)); }
+:where(.island.pill) .nte-island-rec { top: 50%; transform: translateY(-50%); right: var(--ai-sp-3); }
+/* Tin mới: phong bì và số nảy một nhịp (chỉ transform, không lặp). */
+:where(.island.pill) .inb-in { display: inline-flex; align-items: center; gap: var(--ai-sp-1); }
+:where(.island.pill) .inb-in.is-new { animation: pill-arrive var(--ai-dur-base) var(--ai-ease-out) 1; }
+@keyframes pill-arrive { 50% { transform: scale(1.12); } }
+:where(.island.pill) .inb-in.is-new:is(.rm *), :where(.island.pill) .inb-in.is-new:is(.eco-hard *), html[data-motion="reduced"] :where(.island.pill) .inb-in.is-new { animation: none; }
+@media (prefers-reduced-motion: reduce) { html:not([data-motion="full"]) :where(.island.pill) .inb-in.is-new { animation: none; } }
 
 /* Phần phụ cạnh viên thuốc (hồ sơ, chip tải, MovieEdge) đứng cùng hàng, bên trái; chấm ghi âm vẫn tuyệt đối ở mép phải. */
 /* Chừa khung bung/thông báo đang mờ đi lúc thu về viên thuốc: thành hàng flex thì nó bị co lại theo nội dung, cột bên phải nhảy sang trái (đo thật: 82 px) ngay khung hình đầu. */

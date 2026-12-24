@@ -107,3 +107,74 @@ export function revealTarget(scrollLeft: number, clientWidth: number, scrollWidt
   else if (itemLeft + itemWidth + p > t + clientWidth) t = itemLeft + itemWidth + p - clientWidth;
   return clamp(t, 0, max);
 }
+
+/**
+ * Cỡ nút của dock theo hai mật độ (px). PHẢI khớp island-compact.css (tests/dock-fit.test.ts kiểm).
+ * `gap`: khe giữa các nút; `group`: khe giữa cụm tab, mũi tên "còn nữa" và cụm cố định.
+ */
+export const DOCK_SIZES = {
+  normal: { btn: 32, gap: 4, group: 6 },
+  compact: { btn: 30, gap: 3, group: 4 },
+} as const;
+/** Đệm ngang của `.dock-scroll` (chừa chỗ cho huy hiệu). Không được lớn hơn khe giữa hai nút, nếu không sẽ lộ mép nút bên cạnh. */
+export const DOCK_SIDE_PAD = 2;
+/** Bề rộng mũi tên "còn tab nữa". */
+export const DOCK_MORE_W = 16;
+
+export interface DockFit {
+  compact: boolean;
+  /** Số tab hiện trọn khi tràn; `null` = đủ chỗ cho tất cả. */
+  visible: number | null;
+  /** Bước cuộn (nút + khe) khi tràn; 0 khi không tràn. */
+  pitch: number;
+  /** `max-width` của `.dock-scroll` khi tràn (gồm đệm ngang): đúng `visible` nút trọn. */
+  width: number;
+}
+
+/**
+ * Xếp dock sao cho chỉ có nút TRỌN: thử cỡ thường, rồi cỡ gọn, cuối cùng mới giới hạn số tab hiện (có mũi tên).
+ * `inner`: bề rộng phần nội dung của `.dock`; `others`: bề rộng các phần tử cố định không phải nút dock (huy hiệu hồ sơ).
+ */
+export function fitDock(inner: number, count: number, fixedButtons: number, others: readonly number[] = []): DockFit {
+  const none: DockFit = { compact: false, visible: null, pitch: 0, width: 0 };
+  if (!(inner > 0) || count <= 0) return none;
+  const items = fixedButtons + others.length;
+  const fixedWidth = (d: { btn: number; gap: number }) => fixedButtons * d.btn + others.reduce((a, b) => a + b, 0) + Math.max(0, items - 1) * d.gap;
+  for (const compact of [false, true]) {
+    const d = compact ? DOCK_SIZES.compact : DOCK_SIZES.normal;
+    if (count * d.btn + (count - 1) * d.gap + d.group + fixedWidth(d) <= inner + 0.5) return { ...none, compact };
+  }
+  const d = DOCK_SIZES.compact;
+  const pitch = d.btn + d.gap;
+  const avail = inner - fixedWidth(d) - 2 * d.group - DOCK_MORE_W;
+  const visible = Math.max(1, Math.min(count - 1, Math.floor((avail + d.gap) / pitch)));
+  return { compact: true, visible, pitch, width: visible * pitch - d.gap + 2 * DOCK_SIDE_PAD };
+}
+
+/** Vị trí cuộn gần nhất sao cho mép trái trùng đầu một nút. `pitch` 0 = không ép. */
+export function snapScroll(x: number, pitch: number, max: number): number {
+  return clamp(pitch > 0 ? Math.round(x / pitch) * pitch : x, 0, Math.max(0, max));
+}
+
+/** Bánh xe khi dock đang ép theo nút: cộng dồn tới nửa bước mới đi, mỗi lần đi ít nhất một nút. `steps` = số nút cần đi. */
+export function wheelSteps(acc: number, px: number, pitch: number): { steps: number; acc: number } {
+  const next = (Math.sign(acc) === Math.sign(px) ? acc : 0) + px;
+  if (!(pitch > 0) || Math.abs(next) < pitch / 2) return { steps: 0, acc: next };
+  return { steps: Math.sign(next) * Math.max(1, Math.round(Math.abs(next) / pitch)), acc: 0 };
+}
+
+/** Bấm lại cùng một nút trong khoảng này (ms) là cú bấm thừa của nhấp đúp. */
+export const PRESS_GUARD_MS = 350;
+/**
+ * Chặn nhấp đúp mở rồi đóng ngay: theo giờ và theo từng nút, không theo `event.detail` (useSteadyPress bấm hộ bằng `click()`, detail = 0).
+ * Cú bị chặn không gia hạn cửa sổ.
+ */
+export function createPressGuard(ms = PRESS_GUARD_MS, now: () => number = () => performance.now()): (id: string) => boolean {
+  let last = "", at = -Infinity;
+  return (id) => {
+    const t = now();
+    if (id === last && t - at < ms) return false;
+    last = id; at = t;
+    return true;
+  };
+}

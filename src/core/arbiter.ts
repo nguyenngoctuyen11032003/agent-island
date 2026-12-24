@@ -42,12 +42,16 @@ export const URGENT_FLAG_MODULE = "profile";
 
 // ---------------------------------------------------------------- Trọng tài cũ (giữ nguyên hành vi từng chữ)
 
+/** Người dùng đã nhấp xem thẻ chờ này (snapshot.ts gắn `data.seen`). */
+const seenWait = (a: Activity): number => Number(!!(a.data as { seen?: boolean } | undefined)?.seen);
+
 /**
  * Thứ tự theo thời điểm tạo: mới nhất trước (mọi nơi). NGOẠI LỆ (audit B4): các phiên agent đang CHỜ (mức 4) — phiên chờ LÂU nhất làm thẻ chính
  * và đứng yên, không nhảy sang phiên vừa có động tĩnh mới (khớp thứ tự bảng Agent, nơi chờ lâu nhất đứng đầu).
+ * Phiên đã xem (AG-05) nhường thẻ cho phiên chưa xem, nếu không các phiên chờ sau không bao giờ hiện.
  */
 const byCreated = (a: Activity, b: Activity): number =>
-  a.priority >= 4 && b.priority >= 4 && a.moduleId === "agents" && b.moduleId === "agents" ? a.createdAt - b.createdAt : b.createdAt - a.createdAt;
+  a.priority >= 4 && b.priority >= 4 && a.moduleId === "agents" && b.moduleId === "agents" ? seenWait(a) - seenWait(b) || a.createdAt - b.createdAt : b.createdAt - a.createdAt;
 
 function arbitrateLegacy({ activities, now, dnd, manual = false, noticeMs = NOTICE_MS, dndOwners = [] }: ArbiterInputLegacy): ArbiterResult {
   let live = activities.filter((a) => a.persistent || a.expiresAt === undefined || a.expiresAt > now);

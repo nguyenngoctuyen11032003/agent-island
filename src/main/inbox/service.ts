@@ -35,12 +35,14 @@ export interface ServiceDeps {
   log(msg: string): void;
   /** Ngữ cảnh hiện tại để quyết định (DND, họp, khóa máy…). */
   context(): QuietContext;
-  /** Số đếm đổi: setData cho viên thuốc + phát inbox:changed. */
-  onChanged(counts: InboxCounts, topPriority: number): void;
+  /** Số đếm đổi: setData cho viên thuốc + phát inbox:changed. `latestIconKey`: icon của tin chưa đọc mới nhất. */
+  onChanged(counts: InboxCounts, topPriority: number, latestIconKey?: string): void;
   /** Nhắc lại tin khẩn chưa xử lý: hiện lên island (nút "Mở" dẫn tới hộp thư). */
   remind(view: InboxView): void;
   /** Mở app gốc của tin (aumid/uri đã kiểm). */
   openLink(link: DeepLink): boolean;
+  /** Mục của agent: đưa cửa sổ của PHIÊN lên trước. false = phiên không còn. */
+  openAgent?(sessionId: string): boolean;
   /** Mở trang sửa nhanh (ms-settings: hoặc https:). */
   openFix(uri: string): void;
   /** M10: `PrivSettings.otpTtlMin` (phút; mặc định 5, tối đa 30). Mã OTP tự xóa khỏi RAM sau ngần này. */
@@ -171,7 +173,8 @@ export function createInboxService(d: ServiceDeps) {
     return v;
   };
   const topPriority = (c: InboxCounts) => (c.urgentUnread > 0 ? 3 : c.unread > 0 ? 1 : 0);
-  const changed = () => { try { const c = store.counts(); d.onChanged(c, topPriority(c)); } catch (e) { d.log(`đếm hộp thư lỗi: ${(e as Error).message}`); } };
+  const latestIconKey = (c: InboxCounts): string | undefined => { const it = c.unread > 0 ? store.newestUnread() : undefined; return it ? appOf(it).iconKey : undefined; };
+  const changed = () => { try { const c = store.counts(); d.onChanged(c, topPriority(c), latestIconKey(c)); } catch (e) { d.log(`đếm hộp thư lỗi: ${(e as Error).message}`); } };
 
   // ------------------------------------------------------------------ nhập và quyết định
   const isQuiet = (q: QuietContext) => q.dnd || !!q.quietProfile || q.locked || q.screenShare || q.fullscreen;
@@ -557,7 +560,12 @@ export function createInboxService(d: ServiceDeps) {
     }
     const it = store.get(idOrFix);
     if (!it) return false;
-    const ok = d.openLink(it.deepLink);
+    let ok: boolean;
+    if (it.kind === "agent") {
+      // Không bao giờ mở liên kết: mục lưu từ trước còn mang aumid "cli"/"vscode" (explorer.exe shell:AppsFolder\cli). externalId = "loại|phiên|…".
+      const sid = it.externalId?.split("|")[1];
+      ok = !!sid && d.openAgent?.(sid) === true;
+    } else ok = d.openLink(it.deepLink);
     if (ok) store.setState(it.id, "read");
     changed();
     return ok;

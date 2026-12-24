@@ -23,6 +23,9 @@ import { themeVars } from "../../src/renderer/themes";
 import { IslandFrame, BubblePair } from "../../src/renderer/island/index";
 import { Pill, bubbleBody } from "../../src/renderer/Pill";
 import { InboxBadge } from "../../src/renderer/InboxTab";
+import { primeAppIcon } from "../../src/renderer/AppIcon";
+import { buildRoster } from "../../src/core/agent-roster";
+import { buildBoard } from "../../src/core/agent-board";
 import { Expanded } from "../../src/renderer/Expanded";
 import { AgentNotice, GenericNotice } from "../../src/renderer/Notice";
 import { PeekView } from "../../src/renderer/PeekView";
@@ -107,7 +110,7 @@ const permMaxH = (): number => (legacy() ? 336 : permMaxHeightFor(readTextScale(
 /** Đo bề rộng tự nhiên của viên thuốc giống hệt App.tsx (xem island/pill-measure.ts). */
 import { measureBubbleNatural, measurePillNatural } from "../../src/renderer/island/pill-measure";
 import { noticeHeightFor, permMaxHeightFor, pillHeightFor, readTextScale } from "../../src/renderer/island/text-scale-size";
-function PillShell({ lang, arb, filled, children }: { lang: Lang; filled?: boolean; arb: ArbiterResult; children: ReactNode }) {
+function PillShell({ lang, arb, children }: { lang: Lang; arb: ArbiterResult; children: ReactNode }) {
   const [nat, setNat] = useState(0);
   const ref = useRef<HTMLDivElement | null>(null);
   useLayoutEffect(() => {
@@ -121,23 +124,31 @@ function PillShell({ lang, arb, filled, children }: { lang: Lang; filled?: boole
     run();
     return () => { ro.disconnect(); mo.disconnect(); };
   }, []);
-  const w = pillWidth(nat, { hasPrimary: !!arb.primary, hasContent: filled, hasSecondary: !!arb.secondary, notchWidth: 0 });
+  const w = pillWidth(nat, { hasPrimary: !!arb.primary, hasSecondary: !!arb.secondary, notchWidth: 0 });
   return <Shell lang={lang} view="pill" clip="pill" size={{ w, h: pillH(), r: pillH() / 2 }} contentRef={(el) => { ref.current = el; }}>{children}</Shell>;
 }
 
-interface PillSpec { arb: ArbiterResult; sessions?: SessionView[]; dnd?: boolean; media?: MediaState; roster?: AgentRoster; inbox?: { unread: number; urgent?: number; top?: number }; rec?: boolean; hover?: boolean }
+interface PillSpec { arb: ArbiterResult; sessions?: SessionView[]; dnd?: boolean; media?: MediaState; inbox?: { unread: number; urgent?: number; top?: number; /** Tin mới nhất có icon app. */ icon?: boolean }; rec?: boolean; hover?: boolean }
 const noop = () => {};
+const FX_ICON = "fx-app";
+/** Cùng cách App.tsx nối Pill: roster + bảng dựng từ phiên, phần tử InboxBadge LUÔN có khi bật hộp thư (kể cả 0 tin), số chưa đọc và khóa icon. */
 function PillScene({ lang, s }: { lang: Lang; s: PillSpec }) {
-  const ibx = s.inbox;
+  const ibx = s.inbox, sessions = s.sessions ?? [];
+  const rst = buildRoster(sessions, [], NOW);
+  const counts = { total: ibx?.unread ?? 0, unread: ibx?.unread ?? 0, urgentUnread: ibx?.urgent ?? 0, silenced: 0, held: 0 };
   return (
-    <PillShell lang={lang} arb={s.arb} filled={!!s.sessions?.length || !!ibx}>
+    <PillShell lang={lang} arb={s.arb}>
       {s.rec && <span className="nte-island-rec"><span className="nte-rec-dot" /></span>}
-      <Pill arb={s.arb} sessions={s.sessions ?? []} dnd={!!s.dnd} now={NOW} onOpen={noop} media={s.media} roster={s.roster} trailing={ibx && <InboxBadge className="inb-pill" counts={{ total: ibx.unread, unread: ibx.unread, urgentUnread: ibx.urgent ?? 0, silenced: 0, held: 0 }} topPriority={ibx.top} />} />
+      <Pill arb={s.arb} sessions={sessions} dnd={!!s.dnd} now={NOW} onOpen={noop} media={s.media} roster={rst} board={buildBoard(sessions, rst, NOW)}
+        trailing={<InboxBadge className="inb-pill" counts={counts} topPriority={ibx?.top} />} unread={counts.unread} unreadIconKey={ibx?.icon ? FX_ICON : undefined} onOpenInbox={noop} />
     </PillShell>
   );
 }
 
 // ---------------------------------------------------------------------------------------------------------------- cảnh viên thuốc
+const asked = (): SessionView => session("done", { doneAt: NOW - 60_000, followUp: { at: NOW - 60_000, kind: "question", excerpt: "Bạn có muốn chạy test không?" } });
+const failed = (): SessionView => session("done", { doneAt: NOW - 60_000, failure: { at: NOW - 60_000, message: "API Error" } });
+const waits = (reason: "permission" | "question" | "plan" | "input"): SessionView => session("waiting", { waitingReason: reason, waitingSince: NOW - 20_000 });
 const agentRun = (n = 1) => act("agents", "running", "agent", `${n} agent đang chạy`, "run", {}, {}) as Activity;
 const agentRunWith = (n: number): Activity => ({ ...agentRun(n), data: { count: n, source: "cli", sources: ["cli"] } });
 const agentNeeds = (text = "Claude xin quyền: Bash"): Activity => ({ ...act("agents", "needs-you", "bell", text, "wait", { priority: 3 }), data: { source: "cli", sources: ["cli"], sessionId: "s1" } });
@@ -160,10 +171,28 @@ export const PILLS: Record<string, PillSpec> = {
   "pill-agent-run-wait-done": { arb: arbOf(agentRunWith(1)), sessions: sessionsOf({ running: 1, waiting: 1, done: 1 }), inbox: { unread: 1, urgent: 1 } },
   "pill-agent-needs": { arb: arbOf(agentNeeds()), sessions: sessionsOf({ waiting: 1, running: 5 }), inbox: INBOX_ORANGE },
   "pill-agent-needs-blue": { arb: arbOf(agentNeeds()), sessions: sessionsOf({ waiting: 1, running: 5 }), inbox: INBOX_BLUE },
-  "pill-roster-5-99": { arb: arbOf(agentRunWith(5)), roster: roster({ running: 5, needs: 120 }), sessions: sessionsOf({ running: 5 }) },
-  "pill-roster-5-99-inbox": { arb: arbOf(agentNeeds()), roster: roster({ running: 5, needs: 120 }), sessions: sessionsOf({ running: 5 }), inbox: INBOX_ORANGE },
-  "pill-roster-1-1": { arb: arbOf(agentRunWith(1)), roster: roster({ running: 1, needs: 1 }), sessions: sessionsOf({ running: 1, waiting: 1 }), inbox: { unread: 1, urgent: 1 } },
-  "pill-roster-done": { arb: arbOf(agentRunWith(2)), roster: roster({ running: 2, done: 3, failed: 1 }), sessions: sessionsOf({ running: 2 }) },
+  "pill-roster-5-99": { arb: arbOf(agentRunWith(5)), sessions: sessionsOf({ running: 5, waiting: 120 }) },
+  "pill-roster-5-99-inbox": { arb: arbOf(agentNeeds()), sessions: sessionsOf({ running: 5, waiting: 120 }), inbox: INBOX_ORANGE },
+  "pill-roster-1-1": { arb: arbOf(agentRunWith(1)), sessions: sessionsOf({ running: 1, waiting: 1 }), inbox: { unread: 1, urgent: 1 } },
+  "pill-roster-done": { arb: arbOf(agentRunWith(2)), sessions: [...sessionsOf({ running: 2, done: 3 }), failed()] },
+  // Chỉ có tin chưa đọc: icon app gửi ở đầu trái, chip số ở đầu phải; không có icon thì chip đứng giữa.
+  "pill-unread-icon": { arb: arbOf(), inbox: { unread: 3, icon: true } },
+  "pill-unread-noicon": { arb: arbOf(), inbox: { unread: 3 } },
+  "pill-unread-icon-dnd": { arb: arbOf(), dnd: true, inbox: { unread: 100, icon: true } },
+  "pill-ring-chip": { arb: arbOf(), sessions: sessionsOf({ done: 1 }), inbox: { unread: 1 } },
+  "pill-lone-idle": { arb: arbOf(), sessions: sessionsOf({ idle: 1 }) },
+  "pill-lone-done": { arb: arbOf(), sessions: sessionsOf({ done: 1 }) },
+  "pill-lone-reply": { arb: arbOf(), sessions: [asked()] },
+  "pill-done-seen": { arb: arbOf(), sessions: [session("done", { doneAt: NOW - 60_000, seenAt: NOW - 1000 })] },
+  "pill-done-idle": { arb: arbOf(), sessions: sessionsOf({ done: 2, idle: 1 }) },
+  "pill-reply-done-idle": { arb: arbOf(), sessions: [asked(), ...sessionsOf({ done: 1, idle: 2 })] },
+  // Rất nhiều lý do cần bạn cùng lúc (3: còn đủ chip; 6: gộp một chip).
+  "pill-needs-3": { arb: arbOf(agentNeeds()), sessions: [waits("permission"), waits("question"), asked(), ...sessionsOf({ running: 2, done: 1 })], inbox: INBOX_ORANGE },
+  "pill-needs-many": { arb: arbOf(agentNeeds()), sessions: [waits("permission"), waits("question"), waits("plan"), waits("input"), failed(), asked(), ...sessionsOf({ running: 2, done: 1 })], inbox: INBOX_ORANGE },
+  // Hoạt động chính không phải agent mà vẫn có phiên đang hỏi bạn.
+  "pill-music-needs": { arb: arbOf(musicAct()), media: media(), sessions: [asked()] },
+  "pill-countdown-needs": { arb: arbOf(countdown()), sessions: [asked(), ...sessionsOf({ done: 1 })] },
+  "pill-call-needs": { arb: arbOf(micAct()), sessions: [asked()], inbox: INBOX_BLUE },
   "pill-media": { arb: arbOf(musicAct()), media: media() },
   "pill-media-hover": { arb: arbOf(musicAct()), media: media(), hover: true },
   "pill-media-agent": { arb: arbOf(musicAct(), agentRunWith(1)), media: media(), sessions: sessionsOf({ running: 1 }) },
@@ -216,7 +245,7 @@ function NoticeScene({ lang, s }: { lang: Lang; s: NoticeSpec }) {
 
 // ---------------------------------------------------------------------------------------------------------------- bong bóng
 function BubblesScene({ lang }: { lang: Lang }) {
-  const size = viewSize("bubbles", { widthAvailable: 560 });
+  const size = viewSize("bubbles", { widthAvailable: 560, bubbleH: pillH() }); // cao theo cỡ chữ như App.tsx
   return (
     <Shell lang={lang} view="bubbles" clip="bubbles" size={size}>
       <BubblePair primary={agentNeeds()} secondary={countdown()} onActivate={noop} onSwap={noop} />
@@ -229,10 +258,10 @@ const MEDIA_AGENT: Record<string, { n: number; swap?: boolean; done?: number; id
 function MediaAgentScene({ lang, n, swap, done = 0, idle = 0 }: { lang: Lang; n: number; swap?: boolean; done?: number; idle?: number }) {
   const pair = [musicAct(), agentRunWith(n)] as const;
   const [nat, setNat] = useState(0);
-  const [sec, setSec] = useState(40);
+  const [sec, setSec] = useState(36);
   useLayoutEffect(() => { const b = document.querySelector<HTMLElement>("#__fx .iv-bubble.is-primary"); if (b) setNat(measureBubbleNatural(b)); const s = document.querySelector<HTMLElement>("#__fx .iv-bubble.is-secondary"); if (s) setSec(s.offsetWidth); });
   return (
-    <Shell lang={lang} view="bubbles" clip="pill bubbles" size={viewSize("bubbles", { widthAvailable: 560, secondaryW: sec, ...(nat ? { naturalW: nat } : {}) })}>
+    <Shell lang={lang} view="bubbles" clip="pill bubbles" size={viewSize("bubbles", { widthAvailable: 560, bubbleH: pillH(), secondaryW: sec, ...(nat ? { naturalW: nat } : {}) })}>
       <BubblePair primary={pair[swap ? 1 : 0]} secondary={pair[swap ? 0 : 1]} onActivate={noop} onSwap={noop} renderBubble={(a, role) => bubbleBody(a, role, media(), roster({ running: n, done, idle }))} />
     </Shell>
   );
@@ -310,6 +339,16 @@ export interface FxApi {
   prepare(): Promise<void>;
   mount(id: string, o: { lang: Lang; textScale: number }): Promise<void>;
 }
+/** Ảnh icon app giả (ô bo góc) cho cảnh có icon tin chưa đọc. */
+function fxIcon(): string {
+  const cv = document.createElement("canvas");
+  cv.width = cv.height = 48;
+  const g = cv.getContext("2d")!;
+  g.fillStyle = "#2f7df6"; g.beginPath(); g.roundRect(2, 2, 44, 44, 10); g.fill();
+  g.fillStyle = "#fff"; g.beginPath(); g.arc(24, 24, 10, 0, Math.PI * 2); g.fill();
+  return cv.toDataURL("image/png");
+}
+
 const api: FxApi = {
   ids: () => ({ pills: Object.keys(PILLS), notices: Object.keys(NOTICES), expanded: [...CORE_TABS, ...ISLAND_TABS.map((t) => t.id)].filter((x, i, a) => a.indexOf(x) === i).map((x) => `exp-${x}`).concat(["exp-home-dense"]).concat([...CORE_TABS, ...ISLAND_TABS.map((t) => t.id)].filter((x, i, a) => a.indexOf(x) === i).map((x) => `expfull-${x}`)).concat(["expfull-agents-focus", "expfull-home-long", "expfull-agents-long", "expfull-agents-long-focus"]), bubbles: ["bubbles-pair", ...Object.keys(MEDIA_AGENT)] }),
   async prepare() { await richSnap("vi"); },
@@ -318,6 +357,7 @@ const api: FxApi = {
     document.documentElement.setAttribute("data-scheme", "dark");
     document.documentElement.setAttribute("data-motion", "reduced");
     document.documentElement.classList.toggle("fx-full", id.startsWith("expfull-"));
+    primeAppIcon(FX_ICON, { url: fxIcon() });
     let node: ReactNode;
     if (PILLS[id]) node = <PillScene lang={lang} s={PILLS[id]!} />;
     else if (NOTICES[id]) node = <NoticeScene lang={lang} s={NOTICES[id]!} />;

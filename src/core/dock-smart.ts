@@ -64,7 +64,9 @@ const RULES: Record<string, (c: DockCtx) => DockRule> = {
     const p = inboxPanes(c);
     const mail = p.inbox ? c.inboxUnread : 0;
     const notif = p.notifications ? c.notifCount : 0;
-    return { show: mail + notif > 0, badge: num(mail + notif) };
+    // Số trên nút = đúng số "N chưa đọc" của Hộp thư (thông báo không có trạng thái đọc, cộng vào thì lệch); tắt Hộp thư mới đếm thông báo.
+    // Còn thông báo đang giữ thì nút vẫn hiện dù không có số.
+    return { show: mail + notif > 0, badge: num(p.inbox ? mail : notif) };
   },
   // Theo lĩnh vực (người dùng bật)
   today: (c) => ({ show: opt(c.modules, "calendar"), badge: num(c.reminders) }),

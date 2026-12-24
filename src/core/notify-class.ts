@@ -218,10 +218,15 @@ export function permGroupOf(pending: readonly PermLike[], sessionId: string): { 
   return { total: main + children.reduce((a, c) => a + c.count, 0), main, children };
 }
 
-/** Cùng nội dung rút gọn (đường dẫn tệp có thể được cắt còn 2 cấp ở một bên): so sánh theo đuôi, bỏ khác biệt \\ và /. */
-export const sameTarget = (a: string, b: string): boolean => {
+/** Công cụ chạy lệnh: nội dung là CÂU LỆNH, chỉ khớp khi y hệt ("npm test" không phải là "rm -rf dist && npm test"). */
+const COMMAND_TOOLS = /^(bash|powershell|shell|local_shell|exec_command)$/i;
+
+/** Cùng nội dung rút gọn (đường dẫn tệp có thể được cắt còn 2 cấp ở một bên): so sánh theo đuôi TRỌN cấp thư mục, bỏ khác biệt \\ và /. */
+export const sameTarget = (a: string, b: string, tool?: string): boolean => {
   const x = a.replace(/\\/g, "/"), y = b.replace(/\\/g, "/");
-  return x === y || x.endsWith(y) || y.endsWith(x);
+  if (x === y) return true;
+  if (tool && COMMAND_TOOLS.test(tool)) return false;
+  return x.endsWith("/" + y) || y.endsWith("/" + x);
 };
 
 /**
@@ -245,7 +250,7 @@ export function stalePerms(
       if (!ev.toolName) return [];
       const same = mine.filter((p) => p.tool === ev.toolName && (p.agentId ?? "") === (ev.agentId ?? "")).sort((a, b) => a.createdAt - b.createdAt || a.id - b.id);
       if (!same.length) return [];
-      const exact = ev.toolSummary ? same.find((p) => !!p.target && sameTarget(p.target, ev.toolSummary!)) : undefined;
+      const exact = ev.toolSummary ? same.find((p) => !!p.target && sameTarget(p.target, ev.toolSummary!, p.tool)) : undefined;
       if (exact) return [exact.id];
       // Không đối chiếu được nội dung: chỉ khi MỘT yêu cầu duy nhất của công cụ đó (không đoán giữa nhiều yêu cầu).
       return same.length === 1 && (!ev.toolSummary || !same[0]!.target) ? [same[0]!.id] : [];

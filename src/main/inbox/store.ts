@@ -575,6 +575,11 @@ export class InboxStore {
     const exists = this.sql.get<{ id: string }>("SELECT id FROM conversations WHERE id = ?", id);
     if (exists) {
       this.sql.run("UPDATE conversations SET last_item_at = MAX(last_item_at, ?) WHERE id = ?", receivedAt, id);
+      // Phiên agent đổi tên giữa chừng (tên tự đặt tới sau, "#2"): hộp thư theo tên mới, không kẹt tên của tin đầu.
+      if (d.conversation.kind === "agent-session" && d.conversation.title) {
+        this.sql.run("UPDATE conversations SET title_enc = ? WHERE id = ?", this.cipher.seal(aadFor("conversations", "title_enc", id), d.conversation.title), id);
+        this.convTitles.delete(id);
+      }
     } else {
       const title = d.conversation.title ? this.cipher.seal(aadFor("conversations", "title_enc", id), d.conversation.title) : null;
       this.sql.run(
@@ -688,6 +693,15 @@ export class InboxStore {
       this.now(),
     )!;
     return { total: r.total, unread: r.unread, urgentUnread: r.urgentUnread, silenced: r.silenced, held: r.held };
+  }
+
+  /** Tin CHƯA ĐỌC mới nhất, cùng tiêu chí với `counts().unread` (viên thuốc hiện icon của nó). */
+  newestUnread(): StoredItem | undefined {
+    const r = this.sql.get<ItemRow>(
+      "SELECT * FROM items WHERE state IN ('new','seen') AND silenced = 0 AND verdict <> 'silent' AND (snoozed_until IS NULL OR snoozed_until <= ?) ORDER BY received_at DESC, id DESC LIMIT 1",
+      this.now(),
+    );
+    return r ? this.toItem(r, false) : undefined;
   }
 
   search(text: string): string[] { return this.index.search(text); }

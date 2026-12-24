@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { arrange, flatIds, foldText, matchesQuery, oldDone, stepId, unseenDone, type ItemMeta } from "../../src/renderer/agents/board/arrange";
+import { arrange, flatIds, foldText, holdSections, matchesQuery, oldDone, stepId, unseenDone, type ItemMeta } from "../../src/renderer/agents/board/arrange";
 import { board, item, T0 } from "./helpers";
 
 const base = { filter: "all" as const, query: "", sort: "status" as const, pinned: new Set<string>(), lang: "vi" as const };
@@ -118,5 +118,22 @@ describe("G2-4 chọn mục cho thao tác hàng loạt", () => {
   });
   it("oldDone: Xong đã xem và cũ, bỏ ghim, bỏ Xong mới, bỏ Cần bạn/đang chạy/chưa xem", () => {
     expect(oldDone(b, now, new Set(["o3"])).map((i) => i.sessionId)).toEqual(["o1"]);
+  });
+});
+
+describe("holdSections: đang trỏ vào bảng thì hàng không đổi chỗ (AG-06)", () => {
+  const view = (items: ReturnType<typeof item>[]) => arrange(board(items), base).sections;
+  const a = item({ sessionId: "hold-a" }), b = item({ sessionId: "hold-b" }), c = item({ sessionId: "hold-c" });
+  it("không giữ: đúng dữ liệu thật", () => {
+    const live = view([a, b]);
+    expect(holdSections(null, live).sections).toBe(live);
+  });
+  it("phiên chuyển sang Cần bạn/biến mất/mới vào không xê hàng nào", () => {
+    const held = view([a, b]);
+    const needs = item({ sessionId: "hold-b", status: "needs" });
+    const out = holdSections(held, view([needs, c]));
+    expect(flatIds(out.sections)).toEqual([...flatIds(held), "hold-c"]);
+    expect([...out.gone]).toEqual(["hold-a"]);
+    expect(out.sections.flatMap((s) => s.items).find((i) => i.sessionId === "hold-b")?.status).toBe("needs");
   });
 });

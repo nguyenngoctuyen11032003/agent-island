@@ -180,6 +180,13 @@ describe("stalePerms: chỉ gỡ thẻ CHẮC CHẮN đã qua, không bao giờ 
   it("đường dẫn cắt còn 2 cấp vẫn khớp đuôi", () => {
     expect(stalePerms("tool_end", { sessionId: "s", toolName: "Write", toolSummary: "src/a.ts" }, [{ id: 9, sessionId: "s", tool: "Write", target: "D:\\proj\\src\\a.ts", createdAt: 1 }])).toEqual([9]);
   });
+  it("AG-14: lệnh phải y hệt, đường dẫn phải khớp trọn cấp thư mục: xong việc này không gỡ thẻ của việc khác", () => {
+    const one = (tool: string, target: string) => [{ id: 1, sessionId: "s", tool, target, createdAt: 1 }];
+    expect(stalePerms("tool_end", { sessionId: "s", toolName: "Bash", toolSummary: "npm test" }, one("Bash", "rm -rf dist && npm test"))).toEqual([]);
+    expect(stalePerms("tool_end", { sessionId: "s", toolName: "PowerShell", toolSummary: "bar" }, one("PowerShell", "ls foo/bar"))).toEqual([]);
+    expect(stalePerms("tool_end", { sessionId: "s", toolName: "Edit", toolSummary: "w/config.ts" }, one("Edit", "C:\\p\\myw\\config.ts"))).toEqual([]);
+    expect(stalePerms("tool_end", { sessionId: "s", toolName: "Edit", toolSummary: "w/config.ts" }, one("Edit", "C:\\p\\w\\config.ts"))).toEqual([1]);
+  });
   it("không biết nội dung: chỉ khi MỘT yêu cầu duy nhất của công cụ đó", () => {
     expect(stalePerms("tool_end", { sessionId: "s", toolName: "Edit" }, [{ id: 7, sessionId: "s", tool: "Edit", target: "", createdAt: 1 }])).toEqual([7]);
     expect(stalePerms("tool_end", { sessionId: "s", toolName: "Edit" }, [{ id: 7, sessionId: "s", tool: "Edit", createdAt: 1 }, { id: 8, sessionId: "s", tool: "Edit", createdAt: 2 }])).toEqual([]);

@@ -53,6 +53,10 @@
 /* Vòng chờ: quay theo 12 nấc / 1,2 s (như hoạt ảnh "calm" của island) thay vì 60 khung/giây: cửa sổ dựng bằng CPU. Giảm chuyển động: đứng yên. */
 .fx-spin { flex: none; width: 16px; height: 16px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--ai-fg) 18%, transparent); border-top-color: var(--accent, var(--ai-accent)); animation: fx-spin 1.2s steps(72, end) infinite; display: inline-block; }
 @keyframes fx-spin { to { transform: rotate(360deg); } }
+/* FB-06: chỉ rút sạc thì vòng "đang xử lý" vẫn quay (island.css chặn hoạt ảnh lặp khi tiết kiệm pin). */
+@media (prefers-reduced-motion: no-preference) {
+  .stage.eco:not(.eco-hard):not(.rm) .fx-spin { animation-iteration-count: infinite !important; animation-timing-function: steps(12, end) !important; }
+}
 @media (prefers-reduced-motion: reduce) { .fx-spin { animation: none; } .peek-bar i { transition: none; } }
 .ntf-sugg { flex-wrap: wrap; align-items: center; }
 

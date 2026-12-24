@@ -38,6 +38,12 @@ export function openExternalSafe(url: unknown, opts?: ExternalOptions): boolean 
   return true;
 }
 
+/** Như `openExternalSafe` nhưng chờ hệ điều hành: false cả khi lược đồ bị chặn lẫn khi mở không được (để báo cho người dùng). */
+export async function openExternalChecked(url: unknown, opts?: ExternalOptions): Promise<boolean> {
+  if (!isSafeExternalUrl(url, opts)) return false;
+  try { await shell.openExternal(url as string); return true; } catch { return false; }
+}
+
 const hardened = new WeakSet<Session>();
 
 /** Idempotent theo từng session (gọi lại không nhân đôi trình nghe). */

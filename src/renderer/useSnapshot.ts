@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import type { Snapshot } from "../core/types";
 import { shallowEqual, shareStructure } from "../core/share-structure";
 import { setVisibleInterval } from "./visible-interval";
+import { notePerms } from "./permq/arm";
 
 /**
  * Kho bản chụp dùng chung (A8-09): MỘT đăng ký IPC cho mọi hook, bản mới được chia sẻ cấu trúc với bản cũ để nhánh không đổi giữ
@@ -15,6 +16,7 @@ const emit = () => { for (const l of Array.from(listeners)) l(); };
 const set = (s: Snapshot) => {
   const next = shareStructure(current, s);
   if (next === current) return;
+  notePerms(current?.permissions, next.permissions ?? []); // trước khi vẽ: thẻ vừa trượt vào chỗ con trỏ chưa nhận bấm
   current = next;
   emit();
 };

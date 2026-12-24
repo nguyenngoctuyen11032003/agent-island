@@ -54,6 +54,7 @@
 
 /* ---- mục ---- */
 .ab-sec { display: flex; flex-direction: column; }
+.ab-row.ab-gone { visibility: hidden; pointer-events: none; } /* biến mất trong lúc đang trỏ vào bảng: giữ chỗ */
 .ab-sec-h { display: flex; align-items: center; gap: var(--ai-sp-2); margin: var(--ai-sp-2) var(--ai-sp-2) 2px; font-size: var(--ab-fs-s); font-weight: var(--ai-fw-semibold); letter-spacing: .02em; color: var(--ai-fg-muted); text-transform: none; }
 .ab-sec-n { color: var(--ai-fg-faint); font-weight: var(--ai-fw-regular); font-variant-numeric: var(--ai-num); }
 .ab-grp-h { color: var(--ai-fg-soft); }
@@ -63,7 +64,9 @@
 .ab-sec-needs .ab-sec-h { color: var(--ai-warning); }
 .ab-sec-running .ab-sec-h { color: var(--ai-accent); }
 .ab-sec-done .ab-sec-h { color: var(--ai-success); }
-.ab-sec-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--ai-sp-2); }
+/* Lề lệch trên/dưới đặt ở khung bọc, không ở tiêu đề: nếu không nút "Đã xem tất cả" lệch tâm so với chữ. */
+.ab-sec-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--ai-sp-2); margin: var(--ai-sp-2) var(--ai-sp-2) 2px; }
+.ab-sec-top .ab-sec-h { margin: 0; }
 .ab-sec-top .ab-bulk { flex: 0 1 auto; justify-content: flex-end; }
 .ab-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 
@@ -142,9 +145,10 @@
 .ab-row.ab-pinned { --ab-on-w: 34px; }
 .ab-row.ab-snoozed { --ab-on-w: 66px; }
 .ab-main { padding-inline-end: var(--ab-on-w); }
-/* Cụm nút hiện ra thì ba dòng chữ rút gọn bằng dấu … ngay trước nó, không chui xuống dưới nút; ngữ cảnh/thời gian mờ đi tại chỗ (neo tuyệt đối), không thứ gì xô ngang. */
-.ab-row:hover :is(.ab-l1, .ab-l2, .ab-l3), .ab-row:focus-within :is(.ab-l1, .ab-l2, .ab-l3) { padding-inline-end: calc(var(--ab-more-w) - var(--ab-on-w)); }
-.ab-row:hover .ab-when, .ab-row:focus-within .ab-when { position: absolute; right: 0; }
+/* Cụm nút hiện ra KHÔNG đổi bố cục (đổi padding là dòng 2, 3 rút gọn lại ngay dưới con trỏ): phần chữ nằm dưới nút chỉ được che mờ dần
+   bằng mask (chỉ là sơn), nên nút không đè lên chữ đọc được. Đang đổi tên: không che ô nhập, cất cụm nút. */
+.ab-row:not(.ab-editing):is(:hover, :focus-within) :is(.ab-l1, .ab-l2, .ab-l3) { --ab-cover: calc(var(--ab-more-w) - var(--ab-on-w)); mask-image: linear-gradient(to left, transparent var(--ab-cover), black calc(var(--ab-cover) + var(--ai-sp-4))); }
+.ab-row.ab-editing .ab-more { visibility: hidden; }
 .ab-soft { opacity: 0; visibility: hidden; pointer-events: none; }
 .ab-row:hover .ab-soft, .ab-row:focus-within .ab-soft, .ab-soft.on { opacity: 1; visibility: visible; pointer-events: auto; }
 .ab-soft.on { color: var(--accent, var(--ai-accent)); }
@@ -162,3 +166,5 @@
 
 @media (prefers-reduced-motion: reduce) { .ab-row, .ab-btn, .ab-seg, .ab-search, .ab-chipbtn { transition: none; } .ab-chipbtn:active { transform: none; } }
 @media (forced-colors: active) { .ab-row.ab-needs { border: 1px solid Highlight; } .ab-seg.on { border: 1px solid CanvasText; } }
+/* FB-05: nhấn thấy ngay (giảm chuyển động: --ai-press-scale = 1). */
+.ab-seg:active { transform: scale(var(--ai-press-scale)); }

@@ -89,6 +89,9 @@ function NoteRow({ n, api, t, lang, open, onToggle, onStatus, onChanged }: { n: 
   );
 }
 
+// Chữ đang gõ dở ở ô ghi nhanh, giữ ngoài cây React: đổi tab hay island thu gọn rồi mở lại vẫn còn (chỉ trong RAM).
+let quickDraft = "";
+
 /**
  * Bảng ghi chú: ô ghi nhanh + nút ghi âm + tìm kiếm + danh sách (xem, mở, xuất, xóa). Ghi chú là file Markdown cục bộ.
  * Người tích hợp đặt vào tab "Công cụ"/Ghi chú: <NotesPanel />. Nút ghi âm chỉ thu khi bấm; chấm đỏ hiện cả trong bảng này
@@ -98,7 +101,8 @@ export function NotesPanel({ api: apiProp, vi, searchDelayMs = 200 }: NotesPanel
   const t = useNotesT(vi);
   const lang = useNotesLang(vi);
   const api = useMemo(() => apiProp ?? createNoteApi(), [apiProp]);
-  const [text, setText] = useState("");
+  const [text, setDraftState] = useState(quickDraft);
+  const setText = (v: string) => { quickDraft = v; setDraftState(v); };
   const [saving, setSaving] = useState(false);
   const [query, setQuery] = useState("");
   const [items, setItems] = useState<NoteListItem[] | null>(null);
@@ -132,6 +136,8 @@ export function NotesPanel({ api: apiProp, vi, searchDelayMs = 200 }: NotesPanel
     if (!v || saving) return;
     setSaving(true);
     const r = await api.save({ text: v });
+    // Đã lưu thì bỏ bản nháp kể cả khi bảng đã đóng.
+    if (r.ok && quickDraft.trim() === v) quickDraft = "";
     if (!alive.current) return;
     setSaving(false);
     if (r.ok) { setText(""); setStatus({ tone: "info", text: t("saved") }); load(query); }

@@ -16,6 +16,14 @@ export function insideIsland(r: HitRect, x: number, y: number, wasInside: boolea
 }
 
 /**
+ * Vị trí màn hình của một sự kiện chuột. mouseMove do main bơm mà thiếu globalX/globalY có screenX = screenY = 0: khi đó suy từ
+ * toạ độ trong cửa sổ, nếu không phép xét lại lúc bung (App.tsx) coi con trỏ đang đứng trên island là đã ra ngoài.
+ */
+export function screenPoint(e: { screenX: number; screenY: number; clientX: number; clientY: number }, win: { screenX: number; screenY: number }): { sx: number; sy: number } {
+  return e.screenX === 0 && e.screenY === 0 ? { sx: win.screenX + e.clientX, sy: win.screenY + e.clientY } : { sx: e.screenX, sy: e.screenY };
+}
+
+/**
  * Cửa sổ island có nên bắt chuột không. `capture` false = viên thuốc "bấm xuyên qua": cú bấm xuống cửa sổ bên dưới, trừ khi con trỏ đang
  * trên một điều khiển của viên thuốc (ô nút nhạc) — nút đã hiện ra thì phải bấm được.
  */

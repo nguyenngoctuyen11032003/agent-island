@@ -6,7 +6,8 @@ import { Button, IconButton } from "../design";
 import { useT } from "../i18n";
 import { Icon } from "../icons";
 import { api } from "../ipc-ns";
-import { sendAck } from "../Notice";
+import { arrivalKey, sendAck } from "../Notice";
+import { useArrival } from "../arrival";
 import { calendarClient } from "./client";
 import { useTc } from "./i18n";
 import { notMeetingTarget } from "./m3-model";
@@ -37,13 +38,14 @@ export function ReminderNotice({ a, now, onOpen, detail }: { /** Chuột đang t
   const cal = api("calendar");
   const { state } = useCalendar();
   const [snoozing, setSnoozing] = useState(false);
+  const fresh = useArrival(arrivalKey(a));
   const guess = r && notMeetingTarget(state) === r.key;
   const stop = (fn: () => void) => (e: React.MouseEvent) => { e.stopPropagation(); fn(); };
   const done = (p: Promise<boolean>) => { void p.then(() => setSnoozing(false), () => setSnoozing(false)); };
   return (
-    <div className={`notice cal-remind${detail ? " nd-open" : ""}`} onClick={() => { sendAck({ kind: "activity", moduleId: a.moduleId, key: a.key, createdAt: a.createdAt, ...(r ? { id: r.key } : {}) }); onOpen(); }}>
+    <div className={`notice cal-remind${detail ? " nd-open" : ""}${fresh ? " is-new" : ""}`} onClick={() => { sendAck({ kind: "activity", moduleId: a.moduleId, key: a.key, createdAt: a.createdAt, ...(r ? { id: r.key } : {}) }); onOpen(); }}>
       <div className="notice-row">
-        {!(r && snoozing) && <span className={`gicon ${a.summary.tone ?? ""}`}><Icon name={a.summary.icon} size={18} /></span>}
+        {!(r && snoozing) && <span className={`gicon ${a.summary.tone ?? ""}`} data-ic={a.summary.icon}><Icon name={a.summary.icon} size={18} /></span>}
         {r && snoozing ? (
           <div className="grow" onClick={(e) => e.stopPropagation()}>
             <SnoozeChoices compact onClose={() => setSnoozing(false)} onPick={(c) => done(calendarClient.snooze(r.key, c))}

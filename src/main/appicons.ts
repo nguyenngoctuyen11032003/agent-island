@@ -1,13 +1,16 @@
-import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import { app } from "electron";
+import { ICON_CS, pngUrl } from "./aumid-icons";
+import { runPs, writeScript } from "./modules/ps";
 
 /**
  * Icon thật của ứng dụng nơi agent đang chạy (VS Code, app Claude, terminal), lấy từ file .exe như Task Manager.
  * Ưu tiên tiến trình đang chạy (đúng bản người dùng đang dùng), sau đó các vị trí cài đặt thường gặp.
+ * Ảnh 64px qua shell (vẽ 32px CSS vẫn nét ở 150–200%); shell không trả được thì lùi về app.getFileIcon (32px).
  */
 export type IconSource = "vscode" | "desktop" | "cli";
+const SOURCES: IconSource[] = ["vscode", "desktop", "cli"];
 
 const env = (k: string) => process.env[k] ?? "";
 const CANDIDATES: Record<IconSource, string[]> = {
@@ -16,23 +19,52 @@ const CANDIDATES: Record<IconSource, string[]> = {
   cli: [join(env("WINDIR"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe"), join(env("WINDIR"), "System32", "cmd.exe")],
 };
 
-/** Đường dẫn exe của các tiến trình đang chạy: Code, claude (app, không phải CLI), WindowsTerminal. */
-function running(): Promise<Partial<Record<IconSource, string>>> {
-  if (process.platform !== "win32") return Promise.resolve({});
-  const ps = "Get-Process Code,claude,WindowsTerminal -ErrorAction SilentlyContinue | ? Path | select Name,Path -Unique | ConvertTo-Json -Compress";
-  return new Promise((res) => execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", ps], { windowsHide: true, timeout: 15_000 }, (e, out) => {
-    const r: Partial<Record<IconSource, string>> = {};
-    try {
-      const raw = JSON.parse(out || "[]") as { Name: string; Path: string } | Array<{ Name: string; Path: string }>;
-      for (const p of Array.isArray(raw) ? raw : [raw]) {
-        if (/^code$/i.test(p.Name)) r.vscode ??= p.Path;
-        // claude.exe của CLI nằm trong .local\bin / npm: không phải app desktop.
-        else if (/^claude$/i.test(p.Name) && !/\\\.local\\bin\\|\\npm\\|node_modules/i.test(p.Path)) r.desktop ??= p.Path;
-        else if (/^windowsterminal$/i.test(p.Name)) r.cli ??= p.Path;
-      }
-    } catch { /* không có tiến trình nào */ }
-    res(r);
-  }));
+/**
+ * Một lần chạy làm cả hai việc (tìm tiến trình đang chạy + lấy ảnh). Tham số: "nguồn=đường dẫn exe" (các vị trí cài đặt);
+ * in mỗi nguồn một dòng JSON {src,path,png}. Code, claude (app, không phải CLI), WindowsTerminal.
+ */
+export const AGENT_ICON_SCRIPT = String.raw`
+[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
+Add-Type -AssemblyName System.Drawing
+Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
+${ICON_CS}
+'@
+$try=@{vscode=@();desktop=@();cli=@()}
+Get-Process Code,claude,WindowsTerminal -ErrorAction SilentlyContinue | ? Path | % {
+  if($_.Name -eq 'Code'){ $try.vscode+=$_.Path }
+  elseif($_.Name -eq 'WindowsTerminal'){ $try.cli+=$_.Path }
+  # claude.exe của CLI (.local\bin, npm, tiện ích VS Code, bản claude-code đi kèm app) không phải app desktop.
+  elseif($_.Path -notmatch '\\\.local\\bin\\|\\npm\\|node_modules|\\extensions\\|claude-code'){ $try.desktop+=$_.Path }
+}
+foreach($a in $args){ $k,$p=([string]$a).Split('=',2); if($try.ContainsKey($k)){ $try[$k]+=$p } }
+foreach($k in 'vscode','desktop','cli'){
+  $hit=$null
+  foreach($p in ($try[$k] | Select-Object -Unique)){
+    if(-not (Test-Path -LiteralPath $p)){ continue }
+    if($hit -eq $null){ $hit=@{src=$k;path=$p;png=''} }
+    $r=$null; try { $r=[AiAumidIcon]::Read($p, 64) } catch {}
+    if($r -and $r[1]){ $hit=@{src=$k;path=$p;png=$r[1]}; break }
+  }
+  if($hit){ [Console]::Out.WriteLine(($hit|ConvertTo-Json -Compress)) }
+}
+`;
+
+/** Ảnh 64px và đường dẫn tìm được của từng nguồn; lỗi PowerShell → rỗng (còn đường lùi getFileIcon). */
+async function shellIcons(): Promise<Partial<Record<IconSource, { path: string; url?: string }>>> {
+  const found: Partial<Record<IconSource, { path: string; url?: string }>> = {};
+  if (process.platform !== "win32") return found;
+  try {
+    const args = SOURCES.flatMap((s) => CANDIDATES[s].filter((p) => isAbsolute(p) && existsSync(p)).map((p) => `${s}=${p}`));
+    for (const line of (await runPs(writeScript("app-icons.ps1", AGENT_ICON_SCRIPT), args, 15_000)).split("\n")) {
+      try {
+        const r = JSON.parse(line) as { src?: IconSource; path?: unknown; png?: unknown };
+        if (!r.src || !SOURCES.includes(r.src) || typeof r.path !== "string") continue;
+        const url = pngUrl(r.png);
+        found[r.src] = { path: r.path, ...(url ? { url } : {}) };
+      } catch { /* dòng rác */ }
+    }
+  } catch { /* PowerShell lỗi/bị chặn */ }
+  return found;
 }
 
 let cache: Partial<Record<IconSource, string>> = {};
@@ -44,11 +76,13 @@ export function appIcons(): Promise<Partial<Record<IconSource, string>>> {
   const ttl = Object.keys(cache).length === 3 ? 30 * 60_000 : 60_000;
   if (Date.now() - at < ttl) return Promise.resolve(cache);
   pending ??= (async () => {
-    const live = await running();
+    const live = await shellIcons();
     const out: Partial<Record<IconSource, string>> = { ...cache };
-    for (const src of ["vscode", "desktop", "cli"] as IconSource[]) {
+    for (const src of SOURCES) {
       if (out[src]) continue;
-      const paths = [live[src], ...CANDIDATES[src]].filter((p): p is string => !!p && existsSync(p));
+      const url = live[src]?.url;
+      if (url) { out[src] = url; continue; }
+      const paths = [live[src]?.path, ...CANDIDATES[src]].filter((p): p is string => !!p && existsSync(p));
       for (const p of paths) {
         try { const img = await app.getFileIcon(p, { size: "normal" }); if (!img.isEmpty()) { out[src] = img.toDataURL(); break; } } catch { /* thử đường dẫn kế */ }
       }

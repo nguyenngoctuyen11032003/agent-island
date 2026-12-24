@@ -321,7 +321,9 @@ export function normalize(raw: RawInboxItem, opts: NormalizeOptions): NormalizeR
     futureClamped: raw.receivedAt > limit, textNorm, dedupeKey,
     title: sensitive ? "" : shorten(title, TITLE_MAX),
     preview: sensitive ? "" : shorten(body, PREVIEW_MAX),
-    sensitivity, aiEligible: !sensitive, deepLink: safeDeepLink(raw.deepLink, aumid),
+    sensitivity, aiEligible: !sensitive,
+    // Mục của agent: routeHint chỉ là nơi chạy ("cli", "vscode"…) để chọn icon, KHÔNG phải AUMID. Mở = đưa phiên lên trước (inbox/service.ts).
+    deepLink: raw.kind === "agent" ? { kind: "none" } : safeDeepLink(raw.deepLink, aumid),
     mentionsMe: raw.mentionsMe === true, isCall: raw.isCall === true, alreadyReadAtSource: raw.alreadyReadAtSource === true,
   };
   if (aumid) item.aumid = aumid;

@@ -8,7 +8,7 @@ import notifFragment from "../settings-fragments/notifications";
 import type { MainModule, ModuleContext, ModuleHost } from "./host";
 import { spawnPs, writeScript } from "./ps";
 import { builtinIconKey, iconKeyOf, isSelfToast, validAumid } from "../../core/app-identity";
-import { appIcons } from "../aumid-icons";
+import { appIcons, ICON_CS } from "../aumid-icons";
 import { settingsListeners } from "../app/context";
 import { createSelfRemoved } from "../inbox/self-removed";
 import { createHelperSupervisor, type HelperSupervisor } from "../../core/recovery-supervisor";
@@ -25,6 +25,8 @@ import { createHelperSupervisor, type HelperSupervisor } from "../../core/recove
 /** Chu kỳ đọc: ngắn khi vừa có thay đổi/đang hoạt động (toast hiện nhanh trong hộp thư), dài hơn khi rảnh lâu để tiết kiệm CPU. */
 export const NOTIF_POLL_ACTIVE_MS = NOTIF_POLL_MS.active;
 export const NOTIF_POLL_IDLE_MS = NOTIF_POLL_MS.idle;
+/** Chờ tối đa để tra icon của một app mới trước khi phát thông báo của nó (chỉ lần đầu của mỗi app). */
+export const PROBE_ICON_WAIT_MS = 250;
 /** Sau chừng này ms không có thay đổi thì chuyển sang chu kỳ rảnh; sau NOTIF_DEEP_IDLE_AFTER_MS thì rất rảnh; dùng pin chậm hơn (≤ 1 s). Xem core/poll-pace.ts. */
 export { NOTIF_ACTIVE_WINDOW_MS };
 export const WIN_PROBE = String.raw`
@@ -40,12 +42,33 @@ function Out($o){ [Console]::Out.WriteLine(($o|ConvertTo-Json -Compress -Depth 4
 $l=[Windows.UI.Notifications.Management.UserNotificationListener]::Current
 $listT=[System.Collections.Generic.IReadOnlyList[Windows.UI.Notifications.UserNotification]]
 $known=$null; $lastAccess=''; $resync=$false; $eco=$false; $lastAct=[Environment]::TickCount
+$iconSrc=@'
+${ICON_CS}
+'@
+$iconInit=$false; $iconOk=$false; $iconSeen=@{}
+function Init-Icons(){
+  try {
+    Add-Type -AssemblyName System.Drawing
+    Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition $iconSrc
+    # Làm nóng shell một lần (lượt đầu chậm hơn hẳn) để app đầu tiên không quá hạn.
+    $null=[AiAumidIcon]::ReadBounded('{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe', 64, 1500)
+    $script:iconOk=$true
+  } catch {}
+}
+# Icon đi TRƯỚC thông báo (mỗi app một lần, chờ có hạn): main có đúng ảnh ngay khi dựng thẻ. Chỉ đọc shell, không ghi đĩa.
+function EmitIcon($id){
+  if(-not $iconOk -or -not $id -or $iconSeen.ContainsKey($id)){ return }
+  $iconSeen[$id]=1
+  if($id.Length -gt 256 -or $id -notmatch '^[A-Za-z0-9._\-{}\\!]+$' -or $id.Contains('..')){ return }
+  try { $r=[AiAumidIcon]::ReadBounded($id, 64, ${PROBE_ICON_WAIT_MS}); if($r){ Out @{icon=@{aumid=$id;name=$r[0];png=$r[1]}} } } catch {}
+}
 function EmitAdd($n,$replay){
   try {
     $b=$n.Notification.Visual.GetBinding([Windows.UI.Notifications.KnownNotificationBindings]::ToastGeneric)
     $tx=@(); if($b){ $tx=@($b.GetTextElements()|%{ [string]$_.Text }) }
     $app=''; $aumid=''
     try { $app=[string]$n.AppInfo.DisplayInfo.DisplayName; $aumid=[string]$n.AppInfo.AppUserModelId } catch {}
+    EmitIcon $aumid
     Out @{add=@{id=[int64]$n.Id;app=$app;aumid=$aumid;title=($tx|Select-Object -First 1);body=(($tx|Select-Object -Skip 1) -join [string][char]10);at=$n.CreationTime.ToUnixTimeMilliseconds();replay=$replay}}
   } catch {}
 }
@@ -82,6 +105,8 @@ while(-not [AiNIn]::Closed){
       $known=$ids
     }
   }
+  # Sau lượt đọc đầu (đã chốt danh sách cũ): nạp bộ tra icon, không làm lệch việc nhận ra tin mới.
+  if(-not $iconInit){ $iconInit=$true; Init-Icons }
   if([AiNIn]::Q.IsEmpty -and -not [AiNIn]::Closed){
     # Nhịp đọc theo độ "rảnh" và pin (hằng số chung với core/poll-pace.ts: notifPollMs): lâu không có thông báo thì chậm dần, dùng pin chậm hơn, tối đa 1 s.
     $age=[Environment]::TickCount - $lastAct
@@ -121,7 +146,7 @@ const clip = (v: unknown, n: number) => (typeof v === "string" ? v.replace(/[\u0
 export { validAumid };
 
 export type WinAdd = { winId: number; app: string; aumid?: string; title: string; body: string; at: number; replay?: boolean };
-export type WinLine = { access: string } | { gone: number[] } | { add: WinAdd };
+export type WinLine = { access: string } | { gone: number[] } | { add: WinAdd } | { icon: { aumid: string; name: string; png: string } };
 
 /** Một dòng JSON từ tiến trình đọc thông báo (dữ liệu từ app khác: không tin cậy). */
 export function parseWinLine(line: string, now = Date.now()): WinLine | undefined {
@@ -133,6 +158,11 @@ export function parseWinLine(line: string, now = Date.now()): WinLine | undefine
   if (r.gone !== undefined) {
     const arr = Array.isArray(r.gone) ? r.gone : [r.gone];
     return { gone: arr.map((x) => Number(x)).filter((n) => Number.isInteger(n) && n >= 0 && n <= 0xffffffff).slice(0, 500) };
+  }
+  if (r.icon && typeof r.icon === "object") {
+    const i = r.icon as Record<string, unknown>;
+    // png được kiểm (đúng PNG, trong trần) ở appIcons.prime.
+    return validAumid(i.aumid) ? { icon: { aumid: i.aumid, name: clip(i.name, 80), png: typeof i.png === "string" ? i.png : "" } } : undefined;
   }
   if (r.add && typeof r.add === "object") {
     const a = r.add as Record<string, unknown>;
@@ -388,6 +418,7 @@ function startMirror(r: Run) {
           return;
         }
         if ("gone" in m) { const byUser = selfRemoved.filterGone(m.gone); if (byUser.length) notifTap.gone?.(byUser); if (r.center.removeWin(m.gone)) r.publish(); return; }
+        if ("icon" in m) { appIcons.prime(m.icon.aumid, m.icon); return; }
         const a = m.add;
         // Trước notifTap: hộp thư cần tên đúng chữ hoa của app ngay khi dựng danh sách.
         if (a.aumid) appIcons.register(a.aumid, a.app);

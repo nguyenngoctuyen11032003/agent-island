@@ -1,11 +1,16 @@
 import type { Snapshot } from "../core/types";
+import { isBackgroundSession } from "../core/agent-identity";
 import { dockRule, MERGED_INTO, RULE_IDS, type DockCtx, type DockRule } from "../core/dock-smart";
 
 /** Dựng ngữ cảnh quy tắc dock từ Snapshot (rẻ: chỉ đọc vài trường, không duyệt danh sách dài ngoài đếm phiên). */
 export function dockCtx(snap: Snapshot): DockCtx {
   const d = snap.data ?? {};
   let sessionsVisible = 0, sessionsLive = 0;
-  for (const s of snap.sessions ?? []) if (!s.hidden) { sessionsVisible++; if (s.state !== "ended") sessionsLive++; }
+  for (const s of snap.sessions ?? []) if (!s.hidden) {
+    sessionsVisible++;
+    // Huy hiệu đếm đúng như tab Agent: phiên chạy nền bị ẩn ở đó thì không đếm, trừ khi nó đang xin quyền.
+    if (s.state !== "ended" && (!isBackgroundSession(s) || !!snap.permissions?.some((p) => p.sessionId === s.id))) sessionsLive++;
+  }
   const quick = snap.settings?.features?.quick as { enabled?: unknown[] } | undefined;
   return {
     modules: snap.settings?.modules ?? {},

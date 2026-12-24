@@ -5,7 +5,7 @@ import { BOARD_NEEDS, type AgentBoard, type BoardNeed } from "../../../core/agen
 import type { RosterIconName } from "./icons";
 import type { Rt } from "./i18n";
 
-export type ChipKey = "needs" | "running" | "preparing" | "failed" | "done";
+export type ChipKey = "needs" | "running" | "preparing" | "failed" | "done" | "idle";
 export interface BadgeChip {
   /** Khóa ổn định cho React (needs:permission, running…). */
   id: string;
@@ -34,6 +34,15 @@ export function reasonText(reason: NeedReason, rt: Rt): string {
   return rt(`reason_${reason}` as const);
 }
 
+/** Viên thuốc hiện tối đa bấy nhiêu chip lý do; nhiều hơn thì gộp một chip để không tràn đè chip hộp thư. */
+export const PILL_NEED_CHIPS = 3;
+/** Gộp các chip "cần bạn" khi quá nhiều lý do: giữ hình của lý do ưu tiên nhất, số là tổng, nhãn đọc đủ từng lý do. */
+export function mergeNeeds(chips: BadgeChip[]): BadgeChip[] {
+  const needs = chips.filter((c) => c.kind === "needs");
+  if (needs.length <= PILL_NEED_CHIPS) return chips;
+  return [{ ...needs[0]!, id: "needs:all", count: needs.reduce((t, c) => t + c.count, 0), label: needs.map((c) => c.label).join(", ") }, ...chips.filter((c) => c.kind !== "needs")];
+}
+
 /** Con số hiển thị rút gọn: 100+ → "99+" để huy hiệu không vỡ khung. */
 export const shownCount = (n: number): string => (n > 99 ? "99+" : String(n));
 
@@ -43,7 +52,7 @@ export function badgeModel(r: AgentRoster, rt: Rt): BadgeModel {
     const n = r.needsByReason[reason];
     if (n > 0) chips.push({ id: `needs:${reason}`, kind: "needs", icon: REASON_ICON[reason], count: n, reason, label: `${rt("ariaNeeds", { n })}: ${reasonText(reason, rt)}` });
   }
-  const add = (kind: Exclude<ChipKey, "needs">, state: UnitState, key: "ariaRunning" | "ariaPreparing" | "ariaFailed" | "ariaDone") => {
+  const add = (kind: Exclude<ChipKey, "needs" | "idle">, state: UnitState, key: "ariaRunning" | "ariaPreparing" | "ariaFailed" | "ariaDone") => {
     const n = r.totals[state];
     if (n > 0) chips.push({ id: kind, kind, icon: kind, count: n, label: rt(key, { n }) });
   };

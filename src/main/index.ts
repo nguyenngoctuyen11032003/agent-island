@@ -47,6 +47,7 @@ import { DEV_UI, hookJsSource, openSettings, rendererUrl } from "./app/windows";
 import { registerHotkeys } from "./app/hotkeys";
 import { applySettings, sanitize, syncBackground } from "./app/settings-apply";
 import { endDeadCodexSessions, enrich } from "./app/enrich";
+import { discoverSessions } from "./app/discover";
 import { registerCoreIpc } from "./app/ipc-core";
 import { markAgentsAutoReady, wireAgentsAutoEnable } from "./app/agents-auto";
 import { registerAssistantIpc } from "./app/ipc-assistant";
@@ -307,6 +308,7 @@ async function boot() {
   const sweep = async () => {
     if (modOn("agents")) {
       drainSpoolInto(applyEnvelope); // sự kiện hook bị spool lúc app bận (timeout 500 ms) được đọc lại, không chờ tới lần mở sau
+      discoverSessions(); // phiên mở sẵn + phiên đám mây của app Claude: hook không báo
       store.sweep(); await enrich(); hub.agentx?.tick();
       // Adapter mức "process" (opencode, aider): chỉ spawn `tasklist` khi người dùng đã bật ít nhất một adapter loại này.
       try { for (const ev of (await hub.adapters?.pollProcesses((id) => agentsSettings().adapters[id])) ?? []) store.apply(ev); } catch (e) { log(`[adapters] pollProcesses: ${(e as Error).message}`); }

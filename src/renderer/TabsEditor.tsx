@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
-import { moveTab, orderTabs } from "../core/prefs";
-import { allDockTabs } from "./dock-tabs";
+import { moveTab } from "../core/prefs";
+import { allDockTabs, orderDock } from "./dock-tabs";
 import { t as tr, type Lang } from "./i18n";
 import { Icon } from "./icons";
 import { st } from "./settings-i18n";
@@ -18,7 +18,7 @@ export function TabsEditor({ lang, order, hidden, onChange, skip = [] }: {
   onChange(patch: { tabOrder?: string[]; hiddenTabs?: string[] }): void;
 }) {
   const vi = lang === "vi";
-  const tabs = orderTabs(allDockTabs().filter((x) => !skip.includes(x.id)), order);
+  const tabs = orderDock(allDockTabs().filter((x) => !skip.includes(x.id)), order);
   const ids = tabs.map((x) => x.id);
   // Sau khi đổi chỗ, tiêu điểm đi theo tab vừa chuyển (trước đây ở lại vị trí cũ, tức là nhảy sang tab khác).
   const list = useRef<HTMLUListElement>(null);

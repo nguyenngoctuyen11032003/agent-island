@@ -3,6 +3,7 @@ import type { FocusResult } from "../../platform";
 import { placeOf } from "../../core/agent-identity";
 import { pickNextNeeds } from "../../core/next-needs";
 import { safeSend } from "../integrate";
+import { openExternalChecked } from "../security/install";
 import type { AgentEvent } from "../../core/types";
 import { WindowMemory } from "../../platform/window-memory";
 import { foregroundWindowNow } from "../profiles/foreground-shared";
@@ -24,6 +25,14 @@ export function learnSessionWindow(ev: Pick<AgentEvent, "type" | "sessionId" | "
 export async function focusSession(id: string): Promise<FocusResult> {
   const s = store.get(id);
   if (!s) return { ok: false, message: "Phiên không còn tồn tại" };
+  // Phiên đám mây không có cửa sổ/tiến trình riêng: mở đúng hội thoại trong app Claude (dò theo dự án sẽ nhảy nhầm sang VS Code cùng thư mục).
+  if (s.id.startsWith("cloud-")) {
+    const chat = /^cloud-([0-9a-f-]{36})$/.exec(s.id);
+    const url = chat ? `claude://claude.ai/chat/${chat[1]}` : "claude://claude.ai/";
+    if (!(await openExternalChecked(url, { schemes: ["claude:"] }))) return { ok: false, message: "Không mở được app Claude", reason: "error" };
+    markSessionSeen(id); pushState();
+    return { ok: true, message: "" };
+  }
   const place = placeOf(s);
   const r = await focusWindow({ id, learned: memory.of(id), pid: s.pid, cwd: s.cwd, projectName: s.projectName, vscode: s.source === "vscode" || place === "vscode" || place === "vscodeTerminal", title: s.title, envLabel: s.envLabel });
   if (r?.ok && r.reason !== "ambiguous" && r.reason !== "tab-unknown") { markSessionSeen(id); pushState(); }

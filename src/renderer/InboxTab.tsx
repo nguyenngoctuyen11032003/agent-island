@@ -12,7 +12,7 @@ import { isFieldTarget, keyAction, moveSelection } from "./inbox/keys";
 import { MissedCard } from "./inbox/MissedCard";
 import { MoreMenu } from "./inbox/MoreMenu";
 import { OtpStrip } from "./inbox/OtpStrip";
-import { canSnooze, flattenGroups, groupByConversation, matchesFilter, primaryAction, type FlatRow } from "./inbox/model";
+import { canSnooze, flattenGroups, groupByConversation, matchesFilter, primaryAction, sameText, whoOf, type FlatRow } from "./inbox/model";
 import { useInbox } from "./inbox/useInbox";
 import { VirtualList, type VirtualListHandle } from "./inbox/VirtualList";
 import { ConfirmButton } from "./settings-ui";
@@ -159,6 +159,7 @@ export function InboxTab({ now, setToast, focusSignal }: IslandTabProps) {
   const counts = data.result?.counts;
   const badgeFor = (f: InboxFilter) => (f === "urgent" ? counts?.urgentUnread : f === "silenced" ? counts?.silenced : undefined) || undefined;
   const primary = sel ? primaryAction(sel.item) : null;
+  const detailWho = sel ? whoOf(sel.item, [sel.item.title, sel.item.sourceLabel, sel.item.preview]) : "";
 
   return (
     <div ref={root} className="inb" onKeyDown={onKey} onMouseDown={grab} onBlur={release}>
@@ -222,8 +223,8 @@ export function InboxTab({ now, setToast, focusSignal }: IslandTabProps) {
       {sel && data.status === "ready" && rows.length > 0 && (sel.item.preview || (sel.item.revealed && sel.item.title)) && (
         <div className="inb-detail sens" role="region" aria-label={t("detailLabel")}>
           {sel.item.title && <b>{sel.item.title}</b>}
-          {sel.item.preview && <span>{sel.item.preview}</span>}
-          {sel.item.senderName && <span className="inb-detail-who">{"\n"}{sel.item.senderName}{sel.item.conversationTitle && sel.item.conversationTitle !== sel.item.senderName ? ` · ${sel.item.conversationTitle}` : ""}</span>}
+          {sel.item.preview && !sameText(sel.item.preview, sel.item.title) && <span>{sel.item.preview}</span>}
+          {detailWho && <span className="inb-detail-who">{"\n"}{detailWho}</span>}
         </div>
       )}
 

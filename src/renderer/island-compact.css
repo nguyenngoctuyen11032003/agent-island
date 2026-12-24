@@ -33,10 +33,17 @@
 .expanded .dock .dock-track, .expanded .dock .dock-fixed { gap: 4px; }
 .expanded .dock .dock-track .dock-btn, .expanded .dock .dock-fixed .dock-btn { width: 32px; height: 32px; min-width: 32px; }
 .expanded .dock .dock-btn { --hit-h: 40px; }
-.expanded .dock .dock-btn svg { width: 17px; height: 17px; }
+.expanded .dock .dock-btn svg { width: 18px; height: 18px; }
 .expanded .dock .dock-btn.on { color: var(--fg); background: color-mix(in srgb, var(--fg) 20%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 22%, transparent); }
-.expanded .dock .badge-n { --bs: min(var(--ai-text-scale), 1.2); top: 0; right: 0; min-width: calc(14px * var(--bs)); height: calc(14px * var(--bs)); padding: 0 3px; line-height: calc(14px * var(--bs)); }
+/* Huy hiệu bám góc trên phải, chỉ chạm góc icon; nhô 1px + viền 1px = đúng đệm ngang của .dock-scroll nên không bị cắt. */
+.expanded .dock .badge-n { --bs: min(var(--ai-text-scale), 1.2); top: -3px; right: -1px; min-width: calc(14px * var(--bs)); height: calc(14px * var(--bs)); padding: 0 3px; line-height: calc(14px * var(--bs)); box-shadow: 0 0 0 1px var(--bg); }
+.expanded .dock .badge-n[data-wide] { top: -6px; } /* "99+" rộng gần bằng nút: nhấc cao hơn để không che icon */
+/* Mật độ gọn (nhiều tab): useDockScroll đặt data-compact. Số đo khớp DOCK_SIZES trong dock-scroll.ts. */
+.expanded .dock[data-compact] { gap: 4px; }
+.expanded .dock[data-compact] .dock-track, .expanded .dock[data-compact] .dock-fixed { gap: 3px; }
+.expanded .dock[data-compact] .dock-track .dock-btn, .expanded .dock[data-compact] .dock-fixed .dock-btn { width: 30px; height: 30px; min-width: 30px; }
+.expanded .dock[data-compact] .dock-fixed::before { left: -2px; }
 
 /* --- Trang chủ --- */
 .expanded .home-empty { padding: var(--ai-sp-3) var(--ai-sp-2) var(--ai-sp-2); }
@@ -85,9 +92,8 @@
 .nte-find > .ai-search { flex: 1; min-width: 0; }
 .nte-find > .nte-muted { flex: 1; min-width: 0; }
 
-/* --- Hộp thư: bộ lọc một hàng, cuộn ngang khi thiếu chỗ --- */
-.expanded .inb-filters { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
-.expanded .inb-filters::-webkit-scrollbar { display: none; }
+/* --- Hộp thư: bộ lọc xuống hàng khi thiếu chỗ (chữ phóng to), không có chip nào khuất ngoài mép --- */
+.expanded .inb-filters { flex-wrap: wrap; overflow: visible; }
 .expanded .inb-filters > * { flex: none; }
 
 /* --- Hệ thống: bốn ô đo xếp 2 × 2 khi có pin --- */
@@ -117,6 +123,14 @@
 /* --- Đợt gọn 2: bớt khoảng trống, mỗi thứ chỉ nói một lần --- */
 /* Hôm nay, Lịch: ngày và nút làm mới nằm cùng hàng với đầu trang. */
 .vhead-slot > .cal-head { order: 1; margin-left: auto; min-height: 0; gap: var(--ai-sp-1); }
+/* Có chip xin quyền trên đầu trang: bỏ thứ trong tuần, giữ nguyên ngày và nút; chỉ câu trên chip co. */
+.vhead:has(> .pq-chip) .vhead-slot > .cal-head { flex-shrink: 0; }
+.vhead:has(> .pq-chip) .vhead-slot .cal-wd { display: none; }
+/* Đầu trang chật (chữ 200%, có phân đoạn): chip xuống hàng riêng thay vì co đến mức không đọc được. 14em = biểu tượng + "xin quyền …" + "Xem"
+   (em theo cỡ chữ của chip nên chữ 100% vẫn nằm cùng hàng). Các mục đứng sau chip trong DOM đi sau nó, để hàng đầu không bị kéo theo xuống. */
+.vhead:has(> .pq-chip) { flex-wrap: wrap; flex-shrink: 0; } /* không co: trang dài sẽ bóp đầu trang còn một hàng, hàng chip đè lên nội dung */
+.vhead > .pq-chip { order: 2; flex: 1 1 14em; max-width: max-content; }
+.vhead > .pq-chip ~ * { order: 3; }
 .vhead:has(.vhead-slot > .cal-head) > .grow { display: none; }
 .vhead-slot > .cal-head h2 { display: none; }
 /* Ngày luôn một dòng: hàng đầu chật (chữ phóng to) thì thứ xuống dòng hai và bị ẩn trọn, còn lại ngày tháng; không bao giờ cắt giữa chữ. */
@@ -190,3 +204,20 @@
 .expanded .ctl-keys { margin: 0; font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Vùng bấm vô hình của nút cuối nhô ra 2–4 px: không có đệm này thì trang vừa khít vẫn "cuộn được" và dòng cuối bị lớp mờ đáy che. */
 .expanded > .scroll { padding-bottom: 4px; }
+/* Luôn chừa chỗ cho thanh cuộn (nằm trong đệm phải của khung) nên nội dung không xê ngang khi trang bắt đầu/thôi cuộn. */
+.expanded > .scroll { scrollbar-gutter: stable; margin-right: -6px; }
+.expanded > .scroll:has(> .assistant-mount:not(.is-off) > .assistant) { scrollbar-gutter: auto; margin-right: 0; }
+
+/* --- Popover hồ sơ (styles/profiles.css .prf-layer): neo vào đầu trang và vùng cuộn, ẩn trang bên dưới --- */
+.expanded > .vhead { anchor-name: --prf-head; }
+.expanded > .scroll { anchor-name: --prf-page; }
+.expanded[data-prof] > .scroll, .expanded[data-prof] > .prf-ac { visibility: hidden; opacity: 0; }
+/* Tab Trợ lý: nút quay lại nổi phía trên sẽ đè lên tiêu đề popover. */
+.expanded[data-lv="assistant"][data-aix-head][data-prof] > .vhead { visibility: hidden; anchor-name: none; }
+/* Bấm tab dock sang trang thấp hơn: giữ chiều cao tới khi con trỏ rời island (island/tab-hold.ts), dock không tụt khỏi con trỏ.
+   max-height: trang mới có trần thấp hơn (Trợ lý cỡ thường) vẫn đủ chỗ cho mức đang giữ; .stage.tall .expanded vẫn thắng. */
+.expanded[data-tab-hold] { min-height: var(--tab-hold); max-height: max(468px, var(--tab-hold)); }
+/* Mở popover ở trang thấp: island được cao thêm tới mức đọc được (không bao giờ co lại lúc mở); mở menu ghi đè thì cao hết mức để
+   thấy hồ sơ mà không phải cuộn. Đứng SAU data-tab-hold (cùng độ ưu tiên) nên mức tối thiểu của popover thắng. */
+.expanded[data-prof-hold] { min-height: max(340px, var(--tab-hold, 0px)); }
+.expanded[data-prof-hold="menu"] { min-height: max(468px, var(--tab-hold, 0px)); }

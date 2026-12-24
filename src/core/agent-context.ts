@@ -77,7 +77,8 @@ const defaultName = (s: Session | SessionView): string => s.title?.trim() || (s.
 
 function shortIds(ids: string[]): Map<string, string> {
   for (let len = 8; len <= 24; len += 4) {
-    const m = new Map(ids.map((id) => [id, id.slice(0, len)] as const));
+    // Mã phiên đám mây mang tiền tố "cloud-": cắt dài thêm để còn đủ ký tự phân biệt.
+    const m = new Map(ids.map((id) => [id, id.slice(0, id.startsWith("cloud-") ? len + 6 : len)] as const));
     if (new Set(m.values()).size === m.size) return m;
   }
   return new Map(ids.map((id) => [id, id] as const));

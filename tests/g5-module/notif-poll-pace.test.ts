@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { NOTIF_ACTIVE_WINDOW_MS, NOTIF_DEEP_IDLE_AFTER_MS, NOTIF_MAX_LATENCY_MS, notifPollMs } from "../../src/core/poll-pace";
-import { WIN_PROBE } from "../../src/main/modules/notifications";
+import { PROBE_ICON_WAIT_MS, WIN_PROBE } from "../../src/main/modules/notifications";
 
 // I4: listener thông báo Windows poll chậm dần khi lâu không có thông báo và khi dùng pin, nhưng không quá 1 s.
 describe("I4: nhịp đọc thông báo Windows", () => {
@@ -32,5 +32,16 @@ describe("I4: nhịp đọc thông báo Windows", () => {
     for (const age of [0, 3 * MIN, 30 * MIN]) for (const saving of [false, true]) expect(sleeps).toContain(notifPollMs({ sinceActivityMs: age, saving }));
     // Mọi lần ngủ của vòng đọc chính ≤ 1 s (vòng chờ cấp quyền 100 ms × 50 nằm ngoài).
     expect(sleeps.every((n) => n <= 1000)).toBe(true);
+  });
+});
+
+describe("tiến trình đọc thông báo tra icon trước khi phát tin", () => {
+  it("icon đi trước dòng add, chờ có hạn (≤ 300 ms), mỗi app một lần, không ghi đĩa", () => {
+    expect(PROBE_ICON_WAIT_MS).toBeLessThanOrEqual(300);
+    expect(WIN_PROBE.indexOf("EmitIcon $aumid")).toBeGreaterThan(0);
+    expect(WIN_PROBE.indexOf("EmitIcon $aumid")).toBeLessThan(WIN_PROBE.indexOf("Out @{add="));
+    expect(WIN_PROBE).toContain(`[AiAumidIcon]::ReadBounded($id, 64, ${PROBE_ICON_WAIT_MS})`);
+    expect(WIN_PROBE).toContain("$iconSeen.ContainsKey($id)");
+    expect(WIN_PROBE).not.toMatch(/Set-Content|Out-File|WriteAll|\.Save\([^$m]/);
   });
 });

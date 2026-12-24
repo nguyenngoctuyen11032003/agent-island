@@ -1,4 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { HeldRegion, useHeld, useHover } from "./hold";
+import { LIST_SHIFT_MAX, reducedNow } from "./design/list-motion";
+import { DUR, EASE } from "./design/tokens";
 import { sendAck } from "./Notice";
 import type { Snapshot } from "../core/types";
 import { PermQueue, windowActions } from "./permq";
@@ -33,6 +36,27 @@ function LaunchArea({ snap, now, setToast }: { snap: Snapshot; now: number; setT
   const quota = useQuotaPanel(snap.usage, now);
   const key = snap.sessions.map((s) => `${s.id}:${s.state}`).join("|");
   return <><LaunchBar setToast={setToast} now={now} sessionsKey={key} trailing={quota.button} />{quota.panel}</>;
+}
+
+/**
+ * MOT-5: thẻ quyền chen vào/rời đi phía trên thì phần dưới (cảnh báo + bảng) trượt tới chỗ mới thay vì nhảy. Chỉ khối bọc này chạy
+ * (hàng trong bảng có chuyển động riêng). Đang cuộn thì trình duyệt tự neo vị trí đang đọc: không trượt.
+ */
+function useSlide(order: string) {
+  const ref = useRef<HTMLDivElement>(null);
+  const top = useRef<number | null>(null);
+  const last = useRef(order);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) { top.current = null; return; }
+    const was = top.current, changed = last.current !== order;
+    top.current = el.offsetTop;
+    last.current = order;
+    const dy = was === null ? 0 : was - el.offsetTop;
+    if (!changed || !dy || (el.closest(".scroll")?.scrollTop ?? 0) > 0 || reducedNow() || typeof el.animate !== "function") return;
+    el.animate([{ transform: `translateY(${Math.max(-LIST_SHIFT_MAX, Math.min(LIST_SHIFT_MAX, dy))}px)` }, { transform: "none" }], { duration: DUR.base, easing: `cubic-bezier(${EASE.out.join(",")})` });
+  });
+  return ref;
 }
 
 /** Hành động của M6-session mà AgentsTab cần (do `useAgentx()` cung cấp; test đưa bản giả). */
@@ -84,7 +108,13 @@ export function AgentsTabView({ snap, now, setToast, detailId, setDetailId, agen
   const nameOf = (id: string) => board.items.find((i) => i.sessionId === id)?.name ?? rows.get(id)?.name ?? prefs.aliases[id] ?? snap.sessions.find((x) => x.id === id)?.displayName ?? "?";
   // Phiên đã xong/ẩn trong ảnh chụp là bản cắt gọn: màn chi tiết lấy bản đầy đủ theo yêu cầu (agentx:detail).
   const detail = useSessionDetail(detailId ? snap.sessions.find((s) => s.id === detailId) : undefined);
-  const insights = (agentx?.insights ?? []).filter((i) => snap.sessions.some((s) => s.id === i.sessionId && !s.hidden));
+  const liveInsights = (agentx?.insights ?? []).filter((i) => snap.sessions.some((s) => s.id === i.sessionId && !s.hidden));
+  // Đang trỏ vào danh sách: không có gì chen lên trên nó (thanh báo ở đầu trang lo phần nhìn thấy); đang trỏ vào thẻ: hàng đợi không lớn thêm.
+  const [overList, listHover] = useHover();
+  const [overCard, cardHover] = useHover();
+  const perms = useHeld(snap.permissions, overList, overCard);
+  const insights = useHeld(liveInsights, overList);
+  const slide = useSlide(perms.map((p) => p.id).join());
 
   const [jumping, setJumping] = useState<string | null>(null);
   const jumpingRef = useRef<string | null>(null);
@@ -118,8 +148,15 @@ export function AgentsTabView({ snap, now, setToast, detailId, setDetailId, agen
     setSortLocal(m);
     if (m !== prefs.sortMode) void actions.setView({ sortMode: m });
   };
-  const banner = (list: typeof insights): ReactNode => (
+  const banner = (list: typeof liveInsights): ReactNode => (
     <InsightBannerView insights={list} usage={snap.usage} now={now} lang={lang} te={te} nameOf={nameOf} onDismiss={(id) => void actions.dismiss(id)} onOpen={(id) => openDetail(id)} />
+  );
+  const queue = (
+    <HeldRegion held={overList}>
+      {perms.length > 0 && (
+        <div className="pq-card" {...cardHover}><PermQueue perms={[...perms]} sessions={snap.sessions} defaults={permDefaults(snap)} now={now} {...windowActions()} /></div>
+      )}
+    </HeldRegion>
   );
   const pinned = useMemo(() => new Set(prefs.pinned), [prefs.pinned]);
   const renamed = useMemo(() => new Set(Object.keys(prefs.aliases)), [prefs.aliases]);
@@ -128,17 +165,23 @@ export function AgentsTabView({ snap, now, setToast, detailId, setDetailId, agen
   if (detail) {
     const row = rows.get(detail.id);
     const sum = detail.state === "done" ? summaries.get(detail.id) : undefined;
-    return <Timeline s={{ ...detail, displayName: row?.name ?? detail.displayName }} now={now} onFocus={(e) => void focus(detail.id, e)} summary={sum} banner={banner(insights.filter((i) => i.sessionId === detail.id))} />;
+    // AG-04: yêu cầu quyền vẫn duyệt được ngay ở màn chi tiết.
+    return (
+      <>
+        {queue}
+        <div ref={slide} {...listHover}><Timeline s={{ ...detail, displayName: row?.name ?? detail.displayName }} now={now} onFocus={(e) => void focus(detail.id, e)} summary={sum} banner={banner(insights.filter((i) => i.sessionId === detail.id))} /></div>
+      </>
+    );
   }
   return (
     <>
-      {snap.permissions.length > 0 && (
-        <div className="pq-card"><PermQueue perms={snap.permissions} sessions={snap.sessions} defaults={permDefaults(snap)} now={now} {...windowActions()} /></div>
-      )}
-      {banner(insights)}
-      <BoardView board={board} now={now} bt={bt} te={te} lang={lang} filter={filter} onFilter={setFilter} pinned={pinned} renamed={renamed}
-        showBackground={showBackground} onToggleBackground={() => setShowBackground((v) => !v)} actions={boardActions} jumping={jumping} summaries={summaries} sort={sort} onSort={setSort} meta={metaOf}
-        focusNote={focusNote} onDismissFocusNote={() => setFocusNote(null)} onCopyName={(name) => { void navigator.clipboard?.writeText(name).then(() => setToast(bt("copied")), () => setToast(te("saveFail"))); }} />
+      {queue}
+      <div ref={slide} {...listHover}>
+        {banner([...insights])}
+        <BoardView board={board} now={now} bt={bt} te={te} lang={lang} filter={filter} onFilter={setFilter} pinned={pinned} renamed={renamed}
+          showBackground={showBackground} onToggleBackground={() => setShowBackground((v) => !v)} actions={boardActions} jumping={jumping} summaries={summaries} sort={sort} onSort={setSort} meta={metaOf}
+          focusNote={focusNote} onDismissFocusNote={() => setFocusNote(null)} onCopyName={(name) => { void navigator.clipboard?.writeText(name).then(() => setToast(bt("copied")), () => setToast(te("saveFail"))); }} />
+      </div>
       {board.items.length === 0 && snap.permissions.length === 0 && <div className="ax-state"><EmptyState icon="agent" title={t("noAgents")} hint={t("noAgentsHint")} /></div>}
       <LaunchArea snap={snap} now={now} setToast={setToast} />
       {model.ended.length > 0 && (

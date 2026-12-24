@@ -59,7 +59,7 @@ describe("viên thuốc: quy tắc bố cục chung", () => {
   });
 
   it("huy hiệu hộp thư nằm trong luồng của viên thuốc và có bề rộng tối thiểu (số 9→10 không làm viên thuốc nhảy bề rộng)", () => {
-    expect(slots).toMatch(/:where\(\.island\.pill\) \.inb-badge\.inb-pill \{ min-width: calc\(var\(--ai-sp-10\) \+ var\(--ai-sp-1\)\)/);
+    expect(slots).toMatch(/:where\(\.island\.pill\) \.inb-badge\.inb-pill \{ min-width: calc\(var\(--ai-sp-10\) \+ var\(--ai-sp-2\)\)/);
     expect(readFileSync(join(ROOT, "src/renderer/Pill.tsx"), "utf8")).toMatch(/\{trailing\}\s*<\/button>/);
   });
 });

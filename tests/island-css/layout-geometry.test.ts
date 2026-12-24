@@ -29,11 +29,15 @@ describe("layout geometry: khoảng cách giữa các mục cùng hàng", () => 
     chip(pill, 10); chip(pill, 160);
     expect(findGaps(nodes).map((g: { kind: string }) => g.kind)).toContain("wide");
   });
-  it("viên một icon (has-lead): icon và vòng số ở hai đầu cách ~31px là đúng, 50px vẫn bị báo thưa; viên thường 31px vẫn bị báo", () => {
+  it("hai mục đứng ở hai đầu viên 112 px là đúng (has-lead tới 56, viên thường tới 58); thưa hơn thì báo; ba mục trở lên phải dồn sát", () => {
     const at = (label: string, gap: number) => { const { pill } = frame(130); nodes[pill]!.label = label; chip(pill, 12, 20); chip(pill, 32 + gap, 24); return findGaps(nodes).map((g: { kind: string }) => g.kind); };
-    expect(at("button.pill.has-lead", 31)).toEqual([]);
-    expect(at("button.pill.has-lead", 50)).toEqual(["wide"]);
-    expect(at("button.pill", 31)).toEqual(["wide"]);
+    expect(at("button.pill.has-lead", 52)).toEqual([]);
+    expect(at("button.pill.has-lead", 60)).toEqual(["wide"]);
+    expect(at("button.pill", 56)).toEqual([]);
+    expect(at("button.pill", 64)).toEqual(["wide"]);
+    const { pill } = frame(200);
+    chip(pill, 12, 20); chip(pill, 63, 24); chip(pill, 95, 24);
+    expect(findGaps(nodes).map((g: { kind: string }) => g.kind)).toEqual(["wide"]);
   });
   it("hai chip cách nhau 8px (gap token) không bị báo", () => {
     const { pill } = frame(200);
