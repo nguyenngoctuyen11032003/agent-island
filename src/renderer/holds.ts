@@ -77,8 +77,10 @@ export function watchDrafts(doc: Document = document): () => void {
     sweep();
     if (dirty.size) { setHold("draft", true); if (prune === undefined) prune = setInterval(sweep, 4000); }
   };
-  doc.addEventListener("input", onInput, true);
-  return () => { doc.removeEventListener("input", onInput, true); if (prune !== undefined) clearInterval(prune); dirty.clear(); setHold("draft", false); };
+  // PHẢI nghe ở pha nổi bọt (sau React, vốn gắn ở #root), KHÔNG ở pha capture: hold đổi làm App vẽ lại ngay, giữa hai lắng nghe.
+  // Vẽ lại trước khi React ghi chữ vào state thì ô nhập bị trả về giá trị cũ: mất chữ đầu tiên, và xóa sạch ô thì chữ hiện lại.
+  doc.addEventListener("input", onInput);
+  return () => { doc.removeEventListener("input", onInput);if (prune !== undefined) clearInterval(prune); dirty.clear(); setHold("draft", false); };
 }
 
 /* ---------------- Kéo thả: chuột không gửi mousemove trong lúc kéo (HĐH giữ), nên dùng sự kiện drag* ---------------- */

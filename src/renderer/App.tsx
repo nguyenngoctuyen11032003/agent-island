@@ -47,6 +47,7 @@ import { even, noticeHeightOf, pillWidth, tallMaxOf, wideWidth } from "../core/i
 import { decideToggle, reducePin, type PinEvent, type PinKind } from "../core/pin-policy";
 import { acquire, decideCollapse, isHeld, type CollapseTrigger } from "../core/activity-holds";
 import { onActivityEnd, onHoldExpired, useGrace, useHolds, watchDrafts, watchDrag } from "./holds";
+import { watchFieldFocus } from "./keyboard";
 import { ORB_BODY, ORB_WINDOW, insideOrb } from "../core/orb-geometry";
 import { decideProposals } from "./orb/proposals";
 import { OrbBubble, OrbHost, attentionOf, orbChatOpenNow, orbDragState, orbReport, overBubble, smartExpand, useAssistantActivity, useOrb, useOrbChat, useOrbChatOpen, useSmartState, type OrbChatCtl } from "./orb";
@@ -278,6 +279,10 @@ export function App() {
     document.addEventListener("pointerdown", grab, true);
     return () => document.removeEventListener("pointerdown", grab, true);
   }, []);
+  // Ô nhập TỰ nhận con trỏ sau khi bấm một nút (tìm trong Lịch sử, đổi tên...): xin bàn phím giúp, khỏi bấm lần thứ hai.
+  useEffect(() => watchFieldFocus(document, (el) => !!boxRef.current?.contains(el), (field) => {
+    void window.island.invoke("island:keyboard", true).then(() => setTimeout(() => field.focus(), 40), () => undefined);
+  }), []);
   // Ghim mềm (bấm mở): chuột rời island 600 ms, bấm ra ngoài hoặc cửa sổ mất focus thì thu lại (A1-04).
   useEffect(() => {
     if (pinKind !== "soft" || inside || orb.active) return; // đang bung ra từ orb: chuột còn ở chỗ orb cũ, chưa tính là "rời"

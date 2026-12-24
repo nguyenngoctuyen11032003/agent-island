@@ -54,6 +54,8 @@ export interface ClipWatcherDeps {
   excludedApps?(): readonly string[];
   /** Đồng hồ đo giá của mỗi lần đọc ảnh (test). */
   now?(): number;
+  /** Người dùng đang ở trong một cửa sổ của app (đang gõ): phím đi qua tiến trình chính, đừng chặn nó để đọc lại ảnh đã đọc. */
+  busy?(): boolean;
 }
 
 /** Số nhịp liên tiếp không đổi → nhân chu kỳ (thích nghi): rảnh lâu thì thăm dò thưa đi. */
@@ -93,7 +95,7 @@ export function createClipWatcher(d: ClipWatcherDeps) {
     const text = (await Promise.resolve(d.clip.readText())) ?? "";
     // Có chữ thì chữ thắng (Word/Excel chép kèm cả ảnh của đoạn chữ).
     if (text || !d.clip.readImage || (await d.clip.has("image/png")) !== true) return { sig: text, text };
-    if (!force && last.startsWith(IMG) && now() < imageDue) return { sig: last, text };
+    if (!force && last.startsWith(IMG) && (now() < imageDue || d.busy?.())) return { sig: last, text };
     // Bản copy riêng tư: không đọc điểm ảnh, chỉ báo cho controller biết để ghi lý do bỏ qua.
     const formats = await snapshotPrivateFormats(d.clip);
     if (isPrivateClip(formats)) return { sig: `${IMG}private`, text, image: new Uint8Array(0), formats };

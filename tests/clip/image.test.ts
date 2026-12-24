@@ -28,12 +28,12 @@ function fakeClip() {
   return { clip, st, put };
 }
 
-function setup(over: Partial<ClipSettings> = {}, app?: string) {
+function setup(over: Partial<ClipSettings> = {}, app?: string, busy?: () => boolean) {
   const c = clock(), tm = fakeTimers(), m = memFs(), fc = fakeClip();
   const ctl = createClipController({ now: c.now, settings: () => settings(over), box: fakeBox(), fs: m.fs, file: "clip.bin", setTimer: tm.setTimer, clearTimer: tm.clearTimer, describeImage });
   ctl.start();
   let t = 0;
-  const w = createClipWatcher({ clip: fc.clip, controller: ctl, ...(app ? { foreground: { appName: async () => app } } : {}), baseMs: () => 1000, setTimer: tm.setTimer, clearTimer: tm.clearTimer, now: () => (t += 1) });
+  const w = createClipWatcher({ clip: fc.clip, controller: ctl, ...(app ? { foreground: { appName: async () => app } } : {}), baseMs: () => 1000, setTimer: tm.setTimer, clearTimer: tm.clearTimer, now: () => (t += 1), ...(busy ? { busy } : {}) });
   const step = async () => { tm.run(); await new Promise((r) => setTimeout(r, 5)); };
   const begin = async () => { w.start(); await new Promise((r) => setTimeout(r, 5)); };
   return { c, m, fc, ctl, w, step, begin, skip: (ms: number) => { t += ms; } };
@@ -86,6 +86,17 @@ describe("ảnh chụp màn hình vào lịch sử clipboard", () => {
     await s.step(); await s.step(); await s.step();
     expect(s.fc.st.imageReads).toBe(n);
     s.fc.put({ image: png(2) }); s.skip(60_000); await s.step();
+    expect(s.ctl.list()).toHaveLength(2);
+  });
+  // Đọc ảnh chặn tiến trình chính (mọi phím gõ đi qua đó): đang gõ trong cửa sổ của app thì không đọc lại ảnh đã đọc.
+  it("đang ở trong cửa sổ của app: ảnh đã đọc không bị đọc lại dù đến hạn; rời cửa sổ thì đọc tiếp và nhận ảnh mới", async () => {
+    let typing = false;
+    const s = setup({}, undefined, () => typing); await s.begin();
+    s.fc.put({ image: png(1) }); await s.step();
+    const n = s.fc.st.imageReads;
+    typing = true; s.fc.put({ image: png(2) }); s.skip(60_000); await s.step(); s.skip(60_000); await s.step();
+    expect(s.fc.st.imageReads).toBe(n);
+    typing = false; await s.step();
     expect(s.ctl.list()).toHaveLength(2);
   });
   it("chụp trùng: đưa lên đầu, không nhân đôi; ảnh không giải mã được thì bỏ", () => {
