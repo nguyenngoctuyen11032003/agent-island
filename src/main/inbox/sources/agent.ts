@@ -7,7 +7,7 @@ import type { BackoffPolicy, CatchUpResult, Source, SourceContext } from "../sou
  * Yêu cầu duyệt quyền vẫn đi đường riêng tới island (broker); ở đây chỉ GHI LẠI để không bị mất khi DND/họp.
  */
 export type AgentEvent =
-  | { type: "permission"; sessionId: string; project: string; agent: string; tool: string; at: number; requestId?: number; /** Loại subagent xin quyền (gom vào thẻ phiên); thiếu = agent chính. */ sub?: string; lang?: "vi" | "en" }
+  | { type: "permission"; sessionId: string; project: string; agent: string; tool: string; at: number; requestId?: number; /** Loại subagent xin quyền (gom vào thẻ phiên); thiếu = agent chính. */ sub?: string; /** Nơi phiên đang chạy (vscode, desktop, cli): để hộp thư hiện đúng icon. */ where?: string; lang?: "vi" | "en" }
   | { type: "waiting" | "done"; sessionId: string; project: string; agent?: string; at: number; lang?: "vi" | "en" }
   /** Agent chính đã dừng mà đang hỏi/đề nghị bước tiếp (hoặc lượt lỗi): `excerpt` là câu trích ngắn đã che bí mật. */
   | { type: "ask"; sessionId: string; project: string; agent?: string; at: number; excerpt?: string; failure?: boolean; lang?: "vi" | "en" };
@@ -32,7 +32,7 @@ export function agentEventToRaw(e: AgentEvent): RawInboxItem {
   return {
     sourceId: "agent",
     channel: "hook",
-    routeHint: agent,
+    routeHint: e.type === "permission" ? e.where ?? agent : agent,
     // Cùng phiên, cùng loại, cùng giây: một tin. Yêu cầu quyền có id riêng (khác yêu cầu → khác tin).
     externalId: permission ? `perm|${e.sessionId}|${e.requestId ?? e.at}` : `${e.type}|${e.sessionId}|${e.at}`,
     kind: "agent",

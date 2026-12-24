@@ -12,7 +12,7 @@ type Load = { s: "loading" } | { s: "error" } | { s: "ok"; x: InboxExplain };
  * Popover "Vì sao tôi thấy điều này": điểm, mức, quyết định và lý do (câu chữ theo mã lý do, không lộ nội dung tin),
  * kèm "Luôn coi là quan trọng" / "Không hiện loại này nữa". Esc hoặc nút Đóng để đóng; focus trả về chỗ mở.
  */
-export function ExplainPopover({ id, onClose, onToast }: { id: string; onClose(): void; onToast(m: string): void }) {
+export function ExplainPopover({ id, muteScope, onClose, onToast }: { id: string; /** InboxView.muteScope: tắt tiếng áp rộng hơn tên đang hiện. */ muteScope?: string; onClose(): void; onToast(m: string): void }) {
   const { t, maybe } = useTi();
   const [load, setLoad] = useState<Load>({ s: "loading" });
   const box = useRef<HTMLDivElement>(null);
@@ -67,7 +67,7 @@ export function ExplainPopover({ id, onClose, onToast }: { id: string; onClose()
       )}
       <div className="inb-explain-acts">
         <Button size="sm" variant="primary" onClick={() => rule("always-important")}>{t("alwaysImportant")}</Button>
-        <Button size="sm" onClick={() => rule("never-show-kind")}>{t("neverShowKind")}</Button>
+        <Button size="sm" onClick={() => rule("never-show-kind")}>{muteScope ? t("neverShowKindIn", { source: muteScope }) : t("neverShowKind")}</Button>
       </div>
     </div>
   );

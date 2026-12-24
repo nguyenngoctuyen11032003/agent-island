@@ -243,7 +243,7 @@ export function InboxTab({ now, setToast, focusSignal }: IslandTabProps) {
         </div>
       )}
 
-      {explainId && <ExplainPopover id={explainId} onClose={() => setExplainId(null)} onToast={setToast} />}
+      {explainId && <ExplainPopover id={explainId} muteScope={items.find((x) => x.id === explainId)?.muteScope} onClose={() => setExplainId(null)} onToast={setToast} />}
 
       {!(counts && counts.total === 0) && <footer className="inb-foot">
         <span className="inb-hint">{t("shortcuts")}</span>

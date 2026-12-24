@@ -36,9 +36,9 @@ import { createEscTracker } from "./island/esc-tracker";
 import { hasNewHold, nextTab } from "./island/nav";
 import { ReminderNotice, reminderOf } from "./calendar/ReminderNotice";
 import { api } from "./ipc-ns";
-import { currentHoverDelay, onHoldChange } from "./live-motion";
+import { currentHoverDelay, HOVER_CLOSE_MS, onHoldChange, SOFT_CLOSE_MS } from "./live-motion";
 import { hardSaving, powerOf } from "../core/power";
-import { insideIsland, isWindowExit } from "../core/hit-zone";
+import { insideIsland, isWindowExit, wantMouse } from "../core/hit-zone";
 import { HIT_RETEST_EVENT, useHitRetest } from "./island/useHitRetest";
 import { useIslandShape } from "./island/useIslandShape";
 import { TAB_GRACE_MS, tabMemory } from "./island/tab-memory";
@@ -186,8 +186,9 @@ export function App() {
   const insideRef = useRef(false);
   // Người dùng chủ ý thu gọn khi con trỏ còn trên island: không tự bung lại cho tới khi con trỏ rời ra rồi vào lại.
   const closedHere = useRef(false);
-  // Viên thuốc xuyên chuột (passThrough): con trỏ trên viên thuốc vẫn bấm được cửa sổ bên dưới.
+  // Viên thuốc xuyên chuột (passThrough): con trỏ trên viên thuốc vẫn bấm được cửa sổ bên dưới, trừ ô nút nhạc (`overCtlRef`).
   const captureRef = useRef(true);
+  const overCtlRef = useRef(false);
 
   // Chuột xuyên qua phần trong suốt: chỉ bật bắt chuột khi con trỏ nằm trên island.
   useEffect(() => {
@@ -204,7 +205,8 @@ export function App() {
       }
       const r = boxRef.current?.getBoundingClientRect();
       const hit = !!r && insideIsland(r, e.clientX, e.clientY, insideRef.current, hotzoneRef.current);
-      if (hit !== insideRef.current) { insideRef.current = hit; setInside(hit); void window.island.invoke("island:hit", hit && captureRef.current); }
+      const overCtl = hit && !captureRef.current && !!document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-slot="media"]');
+      if (hit !== insideRef.current || overCtl !== overCtlRef.current) { insideRef.current = hit; overCtlRef.current = overCtl; setInside(hit); void window.island.invoke("island:hit", wantMouse(hit, captureRef.current, overCtl)); }
     };
     // Chuột rời cửa sổ thật nhanh (không có mousemove "bên ngoài"): coi như đã ra khỏi island.
     const leave = (e: MouseEvent) => { if (orbUi.current.active || orbUi.current.hidden) { if (isWindowExit(e, window.innerWidth, window.innerHeight) && orbInsideRef.current && !orbDragState.active) { orbInsideRef.current = false; void window.island.invoke("island:hit", false); } return; } if (isWindowExit(e, window.innerWidth, window.innerHeight) && insideRef.current) { insideRef.current = false; setInside(false); void window.island.invoke("island:hit", false); } };
@@ -244,7 +246,7 @@ export function App() {
   }, [pin, requestCollapse]);
 
   // Di chuột vào 120 ms thì bung (xuyên chuột: phải dừng 400 ms, để lướt qua tới tab trình duyệt không bung);
-  // rời 600 ms thì thu (trừ khi đang ghim). Tắt "rê để bung": chỉ thu khi rời, mở bằng cú bấm.
+  // rời HOVER_CLOSE_MS thì thu (trừ khi đang ghim). Tắt "rê để bung": chỉ thu khi rời, mở bằng cú bấm.
   // Viên thuốc có nút nhạc: đợi lâu hơn, và không bung khi chuột đang trên nút / vừa cuộn chỉnh âm lượng (live-motion.ts).
   const [holdTick, setHoldTick] = useState(0);
   useEffect(() => onHoldChange(() => setHoldTick((n) => n + 1)), []);
@@ -253,7 +255,7 @@ export function App() {
     if (!inside) closedHere.current = false;
     if (inside && !openOnHover) return;
     if (inside && closedHere.current && !noticeUp.current) return;
-    const d = inside ? (noticeUp.current ? 120 : currentHoverDelay(passThrough ? Math.max(400, uiState.ui.hotzone.delayMs) : uiState.ui.hotzone.delayMs)) : 600;
+    const d = inside ? (noticeUp.current ? 120 : currentHoverDelay(passThrough ? Math.max(400, uiState.ui.hotzone.delayMs) : uiState.ui.hotzone.delayMs)) : HOVER_CLOSE_MS;
     if (!Number.isFinite(d)) return;
     const t = setTimeout(() => {
       // i-live: đang Live, không ghim, chuột rời island đã mở ⇒ thu về Orb (Live tiếp tục), không đứng mở đè lên việc đang làm.
@@ -283,10 +285,10 @@ export function App() {
   useEffect(() => watchFieldFocus(document, (el) => !!boxRef.current?.contains(el), (field) => {
     void window.island.invoke("island:keyboard", true).then(() => setTimeout(() => field.focus(), 40), () => undefined);
   }), []);
-  // Ghim mềm (bấm mở): chuột rời island 600 ms, bấm ra ngoài hoặc cửa sổ mất focus thì thu lại (A1-04).
+  // Ghim mềm (bấm mở): chuột rời island SOFT_CLOSE_MS, bấm ra ngoài hoặc cửa sổ mất focus thì thu lại (A1-04).
   useEffect(() => {
     if (pinKind !== "soft" || inside || orb.active) return; // đang bung ra từ orb: chuột còn ở chỗ orb cũ, chưa tính là "rời"
-    const t = setTimeout(() => softUnpin("pointer-leave"), 600);
+    const t = setTimeout(() => softUnpin("pointer-leave"), SOFT_CLOSE_MS);
     return () => clearTimeout(t);
   }, [pinKind, inside, softUnpin, orb.active]);
   useEffect(() => {
@@ -523,6 +525,7 @@ export function App() {
   useEffect(() => {
     if (captureRef.current === capture) return;
     captureRef.current = capture;
+    overCtlRef.current = false; // lần di chuột kế tiếp xét lại
     void window.island.invoke("island:hit", insideRef.current && capture);
   }, [capture]);
   // Bấm viên thuốc/thông báo: ghim mềm (tự thu khi chuột rời). hoverOpen không đủ: đang có thông báo thì nó bị chặn.

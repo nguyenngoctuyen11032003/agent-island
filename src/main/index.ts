@@ -2,6 +2,7 @@ import "./app/compile-cache";
 import { app, BrowserWindow, globalShortcut, ipcMain, Notification, powerMonitor, screen, session, Tray } from "electron";
 import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { detectSource } from "../adapters/hooks";
 import { adapterFor } from "../adapters/registry";
 import { claudeUsage, contextOf } from "../core/usage";
 import { stopFocus } from "../platform";
@@ -229,7 +230,7 @@ async function boot() {
     // Broker chỉ phân biệt "claude" (có câu hỏi) và còn lại (cho phép/từ chối đơn giản).
     const req = broker.add(sessionId, p, wrapped, source, { agent: a.id, envLabel: remote?.label });
     if (a.id !== "claude") applyCodexExtras(req, a.permission.extras(p));
-    notices.onPermission(req, String(p.cwd ?? "").split(/[\\/]/).filter(Boolean).pop() ?? "", a.id);
+    notices.onPermission(req, String(p.cwd ?? "").split(/[\\/]/).filter(Boolean).pop() ?? "", a.id, a.id === "claude" ? detectSource(env.env) : undefined);
   };
   try {
     // Môi trường từ xa (WSL2/SSH/container): mặc định TẮT; token riêng cho mỗi môi trường, chỉ lưu băm (src/main/remote).

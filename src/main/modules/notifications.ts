@@ -7,6 +7,8 @@ import { fragmentOf } from "../settings-fragments";
 import notifFragment from "../settings-fragments/notifications";
 import type { MainModule, ModuleContext, ModuleHost } from "./host";
 import { spawnPs, writeScript } from "./ps";
+import { builtinIconKey, iconKeyOf, isSelfToast, validAumid } from "../../core/app-identity";
+import { appIcons } from "../aumid-icons";
 import { settingsListeners } from "../app/context";
 import { createSelfRemoved } from "../inbox/self-removed";
 import { createHelperSupervisor, type HelperSupervisor } from "../../core/recovery-supervisor";
@@ -103,6 +105,8 @@ export interface IslandNotification {
   vip?: boolean;
   /** Có mã OTP / mã xác thực: hiện nút "Chép mã" (mã KHÔNG gửi xuống renderer). */
   hasCode?: boolean;
+  /** Khóa icon của app gửi (hỏi ảnh qua notif:icon); không có khi Windows không cho biết AUMID. */
+  iconKey?: string;
 }
 /** Bản ghi nội bộ: giữ thêm id Windows + AUMID + mã OTP (không gửi xuống renderer). */
 interface Entry extends Omit<IslandNotification, "hasCode"> { winId?: number; aumid?: string; code?: string; recvAt?: number; /** Nhắc việc do chính người dùng đặt giờ. */ reminder?: boolean }
@@ -114,13 +118,7 @@ export const CODE_TTL_MS = 10 * 60_000;
 export const MAX_ITEMS = 50;
 const clip = (v: unknown, n: number) => (typeof v === "string" ? v.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "").trim().slice(0, n) : "");
 
-/**
- * AUMID dùng để mở app (shell:AppsFolder\<AUMID>). Chỉ nhận ký tự an toàn; cấm "..", "/", ":" và dấu nháy
- * để không thành đường dẫn/URI khác.
- */
-export function validAumid(s: unknown): s is string {
-  return typeof s === "string" && s.length > 0 && s.length <= 256 && /^[A-Za-z0-9._\-{}\\!]+$/.test(s) && !s.includes("..");
-}
+export { validAumid };
 
 export type WinAdd = { winId: number; app: string; aumid?: string; title: string; body: string; at: number; replay?: boolean };
 export type WinLine = { access: string } | { gone: number[] } | { add: WinAdd };
@@ -153,7 +151,7 @@ export class NotificationCenter {
   private items: Entry[] = [];
   private seq = 0;
   add(n: Omit<Entry, "id">): Entry {
-    const e: Entry = { ...n, id: `${n.source === "windows" ? "w" : "i"}${++this.seq}` };
+    const e: Entry = { ...n, id: `${n.source === "windows" ? "w" : "i"}${++this.seq}`, ...(isSelfToast(n.aumid, n.app) ? { iconKey: builtinIconKey("island") } : validAumid(n.aumid) ? { iconKey: iconKeyOf(n.aumid) } : {}) };
     this.items = [e, ...this.items].slice(0, MAX_ITEMS);
     return e;
   }
@@ -218,6 +216,8 @@ function ingest(r: Run, n: Omit<Entry, "id" | "vip" | "code" | "recvAt">): Entry
     const t = setTimeout(() => { r.codeTimers.delete(t); if (run === r) tick(r); }, CODE_TTL_MS + 100);
     t.unref?.(); r.codeTimers.add(t);
   }
+  // Tra icon trước ở nền để thẻ có ảnh sớm (renderer hỏi lại bằng iconKey).
+  if (e.aumid) { const key = appIcons.register(e.aumid, e.app); if (key) appIcons.warm(key); }
   r.announce(e);
   r.publish();
   return e;
@@ -389,6 +389,8 @@ function startMirror(r: Run) {
         }
         if ("gone" in m) { const byUser = selfRemoved.filterGone(m.gone); if (byUser.length) notifTap.gone?.(byUser); if (r.center.removeWin(m.gone)) r.publish(); return; }
         const a = m.add;
+        // Trước notifTap: hộp thư cần tên đúng chữ hoa của app ngay khi dựng danh sách.
+        if (a.aumid) appIcons.register(a.aumid, a.app);
         try { notifTap.add?.(a); } catch { /* hộp thư lỗi không được làm hỏng island */ }
         if (a.replay) return; // phát lại để bù tin: chỉ hộp thư nhận, island không báo lại
         if (isMuted(r.ctx, a.app)) return;
@@ -472,7 +474,9 @@ export const mainModule: MainModule | null = {
         const now = Date.now();
         ctx.emit({ key: "latest", priority: 2, persistent: false, createdAt: now, expiresAt: now + (e.reminder ? 30_000 : vip ? 10_000 : 6000),
           ...(vip || rem ? { breakThrough: true } : {}),
-          summary: { icon: "bell", text: hideBody ? e.app : e.title, sub: hideBody ? (vip ? vipHint(langOf(ctx)) : undefined) : e.body ? `${e.app} · ${e.body.split("\n")[0]}` : e.app, tone: e.tone ?? (vip ? "wait" : "info") },
+          // Người gửi là tiêu đề, tên app đi riêng (nhãn nhỏ), dòng phụ chỉ là xem trước. Ẩn nội dung: chỉ tên app và icon.
+          summary: { icon: "bell", text: hideBody ? e.app || (langOf(ctx) === "en" ? "Notification" : "Thông báo") : e.title, sub: hideBody ? (vip ? vipHint(langOf(ctx)) : undefined) : e.body.split("\n")[0] || undefined, tone: e.tone ?? (vip ? "wait" : "info"),
+            ...(!hideBody && e.app && e.app !== e.title ? { source: e.app } : {}), ...(e.iconKey ? { iconKey: e.iconKey } : {}) },
           data: { id: e.id, source: e.source, ...(e.code ? { hasCode: true } : {}) } });
       },
     };

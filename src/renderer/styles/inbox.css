@@ -153,10 +153,13 @@
 .inb-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 var(--ai-sp-1); border-radius: var(--ai-r-pill); font-size: var(--ai-fs-caption); font-weight: var(--ai-fw-semibold); font-style: normal; font-variant-numeric: var(--ai-num); line-height: 1; background: var(--ai-accent); color: var(--ai-fg-on-accent); }
 .inb-badge.urgent { background: var(--ai-warning); color: var(--ai-fg-on-accent); }
 .inb-badge.critical { background: var(--ai-danger); color: var(--ai-fg-on-accent); }
-/* Trên viên thuốc: cùng kiểu chip với số agent (icon hộp thư + số, nền trung tính); mức khẩn đổi màu chữ. */
-.inb-badge.inb-pill { gap: var(--ai-sp-1); height: var(--ai-sp-6); padding: 0 var(--ai-sp-2); background: var(--ai-surface-2); color: var(--ai-fg-muted); }
-.inb-badge.inb-pill.urgent { color: var(--ai-warning); }
-.inb-badge.inb-pill.critical { color: var(--ai-danger); }
+/* Trên viên thuốc: MỘT chip phủ màu nhấn nhạt, phong bì + số cùng một màu chữ (không lồng chấm tròn trong chip).
+   Màu pha từ --ai-accent để đi theo chủ đề. Leo thang theo mức khẩn: thường = nhấn nhạt, khẩn = cảnh báo nhạt, nghiêm trọng = nền đặc. */
+.inb-badge.inb-pill { --inb-tone: var(--ai-accent); gap: var(--ai-sp-1); height: var(--ai-sp-6); padding: 0 var(--ai-sp-2); background: color-mix(in srgb, var(--inb-tone) 18%, transparent); color: color-mix(in srgb, var(--inb-tone) 72%, var(--ai-fg)); }
+.inb-badge.inb-pill svg { flex: none; }
+.inb-badge.inb-pill .inb-n { font-weight: var(--ai-fw-semibold); letter-spacing: 0; }
+.inb-badge.inb-pill.urgent { --inb-tone: var(--ai-warning); }
+.inb-badge.inb-pill.critical { background: var(--ai-danger); color: var(--ai-fg-on-accent); }
 
 /* ---- Cài đặt ---- */
 .inb-s-warn { color: var(--ai-warning); }

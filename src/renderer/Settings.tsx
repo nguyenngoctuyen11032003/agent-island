@@ -410,7 +410,7 @@ export function Settings() {
           <Row title={vi ? "Rê chuột để bung" : "Open on hover"} kw="hover" def={dv("openOnHover")} desc={vi ? "Tắt thì phải bấm mới bung." : "Off: click to open."}>
             <Toggle on={s.openOnHover} onChange={(v) => set({ openOnHover: v })} label="hover" />
           </Row>
-          <Row title={vi ? "Bấm xuyên qua viên thuốc" : "Click through the pill"} kw="pass-through|click through" def={dv("passThrough")} desc={s.openOnHover ? (vi ? "Khi thu gọn, cú bấm đi xuống cửa sổ bên dưới." : "While closed, clicks go to the window below.") : (vi ? "Cần bật “Rê chuột để bung”." : "Needs “Open on hover”.")}>
+          <Row title={vi ? "Bấm xuyên qua viên thuốc" : "Click through the pill"} kw="pass-through|click through" def={dv("passThrough")} desc={s.openOnHover ? (vi ? "Khi thu gọn, cú bấm đi xuống cửa sổ bên dưới (trừ nút nhạc)." : "While closed, clicks go to the window below (except the music buttons).") : (vi ? "Cần bật “Rê chuột để bung”." : "Needs “Open on hover”.")}>
             <Toggle on={s.openOnHover && s.passThrough} disabled={!s.openOnHover} onChange={(v) => { if (s.openOnHover) void set({ passThrough: v }); }} label="pass-through" />
           </Row>
           <Row title={vi ? "Hoạt ảnh" : "Motion"} kw="animation|reduced motion|giam chuyen dong" def={dv("motion", undefined, { system: vi ? "Theo Windows" : "Same as Windows" })} >

@@ -31,6 +31,8 @@ extraResources:
     to: hook
   - from: build/tray
     to: tray
+  - from: build/icon.png
+    to: icon.png
 asar: true
 # Gộp tiến trình chính (NOTES/perf-sau.md). Bản chạy từ mã nguồn vẫn dùng dist/main/main/index.js như package.json ghi.
 beforePack: scripts/before-pack.cjs

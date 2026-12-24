@@ -16,6 +16,12 @@ export function insideIsland(r: HitRect, x: number, y: number, wasInside: boolea
 }
 
 /**
+ * Cửa sổ island có nên bắt chuột không. `capture` false = viên thuốc "bấm xuyên qua": cú bấm xuống cửa sổ bên dưới, trừ khi con trỏ đang
+ * trên một điều khiển của viên thuốc (ô nút nhạc) — nút đã hiện ra thì phải bấm được.
+ */
+export const wantMouse = (inside: boolean, capture: boolean, overControl: boolean): boolean => inside && (capture || overControl);
+
+/**
  * `mouseout` có `relatedTarget === null` là "chuột rời cửa sổ" CHỈ khi con trỏ thật sự ở mép/ngoài cửa sổ. Khi island đổi
  * `setIgnoreMouseEvents` (xuyên chuột ↔ bắt chuột) Chromium phát thêm `mouseout`(null) + `mouseleave` GIẢ ngay sau đó (~3 ms) dù con trỏ
  * vẫn nằm giữa island, toạ độ là điểm vừa di chuột: coi là "rời" thì island:hit nhảy false ngay sau khi vừa true, lặp ở MỖI lần di chuột

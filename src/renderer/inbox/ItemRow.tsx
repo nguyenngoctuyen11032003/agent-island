@@ -1,4 +1,5 @@
 import { memo } from "react";
+import { AppIconImg, useAppIconUrl } from "../AppIcon";
 import { relTime } from "../media-extras/notif-view";
 import type { InboxKey } from "./i18n";
 import { Icon } from "../icons";
@@ -23,6 +24,7 @@ export const ItemRow = memo(function ItemRow({ row, index, setSize, selected, ex
   onPick(index: number, row: FlatRow): void;
 }) {
   const x = row.item;
+  const appIcon = useAppIconUrl(x.iconKey);
   const g = row.group;
   const tone = priorityTone(row.type === "group" ? g.topPriority : x.priority);
   const title = displayTitle(x, (source) => t("fromSource", { source }), (n) => (n ? t("otpFrom", { n }) : t("otp")));
@@ -39,7 +41,7 @@ export const ItemRow = memo(function ItemRow({ row, index, setSize, selected, ex
     <div id={rowDomId(row.rowKey)} role="option" aria-selected={selected} aria-setsize={setSize} aria-posinset={index + 1}
       aria-expanded={many ? expanded : undefined} className={cls} style={style}
       onClick={() => onPick(index, row)}>
-      <span className="inb-avatar" aria-hidden="true">{avatarGlyph(x.kind) === "mail" ? <MailIcon size={row.type === "child" ? 12 : 16} /> : <Icon name={avatarGlyph(x.kind)} size={row.type === "child" ? 12 : 16} />}</span>
+      <span className={appIcon ? "inb-avatar has-icon" : "inb-avatar"} aria-hidden="true">{appIcon ? <AppIconImg url={appIcon} /> : avatarGlyph(x.kind) === "mail" ? <MailIcon size={row.type === "child" ? 12 : 16} /> : <Icon name={avatarGlyph(x.kind)} size={row.type === "child" ? 12 : 16} />}</span>
       <span className="inb-body">
         <span className="inb-meta">
           <span className="inb-src">{x.sourceLabel}</span>

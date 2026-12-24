@@ -1,4 +1,6 @@
 import { focusSession } from "./agents/focus";
+import { AppIconImg, useAppIconUrl } from "./AppIcon";
+import { useAppIcons } from "./appIcons";
 import { useEffect, useRef, useState } from "react";
 import type { Activity } from "../core/activity";
 import type { PermissionView, SessionView } from "../core/types";
@@ -250,6 +252,7 @@ export function AgentNotice({ session, now, perms, onOpen, sessions, defaults, d
   const t = useT();
   const { t: tq } = useTq();
   const perm = perms[0];
+  const places = useAppIcons();
   // Tiêu đề đi theo yêu cầu đầu hàng đợi (cũ nhất), cùng thẻ hàng đợi bên dưới; không phải phiên vừa có động tĩnh mới nhất.
   const head = (perm && sessions?.find((x) => x.id === perm.sessionId)) || session;
   const waiting = head.state === "waiting";
@@ -269,7 +272,7 @@ export function AgentNotice({ session, now, perms, onOpen, sessions, defaults, d
   return (
     <div className={`notice ${waiting ? "waiting" : "done"}${askNext ? " ask" : ""}${seen ? " pq-seen-root" : ""}`} onClick={click} tabIndex={0} onKeyDown={openByKey(click)} role="group" aria-label={`${head.displayName}: ${subText}`}>
       <div className="notice-row">
-        <StateIcon state={head.state} size={18} />
+        {places[head.source] ? <AppIconImg url={places[head.source]!} /> : <StateIcon state={head.state} size={18} />}
         <div className="grow">
           <div className="title">{head.displayName} <span className="src">{SOURCE_LABEL[head.source]}</span></div>
           <div className="sub">{subText}</div>
@@ -327,13 +330,16 @@ export function GenericNotice({ a, now, onOpen, detail }: { /** Chuột đang tr
   const id = (a.data as { id?: unknown } | undefined)?.id;
   const click = () => { sendAck({ kind: "activity", moduleId: a.moduleId, key: a.key, createdAt: a.createdAt, ...(typeof id === "string" ? { id } : {}) }); onOpen(); };
   const { t: tq } = useTq();
+  const { text, sub, source, iconKey } = a.summary;
+  const icon = useAppIconUrl(iconKey);
+  const title = <div className="title" title={source ? text : undefined}>{text}</div>;
   return (
-    <div className={`notice${detail ? " nd-open" : ""}`} onClick={click} tabIndex={0} onKeyDown={openByKey(click)} role="group" aria-label={a.summary.text}>
+    <div className={`notice${detail ? " nd-open" : ""}`} onClick={click} tabIndex={0} onKeyDown={openByKey(click)} role="group" aria-label={source ? `${text}, ${source}` : text}>
       <div className="notice-row">
-        <span className={`gicon ${a.summary.tone ?? ""}`}><Icon name={a.summary.icon} size={18} /></span>
+        {icon ? <AppIconImg url={icon} /> : <span className={`gicon ${a.summary.tone ?? ""}`}><Icon name={a.summary.icon} size={18} /></span>}
         <div className="grow">
-          <div className="title">{a.summary.text}</div>
-          {a.summary.sub && <div className="sub">{a.summary.sub}</div>}
+          {source ? <div className="notice-head">{title}<span className="notice-app">{source}</span></div> : title}
+          {sub && <div className="sub">{sub}</div>}
         </div>
         {a.summary.countdownTo && <span className="time"><Countdown to={a.summary.countdownTo} now={now} /></span>}
         <CopyCode a={a} />

@@ -1,4 +1,7 @@
 import { shell } from "electron";
+import { ICON_KEY } from "../../core/app-identity";
+import { builtinIcon } from "../builtin-icons";
+import { appIcons } from "../aumid-icons";
 import { sysClip } from "../clip-api";
 import type { FeatureContext } from "../ipc-registry";
 import { skipClipHistory } from "../modules/clipboard";
@@ -9,6 +12,7 @@ import { bindHost, notifAccess, notifClear, notifCode, notifDismiss, notifList, 
  *   list → thông báo đang giữ (không có AUMID/id Windows) · access → trạng thái quyền/chép · dismiss(id) · clear
  *   open(id) → mở app gửi thông báo · open-settings → trang quyền thông báo của Windows · test → thông báo thử nội bộ.
  *   snooze(id) → bỏ khỏi island, 15 phút sau hiện lại · copy-code(id) → chép mã OTP vào clipboard (mã không qua renderer).
+ *   icon(iconKey) → {url?, name?}: icon thật (data URL) và tên app; AUMID không rời main.
  * Id là chuỗi do island cấp ("w12"/"i3"): kiểm dạng trước khi tra.
  */
 /** Mã đã chép tự xóa khỏi clipboard sau chừng này (nếu clipboard vẫn là mã đó). */
@@ -21,6 +25,7 @@ export function register(ctx: FeatureContext): void {
   bindHost(ctx.host);
   ctx.handle("notif:list", () => notifList());
   ctx.handle("notif:access", () => notifAccess());
+  ctx.handle("notif:icon", (_e, key: unknown) => (typeof key === "string" && ICON_KEY.test(key) ? builtinIcon(key) ?? appIcons.get(key) : {}));
   ctx.handle("notif:dismiss", (_e, id: unknown) => (okId(id) ? notifDismiss(id) : false));
   ctx.handle("notif:clear", () => notifClear());
   ctx.handle("notif:open", (_e, id: unknown) => (okId(id) ? notifOpen(id) : false));

@@ -24,7 +24,7 @@ export const MIN_FS = 8;
 /** Con số nằm trong hình có đường kính cố định (vòng đếm, huy hiệu dock) và chữ cái thay ảnh bìa nhạc (là hình, không phải chữ để đọc) có trần cỡ chữ để không tràn khỏi hình: không xét luật unscaled. */
 export const CAPPED = ["ros-n", "badge-n", "rr-n", "inb-badge", "cover"];
 /** Phần đệm bớt đi so với chữ (sp-3) khi một hình bo tròn đồng tâm nằm ở đầu viên. */
-export const ROUND_END = { "ros-ring": 6, "inb-pill": 6, "ros-chip": 4 };
+export const ROUND_END = { "ros-ring": 6, "inb-pill": 6, "ros-chip": 4, cover: 6, "app-icon": 6, "src-ic": 6 };
 /** Luật khoảng cách theo lớp của hàng (bộ chọn đơn giản: tên lớp). `max` = khoảng cách tối đa giữa hai mục liền kề. */
 export const RULES = [
   // Một icon: icon agent ở một đầu, vòng số ở đầu kia (PILL.minBusy = 92 px) nên khoảng giữa rộng hơn; vẫn có trần để viên không thưa trở lại. Phải đứng trước "pill".

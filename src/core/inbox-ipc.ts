@@ -19,6 +19,10 @@ export interface InboxView {
   logicalSource: string;
   /** Tên hiển thị của nguồn ("Zalo", "Gmail"…). */
   sourceLabel: string;
+  /** Có khi tên hiển thị hẹp hơn nguồn thật mà quy tắc tắt tiếng áp dụng (app web hiện tên riêng nhưng vẫn thuộc "Trình duyệt"). */
+  muteScope?: string;
+  /** Khóa icon thật của app gửi toast (hỏi ảnh qua notif:icon); tin không từ toast thì không có. */
+  iconKey?: string;
   conversationId?: string;
   conversationTitle?: string;
   senderName?: string;

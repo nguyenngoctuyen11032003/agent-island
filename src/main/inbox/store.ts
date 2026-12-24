@@ -417,7 +417,9 @@ export class InboxStore {
       this.inc(src, day, "replayed");
       return { outcome: "replayed", itemId: existing, durable: this.durable };
     }
-    if (d.sensitivity === "none") {
+    // Gộp theo nội dung chỉ dành cho một tin thấy qua hai đường. Sự kiện agent chỉ có một đường và có id riêng: hai phiên khác nhau
+    // (VS Code và terminal) xin cùng một quyền là HAI việc, gộp lại là mất một yêu cầu.
+    if (d.sensitivity === "none" && d.sourceId !== "agent") {
       const cands = this.sql.all<{ id: string; routes: string }>(
         "SELECT id, routes FROM items WHERE dedupe_key = ? AND sensitivity = 'none' AND received_at BETWEEN ? AND ? ORDER BY received_at ASC, id ASC",
         k.dedupeKey, k.receivedAt - MERGE_WINDOW_MS, k.receivedAt + MERGE_WINDOW_MS,
