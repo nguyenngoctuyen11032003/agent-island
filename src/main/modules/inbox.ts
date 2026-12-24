@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { app, powerMonitor, shell } from "electron";
 import { seal } from "../secure/electron-seal";
+import { appIcons } from "../aumid-icons";
 import { sysClip } from "../clip-api";
 import { join } from "node:path";
 import type { InboxCounts, InboxSettings, InboxView } from "../../core/inbox-ipc";
@@ -147,9 +148,16 @@ export const mainModule: MainModule = {
       onChanged: (counts: InboxCounts, topPriority: number) => { mctx.setData({ counts, topPriority }); binding?.broadcast("inbox:changed", { counts }); },
       remind: (v: InboxView) => {
         mctx.emit({ key: `remind|${v.id}`, priority: 3, persistent: false, expiresAt: Date.now() + 12_000,
-          summary: { icon: "inbox", text: v.sensitive ? v.sourceLabel : v.title || v.sourceLabel, sub: `${v.sourceLabel} · ${pendingSuffix(lang())}`, tone: "wait" }, data: { id: v.id } });
+          summary: { icon: "inbox", text: v.sensitive ? v.sourceLabel : v.title || v.sourceLabel, sub: `${v.sourceLabel} · ${pendingSuffix(lang())}`, tone: "wait", ...(v.iconKey ? { iconKey: v.iconKey } : {}) }, data: { id: v.id } });
       },
       lang,
+      appIdentity: (aumid) => {
+        const iconKey = appIcons.register(aumid);
+        if (!iconKey) return undefined;
+        const name = appIcons.nameOf(iconKey);
+        if (name === undefined) appIcons.warm(iconKey); // tra xong thì onNames bên dưới vẽ lại nhãn
+        return { iconKey, ...(name ? { name } : {}) };
+      },
       openLink,
       openFix: (uri) => { void shell.openExternal(uri).catch(() => { /* bỏ qua */ }); },
       // M10 (14.4): TTL mã OTP + che khi chia sẻ màn hình lấy từ mảnh cài đặt `priv`; chép mã không vào lịch sử clipboard, tự xóa sau 30 s.
@@ -161,6 +169,7 @@ export const mainModule: MainModule = {
       })).copy(text),
     });
     current = { svc, store };
+    unsub.push(appIcons.onNames(() => svc.refresh()));
 
     inboxTap.agent = (e) => agent.push(e);
     inboxTap.agentMark = (sid, kinds, to, rid) => svc.markAgent(sid, kinds, to, rid);

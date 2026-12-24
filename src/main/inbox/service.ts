@@ -1,5 +1,6 @@
 import { isCorruptError } from "./sqlite";
 import { vipMatch } from "../../core/notif-rules";
+import { aumidOfRoutes, showsAppName, SELF_NAME, agentPlaceOfRoutes, builtinIconKey, isSelfToast } from "../../core/app-identity";
 import { decide, explain, ShowWindow, toDecideItem, type DecideContext, type DecideRules, type MuteEntry } from "../../core/inbox-decide";
 import { buildDigest, type DigestItem } from "../../core/inbox-digest";
 import { initialHealth, localDay, reduceHealth, toHealthView, type HealthState } from "../../core/inbox-health";
@@ -53,6 +54,8 @@ export interface ServiceDeps {
   copyText?(text: string): boolean;
   /** Ngôn ngữ giao diện hiện tại (nhãn nguồn, hậu tố nhắc). Thiếu → vi. */
   lang?(): Lang;
+  /** Khóa icon + tên thật (nếu đã biết) của app theo AUMID. Thiếu → không icon, nhãn như cũ. */
+  appIdentity?(aumid: string): { iconKey: string; name?: string } | undefined;
 }
 
 const FIX_URI: Partial<Record<HealthReason, string>> = {
@@ -112,6 +115,19 @@ export function createInboxService(d: ServiceDeps) {
 
   // ------------------------------------------------------------------ hiển thị
   const labelOf = (logical: string) => { const l = localSourceLabel(logical, sourceLabel(logical), lang()); return logical.startsWith("app:") ? l.replace(/(^|\s)(\p{L})/gu, (_m, sp: string, c: string) => sp + c.toUpperCase()) : l; };
+  /** Icon và tên hiển thị của app gửi toast. Chỉ để HIỂN THỊ: logicalSource (gộp trùng, tắt tiếng) không đổi. */
+  const appOf = (it: StoredItem): { iconKey?: string; name?: string; scope?: boolean } => {
+    // Mục của agent: icon và tên nơi đang chạy (VS Code / app Claude / terminal). Tắt tiếng vẫn theo "Agent".
+    const place = it.logicalSource === "agent" ? agentPlaceOfRoutes(it.route, it.routes) : undefined;
+    if (place) return { iconKey: builtinIconKey(place), name: place === "vscode" ? "VS Code" : place === "cli" ? "Terminal" : lang() === "en" ? "Claude app" : "App Claude", scope: true };
+    const aumid = aumidOfRoutes(it.route, it.routes);
+    // Thông báo của chính app (mọi đường toast, kể cả khi Windows không cho AUMID): logo của app.
+    const toast = [it.route, ...(it.routes ?? [])].some((r) => r === "windows-toast" || r.startsWith("windows-toast|"));
+    if (toast && isSelfToast(aumid, it.title)) return { iconKey: builtinIconKey("island"), name: SELF_NAME, scope: true };
+    const app = aumid ? d.appIdentity?.(aumid) : undefined;
+    if (!aumid || !app) return {};
+    return { iconKey: app.iconKey, ...(app.name && showsAppName(it.logicalSource, aumid) ? { name: app.name } : {}) };
+  };
   /**
    * Chữ thô của tin NHẠY CẢM, chỉ để chính chủ máy xem (settings.showSensitive). RAM thuần: không ghi kho/đĩa/log, không vào AI,
    * giới hạn PLAIN_MAX tin mới nhất, mất khi tắt app hoặc xóa hộp thư. Đang che chia sẻ màn hình thì không đưa ra giao diện.
@@ -133,8 +149,11 @@ export function createInboxService(d: ServiceDeps) {
     if (plain.size > 0 && !settings().showSensitive) plain.clear(); // người dùng tắt: không để chữ thô nằm lại trong RAM
     const shown = sensitive && settings().showSensitive && !maskNow() && !d.context().locked ? plain.get(it.id) : undefined;
     const at = now();
+    const app = appOf(it);
     const v: InboxView = {
-      id: it.id, kind: it.kind, logicalSource: it.logicalSource, sourceLabel: labelOf(it.logicalSource),
+      id: it.id, kind: it.kind, logicalSource: it.logicalSource, sourceLabel: app.name ?? labelOf(it.logicalSource),
+      ...(app.iconKey ? { iconKey: app.iconKey } : {}),
+      ...(app.name && (app.scope || it.logicalSource === "browser") ? { muteScope: labelOf(it.logicalSource) } : {}),
       vip: !!it.sender?.vip, title: sensitive ? shown?.title ?? "" : it.title, preview: sensitive ? shown?.preview ?? "" : it.preview, sensitive,
       ...(shown ? { revealed: true } : {}),
       receivedAt: it.receivedAt, priority: it.priority, state: it.snoozedUntil !== undefined && it.snoozedUntil > at ? "snoozed" : it.state,
@@ -513,7 +532,7 @@ export function createInboxService(d: ServiceDeps) {
   const digest = (): InboxDigest | null => {
     if (!digestWindow) return null;
     const items: DigestItem[] = openItems().map((i) => ({
-      id: i.id, logicalSource: i.logicalSource, ...(i.sender ? { senderKey: i.sender.key, senderName: i.sender.name } : {}),
+      appName: appOf(i).name, id: i.id, logicalSource: i.logicalSource, ...(i.sender ? { senderKey: i.sender.key, senderName: i.sender.name } : {}),
       priority: i.priority, receivedAt: i.receivedAt, verdict: i.decision.verdict, state: i.state, sensitivity: i.sensitivity,
     }));
     const r = buildDigest(items, { ...digestWindow, already: digestShown, lang: lang() });
@@ -590,6 +609,8 @@ export function createInboxService(d: ServiceDeps) {
   };
 
   return {
+    /** Vẽ lại danh sách (vd tên app vừa tra xong). */
+    refresh: changed,
     start, stop, tick, catchUpAll, list, mark, markAll, markAgent, markExternal, snooze, explain: explainItem, health: healthViews, selfTest, wipe, digest, dismissDigest, open, otpCode, otpViews, copyCode,
     settings: () => settings(), setSettings: (p: Partial<InboxSettings>) => d.saveSettings(p),
     counts: () => store.counts(),

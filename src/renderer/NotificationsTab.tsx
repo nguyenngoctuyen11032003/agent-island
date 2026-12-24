@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { AppIconImg, useAppIconUrl } from "./AppIcon";
 import { Button, EmptyState, IconButton, Skeleton, useListMotion } from "./design";
 import { ConfirmButton } from "./settings-ui";
 import { useT, type Key } from "./i18n";
@@ -10,6 +11,12 @@ import type { IslandTabProps } from "./tabs-registry";
 import { accessNote, relTime } from "./media-extras/notif-view";
 
 interface NotifData { items: IslandNotificationItem[]; access: NotifAccessStatus; pending?: number }
+
+/** Icon thật của app trước tên app; chưa có ảnh thì không chiếm chỗ. */
+function FromIcon({ iconKey }: { iconKey?: string }) {
+  const url = useAppIconUrl(iconKey);
+  return url ? <AppIconImg url={url} /> : null;
+}
 
 /**
  * Tab "Thông báo" (Agent F): thông báo trong phiên (của Agent Island và, nếu bật, chép từ Windows).
@@ -93,7 +100,7 @@ export function NotificationsTab({ snap, now, setToast }: IslandTabProps) {
                 <button type="button" className="ntf-main" onClick={() => open(x)} disabled={!win} title={win ? tk("notifications.openHint") : undefined}
                   aria-label={win ? [`${tk("notifications.open")}: ${x.app}`, x.title, x.body].filter(Boolean).join(" — ") : undefined}>
                   <span className="ntf-app">
-                    <span className="ntf-from"><span className="ntf-name" title={x.app}>{x.app}</span>{x.vip && <em className="ntf-vip">{tk("notifications.vipTag")}</em>}</span>
+                    <span className="ntf-from"><FromIcon iconKey={x.iconKey} /><span className="ntf-name" title={x.app}>{x.app}</span>{x.vip && <em className="ntf-vip">{tk("notifications.vipTag")}</em>}</span>
                     <i>{ago(x.at)}</i>
                   </span>
                   <b className="ntf-title sens" title={x.title}>{x.title}</b>

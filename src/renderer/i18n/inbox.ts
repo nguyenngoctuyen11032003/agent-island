@@ -48,7 +48,7 @@ export default defineNs({
     // giải thích
     explainTitle: "Vì sao tôi thấy điều này", explainLoading: "Đang tải lý do…", explainFail: "Không lấy được lời giải thích.",
     explainScore: "Điểm {score} · mức {p}", explainVerdict: "Quyết định", explainHistory: "Các lần quyết định trước",
-    alwaysImportant: "Luôn coi là quan trọng", neverShowKind: "Không hiện loại này nữa", ruleSaved: "Đã lưu quy tắc", close: "Đóng",
+    alwaysImportant: "Luôn coi là quan trọng", neverShowKind: "Không hiện loại này nữa", neverShowKindIn: "Không hiện loại này từ {source}", ruleSaved: "Đã lưu quy tắc", close: "Đóng",
     v_pending: "Chưa quyết định", v_show: "Hiện trên island", v_hold: "Giữ lại vì bạn đang bận", "v_inbox-only": "Chỉ vào hộp thư", v_silent: "Im lặng",
     r_vip: "Người gửi trong danh sách VIP", r_keyword: "Chứa từ khóa bạn đặt", r_mention: "Bạn được nhắc tên trực tiếp", "r_repeat-sender": "Cùng người nhắn lần nữa trong 2 phút",
     "r_missed-call": "Cuộc gọi nhỡ", r_call: "Cuộc gọi đến", "r_calendar-soon": "Sự kiện sắp bắt đầu", "r_agent-permission": "Agent cần bạn duyệt",
@@ -121,7 +121,7 @@ export default defineNs({
     selfTestFail: "The test notification didn't come back: the island may be missing messages",
     explainTitle: "Why am I seeing this", explainLoading: "Loading reasons…", explainFail: "Couldn't load the explanation.",
     explainScore: "Score {score} · level {p}", explainVerdict: "Decision", explainHistory: "Earlier decisions",
-    alwaysImportant: "Always treat as important", neverShowKind: "Don't show this kind again", ruleSaved: "Rule saved", close: "Close",
+    alwaysImportant: "Always treat as important", neverShowKind: "Don't show this kind again", neverShowKindIn: "Don't show this kind from {source}", ruleSaved: "Rule saved", close: "Close",
     v_pending: "Not decided yet", v_show: "Shown on the island", v_hold: "Held because you were busy", "v_inbox-only": "Inbox only", v_silent: "Silenced",
     r_vip: "Sender is on your VIP list", r_keyword: "Contains one of your keywords", r_mention: "You were mentioned directly", "r_repeat-sender": "Same person messaged again within 2 minutes",
     "r_missed-call": "Missed call", r_call: "Incoming call", "r_calendar-soon": "Event starting soon", "r_agent-permission": "An agent needs your approval",

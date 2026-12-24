@@ -1,0 +1,13 @@
+/* Icon thật của app gửi thông báo (AppIcon.tsx): 32px ở thẻ và hộp thư, 24px ở hàng con, 16px trong tab Thông báo. */
+.app-icon { flex: none; width: 32px; height: 32px; object-fit: contain; border-radius: var(--ai-r-xs); }
+.inb-row .inb-avatar.has-icon { background: transparent; border-radius: 0; }
+.inb-row.child .inb-avatar .app-icon { width: 24px; height: 24px; }
+.ntf-from .app-icon { width: 16px; height: 16px; margin-right: var(--ai-sp-2); border-radius: 0; }
+
+/* Thẻ thông báo: người gửi (đậm, cắt "…") · tên app nhỏ mờ bên phải. */
+.notice-head { display: flex; align-items: baseline; gap: var(--ai-sp-2); min-width: 0; }
+.notice-head > .title { flex: 1; min-width: 0; }
+.notice-app { flex: 0 1 auto; max-width: calc(50% - 10% * var(--ai-text-scale, 1)); /* 100%: 40%; chữ 200%: 30% để người gửi còn chỗ */ min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--mut); font-size: var(--is-fs-11); font-weight: var(--ai-fw-medium); }
+/* Huy hiệu trên viên thuốc và bong bóng. */
+.app-icon.app-icon-pill { width: 24px; height: 24px; }
+.app-icon.app-icon-bubble { width: 20px; height: 20px; }

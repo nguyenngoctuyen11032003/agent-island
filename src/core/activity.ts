@@ -11,6 +11,10 @@ export interface ActivitySummary {
   tone?: "run" | "wait" | "done" | "warn" | "danger" | "info";
   /** Đếm ngược sống động tới thời điểm này (epoch ms). */
   countdownTo?: number;
+  /** Tên app gửi (nhãn nhỏ cạnh tiêu đề). */
+  source?: string;
+  /** Khóa icon thật của app (renderer hỏi qua notif:icon); thiếu thì vẽ `icon`. */
+  iconKey?: string;
 }
 
 export interface Activity {

@@ -88,11 +88,11 @@ export function createAgentNotices() {
     },
 
     /** Gọi sau `broker.add` của yêu cầu quyền MỚI. */
-    onPermission(req: PermissionRequest, project: string, agent: string) {
+    onPermission(req: PermissionRequest, project: string, agent: string, where?: string) {
       const pending = broker.list();
       // Đã có thẻ quyền đang chờ của phiên này và yêu cầu mới đến từ subagent: gom vào thẻ đó (không thêm mục hộp thư/huy hiệu).
       if (!permNeedsOwnNotice(req, pending)) return;
-      inboxTap.agent?.({ type: "permission", sessionId: req.sessionId, project, agent, tool: req.tool, at: Date.now(), requestId: req.id, ...(req.agentId ? { sub: req.agentType || req.agentId.slice(0, 8) } : {}), lang: lang() });
+      inboxTap.agent?.({ type: "permission", sessionId: req.sessionId, project, agent, ...(where ? { where } : {}), tool: req.tool, at: Date.now(), requestId: req.id, ...(req.agentId ? { sub: req.agentType || req.agentId.slice(0, 8) } : {}), lang: lang() });
     },
 
     /** Gắn vào broker: thẻ quyền quyết định/đóng/hết giờ → dọn mục hộp thư. Gọi một lần sau initAgentsHub. */

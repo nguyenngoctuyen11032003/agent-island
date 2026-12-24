@@ -1,0 +1,191 @@
+import { iconKeyOf, validAumid } from "../core/app-identity";
+import { runPs, writeScript } from "./modules/ps";
+
+/**
+ * Icon THẬT và tên app theo AUMID, hỏi shell của Windows (shell:AppsFolder\<AUMID>): đúng cho app Win32, app gói và PWA.
+ * Chỉ đọc trên máy, không tải gì từ mạng, không ghi đĩa (nhớ trong RAM). Không import electron để test được.
+ */
+export interface AppIconInfo { url?: string; name?: string }
+
+export const ICON_BATCH = 20;
+export const ICON_MAX_BYTES = 64 * 1024;
+export const ICON_NEGATIVE_TTL_MS = 10 * 60_000;
+const MAX_IDS = 500;
+const MAX_CACHE = 200;
+const PNG_MAGIC = "iVBORw0KGg"; // 8 byte đầu của PNG ở dạng base64 (phần không phụ thuộc byte kế tiếp)
+
+/**
+ * Mỗi tham số là một AUMID (đã qua validAumid); in một dòng JSON {aumid,name,png} cho mỗi id.
+ * GetDIBits xin điểm ảnh từ trên xuống (chiều cao âm) nên ảnh đứng đúng dù DIB nguồn xếp chiều nào.
+ */
+export const ICON_SCRIPT = String.raw`
+[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
+Add-Type -AssemblyName System.Drawing
+Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
+using System;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Runtime.InteropServices;
+public static class AiAumidIcon {
+  [StructLayout(LayoutKind.Sequential)] public struct SIZE { public int cx, cy; }
+  [StructLayout(LayoutKind.Sequential)] struct BITMAP { public int type, w, h, stride; public short planes, bpp; public IntPtr bits; }
+  [StructLayout(LayoutKind.Sequential)] struct BITMAPINFO { public int size, width, height; public short planes, bpp; public int compression, sizeImage, xppm, yppm, used, important, c0, c1, c2; }
+  [ComImport, Guid("43826d1e-e718-42ee-bc55-a1e261c37bfe"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IShellItem {
+    void BindToHandler(IntPtr bc, ref Guid bhid, ref Guid iid, out IntPtr o);
+    void GetParent(out IShellItem parent);
+    void GetDisplayName(uint sigdn, [MarshalAs(UnmanagedType.LPWStr)] out string name);
+  }
+  [ComImport, Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IShellItemImageFactory { [PreserveSig] int GetImage(SIZE size, int flags, out IntPtr hbm); }
+  [DllImport("shell32.dll", CharSet=CharSet.Unicode)] static extern int SHCreateItemFromParsingName(string path, IntPtr bc, ref Guid iid, [MarshalAs(UnmanagedType.Interface)] out IShellItem item);
+  [DllImport("gdi32.dll")] static extern int GetObject(IntPtr h, int c, out BITMAP b);
+  [DllImport("gdi32.dll")] static extern int GetDIBits(IntPtr dc, IntPtr hbm, uint start, uint lines, byte[] bits, ref BITMAPINFO info, uint usage);
+  [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr dc);
+  [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
+  [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr h);
+  public static string[] Read(string aumid, int px) {
+    var iid = typeof(IShellItem).GUID; IShellItem item;
+    var r = new string[] { "", "" };
+    if (SHCreateItemFromParsingName("shell:AppsFolder\\" + aumid, IntPtr.Zero, ref iid, out item) != 0) return r;
+    try { string n; item.GetDisplayName(0, out n); r[0] = n ?? ""; } catch {}
+    try { r[1] = Png((IShellItemImageFactory)item, px); } catch {}
+    return r;
+  }
+  static string Png(IShellItemImageFactory f, int px) {
+    IntPtr hbm; var s = new SIZE(); s.cx = px; s.cy = px;
+    if (f.GetImage(s, 0x4, out hbm) != 0) return ""; // SIIGBF_ICONONLY
+    try {
+      BITMAP b; GetObject(hbm, Marshal.SizeOf(typeof(BITMAP)), out b);
+      if (b.bpp != 32 || b.w < 1 || b.h < 1 || b.w > 256 || b.h > 256) return "";
+      var info = new BITMAPINFO(); info.size = 40; info.width = b.w; info.height = -b.h; info.planes = 1; info.bpp = 32;
+      var data = new byte[b.w * b.h * 4];
+      var dc = CreateCompatibleDC(IntPtr.Zero);
+      try { if (GetDIBits(dc, hbm, 0, (uint)b.h, data, ref info, 0) != b.h) return ""; } finally { DeleteDC(dc); }
+      bool alpha = false;
+      for (int i = 3; i < data.Length; i += 4) if (data[i] != 0) { alpha = true; break; }
+      if (!alpha) for (int i = 3; i < data.Length; i += 4) data[i] = 255; // icon cũ không có kênh alpha
+      var pin = GCHandle.Alloc(data, GCHandleType.Pinned);
+      try {
+        using (var src = new Bitmap(b.w, b.h, b.w * 4, PixelFormat.Format32bppPArgb, pin.AddrOfPinnedObject()))
+        using (var copy = new Bitmap(src))
+        using (var ms = new MemoryStream()) { copy.Save(ms, ImageFormat.Png); return Convert.ToBase64String(ms.ToArray()); }
+      } finally { pin.Free(); }
+    } finally { DeleteObject(hbm); }
+  }
+}
+'@
+foreach($id in $args){
+  $r=@('','')
+  try { $r=[AiAumidIcon]::Read([string]$id, 64) } catch {}
+  [Console]::Out.WriteLine((@{aumid=[string]$id;name=$r[0];png=$r[1]}|ConvertTo-Json -Compress))
+}
+`;
+
+export interface AumidIconsDeps {
+  /** Chạy script tra icon cho các AUMID, trả stdout (mỗi dòng một JSON). */
+  run(aumids: string[]): Promise<string>;
+  now?(): number;
+  platform?: NodeJS.Platform;
+}
+
+const cleanName = (v: unknown) => (typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 80) : "");
+
+function pngUrl(v: unknown): string | undefined {
+  if (typeof v !== "string" || !v.startsWith(PNG_MAGIC) || v.length > Math.ceil(ICON_MAX_BYTES / 3) * 4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(v)) return undefined;
+  return `data:image/png;base64,${v}`;
+}
+
+/** Thêm vào cuối Map (mới dùng nhất) và cắt mục cũ nhất khi vượt trần. */
+function keep<V>(m: Map<string, V>, k: string, v: V, max: number) {
+  m.delete(k);
+  m.set(k, v);
+  while (m.size > max) m.delete(m.keys().next().value as string);
+}
+
+export function createAumidIcons(d: AumidIconsDeps) {
+  const now = d.now ?? Date.now;
+  const platform = d.platform ?? process.platform;
+  const ids = new Map<string, { aumid: string; toastName?: string }>();
+  const cache = new Map<string, AppIconInfo & { at: number }>();
+  const pending = new Map<string, Promise<void>>();
+  const queue = new Map<string, { aumid: string; done: () => void }>();
+  const listeners = new Set<() => void>();
+  let chain: Promise<void> = Promise.resolve();
+  let timer: NodeJS.Timeout | undefined;
+
+  const nameOf = (key: string): string | undefined => ids.get(key)?.toastName ?? cache.get(key)?.name;
+  const fresh = (key: string) => {
+    const c = cache.get(key);
+    return c && (c.url || now() - c.at < ICON_NEGATIVE_TTL_MS) ? c : undefined;
+  };
+
+  const runBatch = async (batch: Array<[string, { aumid: string; done: () => void }]>) => {
+    const found = new Map<string, AppIconInfo>();
+    try {
+      for (const line of (await d.run(batch.map(([, b]) => b.aumid))).split("\n")) {
+        try {
+          const r = JSON.parse(line) as { aumid?: unknown; name?: unknown; png?: unknown };
+          if (typeof r.aumid !== "string") continue;
+          const url = pngUrl(r.png), name = cleanName(r.name);
+          found.set(iconKeyOf(r.aumid), { ...(url ? { url } : {}), ...(name ? { name } : {}) });
+        } catch { /* dòng rác */ }
+      }
+    } catch { /* PowerShell lỗi/quá hạn: nhớ rỗng như không tra được */ }
+    let named = false;
+    for (const [key, b] of batch) {
+      const before = nameOf(key);
+      keep(cache, key, { ...found.get(key), at: now() }, MAX_CACHE);
+      if (before === undefined && nameOf(key) !== undefined) named = true;
+      pending.delete(key);
+      b.done();
+    }
+    if (named) for (const f of [...listeners]) { try { f(); } catch { /* người nghe lỗi không chặn lô sau */ } }
+  };
+
+  const flush = () => {
+    timer = undefined;
+    const all = [...queue];
+    queue.clear();
+    // Lần lượt từng lô: không mở nhiều PowerShell cùng lúc.
+    for (let i = 0; i < all.length; i += ICON_BATCH) { const batch = all.slice(i, i + ICON_BATCH); chain = chain.then(() => runBatch(batch)); }
+  };
+
+  /** Đảm bảo khóa đã có kết quả còn hạn (gộp các yêu cầu cùng lúc vào một lô). */
+  const resolve = (key: string): Promise<void> => {
+    const known = ids.get(key);
+    if (!known || platform !== "win32" || fresh(key)) return Promise.resolve();
+    let p = pending.get(key);
+    if (!p) {
+      p = new Promise<void>((done) => { queue.set(key, { aumid: known.aumid, done }); });
+      pending.set(key, p);
+      if (!timer) { timer = setTimeout(flush, 20); timer.unref?.(); }
+    }
+    return p;
+  };
+
+  return {
+    /** Ghi nhớ khóa → AUMID (không chạy gì). `toastName` = tên trên chính toast (đúng chữ hoa), được ưu tiên. */
+    register(aumid: string, toastName?: string): string | undefined {
+      if (!validAumid(aumid)) return undefined;
+      const key = iconKeyOf(aumid);
+      const name = cleanName(toastName) || ids.get(key)?.toastName;
+      keep(ids, key, { aumid, ...(name ? { toastName: name } : {}) }, MAX_IDS);
+      return key;
+    },
+    nameOf,
+    /** Tra trước ở nền (không chờ). */
+    warm(key: string): void { void resolve(key); },
+    async get(key: string): Promise<AppIconInfo> {
+      await resolve(key);
+      const url = cache.get(key)?.url, name = nameOf(key);
+      return { ...(url ? { url } : {}), ...(name ? { name } : {}) };
+    },
+    /** Gọi khi một lô vừa cho thêm tên app (để hộp thư vẽ lại nhãn). Trả hàm hủy. */
+    onNames(f: () => void): () => void { listeners.add(f); return () => { listeners.delete(f); }; },
+  };
+}
+
+/** Bản dùng chung của app. writeScript/runPs chỉ được gọi khi thật sự cần tra. */
+export const appIcons = createAumidIcons({ run: async (aumids) => runPs(writeScript("aumid-icons.ps1", ICON_SCRIPT), aumids, 20_000) });

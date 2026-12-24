@@ -14,11 +14,15 @@ declare global {
     vip?: boolean;
     /** Có mã OTP / mã xác thực (chép bằng notif:copy-code; mã không gửi xuống renderer). */
     hasCode?: boolean;
+    /** Khóa icon của app gửi (hỏi ảnh bằng notif:icon). */
+    iconKey?: string;
   }
   interface IslandApi {
     notif: {
       methods: {
         list(): Promise<IslandNotificationItem[]>;
+        /** Icon thật (data URL PNG) và tên app theo iconKey; không tra được thì {}. */
+        icon(iconKey: string): Promise<{ url?: string; name?: string }>;
         access(): Promise<{ status: NotifAccessStatus; running: boolean; mirror: boolean; count: number }>;
         dismiss(id: string): Promise<boolean>;
         clear(): Promise<number>;

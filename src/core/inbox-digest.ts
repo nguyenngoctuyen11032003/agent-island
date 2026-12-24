@@ -19,6 +19,8 @@ export interface DigestItem {
   verdict: Verdict;
   state: ItemState;
   sensitivity: Sensitivity;
+  /** Tên thật của app (chỉ để hiển thị), dùng khi cả nhóm cùng một tên. */
+  appName?: string;
 }
 export interface DigestOptions {
   since: number;
@@ -50,7 +52,8 @@ export function buildDigest(items: readonly DigestItem[], o: DigestOptions): Inb
     list.sort(byUrgency);
     const first = list[0]!;
     const lang = o.lang ?? "vi";
-    const src = localSourceLabel(first.logicalSource, sourceLabel(first.logicalSource), lang);
+    const app = list.every((x) => x.appName === first.appName) ? first.appName : undefined;
+    const src = app ?? localSourceLabel(first.logicalSource, sourceLabel(first.logicalSource), lang);
     const sensitive = key.endsWith("|sensitive");
     const named = list.find((x) => x.senderName?.trim());
     return {
