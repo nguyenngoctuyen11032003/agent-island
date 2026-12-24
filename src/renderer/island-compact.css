@@ -214,8 +214,10 @@
 .expanded[data-prof] > .scroll, .expanded[data-prof] > .prf-ac { visibility: hidden; opacity: 0; }
 /* Tab Trợ lý: nút quay lại nổi phía trên sẽ đè lên tiêu đề popover. */
 .expanded[data-lv="assistant"][data-aix-head][data-prof] > .vhead { visibility: hidden; anchor-name: none; }
-/* Mở popover ở trang thấp: island được cao thêm tới mức đọc được (không bao giờ co lại lúc mở). */
-.expanded[data-prof-hold] { min-height: max(340px, var(--tab-hold, 0px)); }
 /* Bấm tab dock sang trang thấp hơn: giữ chiều cao tới khi con trỏ rời island (island/tab-hold.ts), dock không tụt khỏi con trỏ.
    max-height: trang mới có trần thấp hơn (Trợ lý cỡ thường) vẫn đủ chỗ cho mức đang giữ; .stage.tall .expanded vẫn thắng. */
 .expanded[data-tab-hold] { min-height: var(--tab-hold); max-height: max(468px, var(--tab-hold)); }
+/* Mở popover ở trang thấp: island được cao thêm tới mức đọc được (không bao giờ co lại lúc mở); mở menu ghi đè thì cao hết mức để
+   thấy hồ sơ mà không phải cuộn. Đứng SAU data-tab-hold (cùng độ ưu tiên) nên mức tối thiểu của popover thắng. */
+.expanded[data-prof-hold] { min-height: max(340px, var(--tab-hold, 0px)); }
+.expanded[data-prof-hold="menu"] { min-height: max(468px, var(--tab-hold, 0px)); }

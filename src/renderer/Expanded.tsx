@@ -149,7 +149,8 @@ export function Expanded({ snap, pinned, view, target, setView, focusSignal, aut
   const [profOpen, setProfOpen] = useState(false);
   // Popover là lớp phủ. Mở ra thì island được phép cao thêm tới mức tối thiểu; đóng lại KHÔNG thu ngay khi con trỏ còn trên island
   // (dock sẽ tụt khỏi con trỏ và island tự thu gọn): giữ tới khi con trỏ rời đi hoặc đổi trang.
-  const [profHold, setProfHold] = useState(false);
+  // "menu": menu ghi đè đã mở, giữ mức cao hơn (đóng menu cũng không thu khi con trỏ còn đó).
+  const [profHold, setProfHold] = useState<false | "pop" | "menu">(false);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const [fgExe, setFgExe] = useState("");
   const ref = useMeasured(useCallback((h: number) => onHeight(h), [onHeight]), view);
@@ -157,7 +158,7 @@ export function Expanded({ snap, pinned, view, target, setView, focusSignal, aut
   const toggleProf = () => {
     if (profOpen) { closeProf(); return; }
     void window.island.profile.invoke("foreground").then((x: unknown) => setFgExe(typeof x === "string" ? x : ""), () => setFgExe(""));
-    setProfOpen(true); setProfHold(true);
+    setProfOpen(true); setProfHold((h) => h || "pop");
   };
   // Dock theo tab VỪA CHỌN (`goal`), phần thân theo trang đang dựng (`view`): xem prop `target`.
   const goal = target ?? view;
@@ -253,7 +254,7 @@ export function Expanded({ snap, pinned, view, target, setView, focusSignal, aut
   };
 
   return (
-    <div className="expanded" data-lv={view} data-prof={profOpen ? "" : undefined} data-prof-hold={profHold ? "" : undefined} data-tab-hold={tabHeld ? "" : undefined} style={tabHeld ? ({ "--tab-hold": `${tabHeld}px` } as React.CSSProperties) : undefined} data-tint={snap.settings.theme === "classic" ? "auto" : undefined} ref={ref} onPointerLeave={() => { if (!profOpen) setProfHold(false); }} onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) e.preventDefault(); }} onDrop={onDropAnywhere}>
+    <div className="expanded" data-lv={view} data-prof={profOpen ? "" : undefined} data-prof-hold={profHold || undefined} data-tab-hold={tabHeld ? "" : undefined} style={tabHeld ? ({ "--tab-hold": `${tabHeld}px` } as React.CSSProperties) : undefined} data-tint={snap.settings.theme === "classic" ? "auto" : undefined} ref={ref} onPointerLeave={() => { if (!profOpen) setProfHold(false); }} onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) e.preventDefault(); }} onDrop={onDropAnywhere}>
       {view !== "home" && (
         <header className="vhead" data-gesture-zone="collapse">
           <button className="icon-btn round" onClick={() => (detailId ? setDetailId(null) : setView("home"))} aria-label={t("back")} title={t("back")}><Icon name="back" size={16} /></button>
@@ -271,7 +272,7 @@ export function Expanded({ snap, pinned, view, target, setView, focusSignal, aut
         {(view === "assistant" && !ext) || keepAssistant ? <div className={`assistant-mount${view === "assistant" ? "" : " is-off"}`} style={{ display: view === "assistant" ? "contents" : "none" }}><Suspense fallback={<TabSkeleton />}><AssistantTab snap={snap} focusSignal={focusSignal} autoListen={autoListen} setToast={setToast} /></Suspense></div> : null}
       </div>
       {/* Phủ lên vùng trang (trang vẫn gắn bên dưới nên chữ đang gõ, lựa chọn, vị trí cuộn còn nguyên). */}
-      {profOpen && <div className="prf-layer"><Tick step={sec}>{(now) => <ProfilePopover now={now} foregroundExe={fgExe} onClose={closeProf} />}</Tick></div>}
+      {profOpen && <div className="prf-layer"><Tick step={sec}>{(now) => <ProfilePopover now={now} foregroundExe={fgExe} onClose={closeProf} onMenuOpen={() => setProfHold("menu")} />}</Tick></div>}
       <KeyHints visible={keyHints} />
       <div className="dock" data-gesture-zone="collapse" role="toolbar" aria-label="Dock" aria-orientation="horizontal" ref={dockRef} onKeyDown={onDockKey} onPointerDown={() => { byPointer.current = true; }} onMouseDown={dockMouseDown} onFocus={(e) => { const id = (e.target as HTMLElement).dataset.dockId; if (id) setRov(id); }}>
         <div className="dock-scroll" ref={dockScrollRef}><div className="dock-track">

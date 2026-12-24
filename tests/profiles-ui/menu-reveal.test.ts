@@ -32,7 +32,7 @@ function find(node: ReactNode, pred: (e: El) => boolean): El | undefined {
 }
 
 /** Dựng ProfilePopoverView; `render()` gắn hộp giả vào ref của hộp thoại rồi chạy các layout effect có deps đổi. */
-function mount(pop: HTMLElement, props: Partial<ProfilePopoverViewProps> = {}) {
+function mount(pop: HTMLElement, props: Partial<ProfilePopoverViewProps> = {}, seen?: (tree: ReactNode) => void) {
   const slots: unknown[] = [];
   let i = 0;
   let effects: Array<() => void> = [];
@@ -58,6 +58,7 @@ function mount(pop: HTMLElement, props: Partial<ProfilePopoverViewProps> = {}) {
     (pop as { focus?: unknown }).focus ??= () => {};
     (pop as { contains?: unknown }).contains ??= () => false;
     for (const f of effects) f();
+    seen?.(tree);
     return find(tree, (e) => e.props["aria-controls"] === "prf-ov")!;
   };
 }
@@ -66,22 +67,31 @@ function mount(pop: HTMLElement, props: Partial<ProfilePopoverViewProps> = {}) {
 const firstVisible = (pop: HTMLElement, live = 0, listTop = 310) => listTop - pop.scrollTop >= 44 && listTop + 28 - pop.scrollTop <= pop.clientHeight - live;
 
 describe("menu ghi đè trên trang thấp", () => {
-  it("mở menu thì hộp popover tự cuộn tới danh sách; đóng menu thì trả về chỗ cũ", () => {
+  it("hộp đủ cao (island đã cao thêm): mở menu không cuộn, nút đứng yên dưới con trỏ", () => {
+    expect(menuScrollTop(fakePop(600))).toBe(0);
+    expect(menuScrollTop(fakePop(366))).toBe(0);
+    let opened = 0;
+    const pop = fakePop(366);
+    const render = mount(pop, { onMenuOpen: () => { opened++; } });
+    (render().props.onClick as () => void)();
+    render();
+    expect(pop.scrollTop).toBe(0);
+    (render().props.onClick as () => void)(); // đóng: không báo mở lại
+    render();
+    expect(opened).toBe(1);
+  });
+  it("hộp thấp (chữ lớn): cuộn vừa đủ thấy hồ sơ đầu, đóng menu thì trả về chỗ cũ", () => {
     const pop = fakePop(238);
     const render = mount(pop);
     const btn = render();
     expect(pop.scrollTop).toBe(0); // menu đóng: không đụng gì
     (btn.props.onClick as () => void)();
     render();
+    expect(pop.scrollTop).toBe(100);
     expect(firstVisible(pop)).toBe(true);
-    expect(200 - pop.scrollTop).toBeGreaterThanOrEqual(44); // nút mở menu vẫn nằm dưới tiêu đề, bấm lại được
     (render().props.onClick as () => void)();
     render();
     expect(pop.scrollTop).toBe(0);
-  });
-  it("cuộn vừa đủ: cả danh sách đã lọt thì không cuộn; lọt được thì không cuộn quá đáy danh sách", () => {
-    expect(menuScrollTop(fakePop(600))).toBe(0);
-    expect(menuScrollTop(fakePop(500))).toBe(62);
   });
   it("hộp quá thấp hoặc có dòng xác nhận dính đáy: hồ sơ đầu vẫn lọt hẳn", () => {
     for (const [h, live, listTop] of [[180, 0, 310], [238, 30, 310], [200, 0, 420]] as const) {
@@ -89,5 +99,29 @@ describe("menu ghi đè trên trang thấp", () => {
       pop.scrollTop = menuScrollTop(pop);
       expect(firstVisible(pop, live, listTop)).toBe(true);
     }
+  });
+});
+
+describe("nhấp đúp vào nút mở menu không đặt hồ sơ thủ công", () => {
+  it("cú bấm chuột vào hồ sơ ngay sau khi menu mở bị bỏ qua; bàn phím và cú bấm sau đó thì nhận", () => {
+    const calls: string[] = [];
+    const actions = { setOverride: async (id: string) => { calls.push(id); return true; } } as unknown as ProfilePopoverViewProps["actions"];
+    const realNow = Date.now;
+    let clock = 1_000_000;
+    Date.now = () => clock;
+    try {
+      let tree: ReactNode;
+      const render = mount(fakePop(366), { actions }, (t) => { tree = t; });
+      (render().props.onClick as () => void)();
+      render();
+      const row = () => find(tree, (e) => e.type === "button" && String(e.props.className).startsWith("prf-b item"))!.props.onClick as (e: { detail: number }) => void;
+      clock += 200; row()({ detail: 1 });
+      expect(calls).toHaveLength(0);
+      row()({ detail: 0 }); // Enter/Space
+      expect(calls).toHaveLength(1);
+      render();
+      clock += 600; row()({ detail: 1 });
+      expect(calls).toHaveLength(2);
+    } finally { Date.now = realNow; }
   });
 });

@@ -108,5 +108,6 @@ describe("Expanded: cú bấm tab ở dock", () => {
     const css = readFileSync("src/renderer/island-compact.css", "utf8");
     expect(css).toMatch(/\.expanded\[data-tab-hold\] \{[^}]*min-height: var\(--tab-hold\);[^}]*max-height: max\(468px, var\(--tab-hold\)\)/);
     expect(css).toMatch(/\.expanded\[data-prof-hold\] \{[^}]*var\(--tab-hold/);
+    expect(css.indexOf(".expanded[data-prof-hold] {")).toBeGreaterThan(css.indexOf(".expanded[data-tab-hold] {")); // cùng độ ưu tiên: luật sau thắng
   });
 });

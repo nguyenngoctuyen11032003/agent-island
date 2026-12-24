@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Profile, ProfileId, ProfileSnapshot } from "../../core/profile-types";
 import { Skeleton } from "../design";
 import { Icon } from "../icons";
+import { ARM_SHIFT_MS } from "../permq/arm";
 import { profile as profileApi } from "./client";
 import { profileName, useTp, type ProfKey } from "./i18n";
 import {
@@ -40,24 +41,21 @@ export interface ProfilePopoverViewProps {
   onRetry?(): void;
   /** Mở sẵn menu ghi đè (test, hoặc phím tắt mở thẳng). */
   defaultMenuOpen?: boolean;
+  /** Người dùng vừa mở menu ghi đè: island cao thêm ngay trong cùng lần vẽ, để khỏi phải cuộn làm xê nút. */
+  onMenuOpen?(): void;
 }
 
 /**
- * Cần cuộn hộp popover tới đâu để menu ghi đè vừa mở thấy được danh sách hồ sơ (0 = không cần).
- * Cuộn đủ để thấy cả danh sách, nhưng dừng khi nút mở menu chạm dưới tiêu đề dính; hộp quá thấp (chữ lớn) thì ít nhất hồ sơ đầu phải lọt.
+ * Cần cuộn hộp popover tới đâu để menu ghi đè vừa mở thấy được hồ sơ đầu tiên (0 = không cần).
+ * Cuộn ít nhất có thể: mỗi px cuộn là nút bấm trượt khỏi con trỏ. Bình thường island cao thêm (onMenuOpen) nên không phải cuộn;
+ * chỉ chữ rất lớn mới cần.
  */
 export function menuScrollTop(pop: HTMLElement): number {
-  const head = pop.querySelector<HTMLElement>(".prf-pop-head");
-  const acts = pop.querySelector<HTMLElement>(".prf-acts");
-  const list = pop.querySelector<HTMLElement>(".prf-menu-list");
-  const first = list?.firstElementChild;
-  if (!head || !acts || !list || !first) return 0;
+  const first = pop.querySelector<HTMLElement>(".prf-menu-list")?.firstElementChild;
+  if (!first) return 0;
   const origin = pop.getBoundingClientRect().top + pop.clientTop - pop.scrollTop; // toạ độ y = 0 của nội dung cuộn
   const view = pop.clientHeight - (pop.querySelector<HTMLElement>(".prf-live")?.offsetHeight ?? 0); // dòng xác nhận dính đáy che mất một dải
-  const whole = list.getBoundingClientRect().bottom - origin - view;
-  const keep = acts.getBoundingClientRect().top - origin - head.getBoundingClientRect().height;
-  const one = first.getBoundingClientRect().bottom - origin - view;
-  return Math.max(0, Math.ceil(Math.max(one, Math.min(keep, whole))));
+  return Math.max(0, Math.ceil(first.getBoundingClientRect().bottom - origin - view));
 }
 
 /**
@@ -67,7 +65,7 @@ export function menuScrollTop(pop: HTMLElement): number {
  * chỗ cũ khi đóng (chỉ khi tiêu điểm còn trong hộp, không giật tiêu điểm khỏi nút người dùng vừa sang).
  * Thứ tự: nút bấm đứng trước, dòng "đang ghi đè" nằm dưới, nên bật/tắt ghi đè không đẩy nút khỏi con trỏ.
  */
-export function ProfilePopoverView({ status, snap, profiles, profilesStatus = "ready", priority = [], now, foregroundExe, actions, onClose, onRetry, defaultMenuOpen = false }: ProfilePopoverViewProps) {
+export function ProfilePopoverView({ status, snap, profiles, profilesStatus = "ready", priority = [], now, foregroundExe, actions, onClose, onRetry, defaultMenuOpen = false, onMenuOpen }: ProfilePopoverViewProps) {
   const { t, lang } = useTp();
   const box = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState(defaultMenuOpen);
@@ -75,6 +73,7 @@ export function ProfilePopoverView({ status, snap, profiles, profilesStatus = "r
   const [note, setNote] = useState<{ text: string; bad: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const menuBtn = useRef<HTMLButtonElement>(null);
+  const menuAt = useRef(0); // lúc menu mở: cú bấm chuột ngay sau đó không phải để chọn hồ sơ (nhấp đúp vào nút mở)
   const live = useRef(true);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   // Layout effect: lúc dọn, hộp còn trong DOM nên biết được tiêu điểm có đang ở trong nó không.
@@ -160,7 +159,7 @@ export function ProfilePopoverView({ status, snap, profiles, profilesStatus = "r
       )}
 
       <div className="prf-acts">
-        <button ref={menuBtn} type="button" className="prf-b" aria-expanded={menu} aria-controls="prf-ov" onClick={() => setMenu((v) => !v)}>
+        <button ref={menuBtn} type="button" className="prf-b" aria-expanded={menu} aria-controls="prf-ov" onClick={() => { if (!menu) { menuAt.current = Date.now(); onMenuOpen?.(); } setMenu(!menu); }}>
           {t(`ovBtn_${choice}` as ProfKey)}
           <Icon name="chev" size={12} />
         </button>
@@ -183,7 +182,7 @@ export function ProfilePopoverView({ status, snap, profiles, profilesStatus = "r
             {choices.map((p) => (
               <li key={p.id}>
                 <button type="button" className={`prf-b item${snap.state.primary === p.id ? " on" : ""}`} disabled={busy} aria-current={snap.state.primary === p.id ? "true" : undefined}
-                  onClick={() => void run(() => actions.setOverride(p.id, overrideMinutes(choice, now)), t("overrideDone", { name: profileName(p, t) }), true)}>
+                  onClick={(e) => { if (e?.detail && Date.now() - menuAt.current < ARM_SHIFT_MS) return; void run(() => actions.setOverride(p.id, overrideMinutes(choice, now)), t("overrideDone", { name: profileName(p, t) }), true); }}>
                   <Icon name={p.icon || "agent"} size={14} /><span className="prf-clip">{profileName(p, t)}</span>
                 </button>
               </li>
@@ -219,11 +218,12 @@ export interface ProfilePopoverProps {
   /** Thay hành động mặc định (IPC profile:*). */
   actions?: ProfilePopoverActions;
   defaultMenuOpen?: boolean;
+  onMenuOpen?(): void;
 }
 
 /** Bản nối sẵn: tự đọc profile:state/list. Người tích hợp chỉ cần dựng khi huy hiệu được bấm và truyền `now`, `foregroundExe`. */
-export function ProfilePopover({ now, foregroundExe, onClose, actions = ipcActions, defaultMenuOpen }: ProfilePopoverProps) {
+export function ProfilePopover({ now, foregroundExe, onClose, actions = ipcActions, defaultMenuOpen, onMenuOpen }: ProfilePopoverProps) {
   const p = useProfile();
   const l = useProfileList(true);
-  return <ProfilePopoverView status={p.status} snap={p.snap} profiles={l.profiles} profilesStatus={l.status} now={now} foregroundExe={foregroundExe} actions={actions} onClose={onClose} onRetry={p.reload} defaultMenuOpen={defaultMenuOpen} />;
+  return <ProfilePopoverView status={p.status} snap={p.snap} profiles={l.profiles} profilesStatus={l.status} now={now} foregroundExe={foregroundExe} actions={actions} onClose={onClose} onRetry={p.reload} defaultMenuOpen={defaultMenuOpen} onMenuOpen={onMenuOpen} />;
 }
