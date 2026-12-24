@@ -21,6 +21,7 @@ import { chatStore, ctx, inTempDir, launcherIndex, memoryStore, mods, store } fr
 import { runAction } from "./actions";
 import { appLabelOf, openAppByLabel, openTargetFor } from "./open-target";
 import { activeChatTask, onChatTaskResult } from "./computer-task";
+import { cueTaps } from "./cues";
 import { fragmentOf, mergeFeatures } from "../settings-fragments";
 import workFragment from "../settings-fragments/work";
 import { applySettings } from "./settings-apply";
@@ -97,7 +98,7 @@ export function registerAssistantIpc(): { stop: () => Promise<void> } {
   h("assistant:set-key", async (_e, key: string | null) => { try { await setKey(key); pushState(); return { ok: true }; } catch (e) { return { ok: false, message: (e as Error).message }; } });
   h("assistant:cli-status", () => assistantMod.cliStatus());
   const chat = new ChatController({
-    store: chatStore, emit: (ev) => safeSend(ctx.island, "chat:event", ev), runAction,
+    store: chatStore, emit: (ev) => { safeSend(ctx.island, "chat:event", ev); cueTaps.chat(ev); }, runAction,
     autoAct: () => fragmentOf(ctx.settings, assistantFragment).autoAct,
     activeTask: activeChatTask,
     // Chế độ làm việc mặc định TẮT: work từ chat không tự chạy khi tắt; chỉ khi người dùng bấm "Bật & làm" trên thẻ thì mới bật (không có đường mã nào tự bật).

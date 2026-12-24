@@ -16,7 +16,7 @@ declare global {
     island: { [N in IslandNsName]: IslandNsBridge } & {
       invoke<T = any>(channel: string, ...args: unknown[]): Promise<T>;
       onState(cb: (s: import("../core/types").Snapshot) => void): () => void;
-      onNews(cb: (n: { id: string; kind: "waiting" | "done"; sound: boolean }) => void): () => void;
+      onNews(cb: (n: { cue?: import("../core/cue-synth").CueSound; volume?: number; cancel?: import("../core/cue-synth").CueSound }) => void): () => void;
       onToast(cb: (m: string) => void): () => void;
       onToggle(cb: () => void): () => void;
       onCollapse(cb: (why?: string) => void): () => void;

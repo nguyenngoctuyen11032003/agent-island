@@ -31,11 +31,17 @@ import { alive, applyCodexExtras, cleanArgv, safeSend } from "./integrate";
 import { isPowerSaving, onPowerSaving } from "./power";
 import { stopWindowsShare } from "./share-windows";
 import { learnSessionWindow } from "./app/session-focus";
-import { broker, chatStore, memoryStore, contextAtBySession, contextBySession, ctx, dnd, launcherIndex, log, modOn, mods, settingsListeners, shelf, store, usageTracker } from "./app/context";
+import { broker, chatStore, memoryStore, contextAtBySession, contextBySession, ctx, launcherIndex, log, modOn, mods, settingsListeners, shelf, store, usageTracker } from "./app/context";
 import { initModules } from "./app/modules";
 import { applied, applyEnvelope, pushState, urgentTap } from "./app/snapshot";
 import { fullscreenWindowAction } from "../core/smart-decide";
 import { createAgentNotices } from "./app/notices";
+import { createAppCues, cueEnv, cueTaps } from "./app/cues";
+import { createCueWatch } from "../core/cue-events";
+import soundSettings from "./settings-fragments/sound";
+import { WORK_CHANNELS, type AgentRunView } from "../core/agent-mode";
+import type { CuStatusView } from "../core/cu";
+import { profileView } from "./modules/profile";
 import { agentsSettings, hub, initAgentsHub } from "./app/agents-hub";
 import { createRemoteService } from "./remote/service";
 import { createEnvStore } from "./remote/env-store";
@@ -181,10 +187,24 @@ async function boot() {
   pushState(); // island đã nạp trước khi kho dữ liệu sẵn sàng: đẩy lại trạng thái thật
 
   mods.host.onChange = pushState;
-  mods.host.chimeFn = (kind) => { if (!dnd() || kind === "waiting") safeSend(ctx.island, "news", { id: "", kind, sound: ctx.settings.sound }); };
+  // Một bộ điều phối âm báo cho mọi nguồn (core/cue-center.ts): gộp tiếng dồn dập, ưu tiên "cần bạn", nhắc lại, tôn trọng yên lặng.
+  const cues = createAppCues();
+  cueEnv.profileSound = () => (modOn("profile") ? profileView()?.policy.sound ?? "normal" : "normal");
+  cueEnv.idleMs = () => { try { return powerMonitor.getSystemIdleTime() * 1000; } catch { return 0; } };
+  const cueWatch = createCueWatch(cues, {
+    now: () => Date.now(),
+    later: (fn) => { setTimeout(fn, 400).unref?.(); },
+    doneMinMs: () => fragmentOf(ctx.settings, soundSettings).doneMinSec * 1000,
+    actionState: (convId, msgId, i) => chatStore.get(convId)?.messages.find((m) => m.id === msgId)?.actions?.[i]?.state,
+    usageWarn: () => agentsSettings().insight.usageWarn,
+  });
+  cueTaps.chat = (ev) => cueWatch.chat(ev);
+  // Hẹn giờ, nhắc việc, lịch: "waiting" (họp đến giờ) vượt Không làm phiền như trước, "done" thì không.
+  let moduleCue = 0;
+  mods.host.chimeFn = (kind) => cues.raise({ cue: "reminder", key: `module:${++moduleCue}`, urgent: kind === "waiting" });
 
   // Thông báo của agent (core/notify-class.ts, app/notices.ts): chỉ báo điều thật sự cần bạn (chờ duyệt / hỏi bước tiếp); xong thường thì im lặng.
-  const notices = createAgentNotices();
+  const notices = createAgentNotices(cues);
   store.onChange = (before) => { pushState(); notices.onStoreChange(before); };
   applied.onEvent = (ev) => { learnSessionWindow(ev); notices.onEvent(ev); };
   broker.onChange = pushState;
@@ -205,7 +225,7 @@ async function boot() {
         changed = true;
       }
       if (sid && context !== undefined) contextAtBySession.set(sid, Date.now());
-      if (changed) pushState();
+      if (changed) { pushState(); cueWatch.usage(usageTracker.list()); }
     },
     onPermission: (env, res, remote) => onPermission(env, res, remote),
   };
@@ -266,6 +286,7 @@ async function boot() {
 
   // Toàn màn hình (chỉ khi người dùng BẬT "ẩn khi toàn màn hình" ở Island thông minh; mặc định tắt): ẩn island, TRỪ khi Island thông minh đang thu về Orb (chơi game) — khi đó Orb phải còn hiện. Đang ở chế độ "ẩn" của smart thì không tự hiện lại.
   let fsActive = false;
+  cueEnv.fullscreen = () => fsActive;
   // Trợ lý đang nói chuyện (Live) thì KHÔNG ẩn cửa sổ (ẩn ⇒ Chromium giảm tốc/ngắt, Live im): báo Island thông minh để đưa Orb ra, Orb nghe/nói tiếp.
   const applyFullscreen = () => {
     if (!alive(ctx.island)) return;
@@ -334,7 +355,12 @@ async function boot() {
     ipc: ipcMain, settings: () => ctx.settings, host: mods.host, log, trust: sec.trust,
     onSettings: (cb) => { settingsListeners.add(cb); return () => { settingsListeners.delete(cb); }; },
     sendIsland: (ch, d) => safeSend(ctx.island, ch, d),
-    broadcast: (ch, d) => { for (const w of BrowserWindow.getAllWindows()) safeSend(w, ch, d); },
+    broadcast: (ch, d) => {
+      // Việc của trợ lý và Điều khiển máy: âm báo nghe ngay trên kênh trạng thái sẵn có.
+      if (ch === WORK_CHANNELS.state) cueWatch.work(d as AgentRunView);
+      else if (ch === "cu:state") cueWatch.cu(d as CuStatusView);
+      for (const w of BrowserWindow.getAllWindows()) safeSend(w, ch, d);
+    },
   });
   for (const [id, st] of Object.entries(ctx.featureStatus)) if (!st.ok) console.error(`Feature ${id} không đăng ký được IPC: ${st.error}`);
   // Lần đầu chạy của BẢN CÀI/hồ sơ này: mở hướng dẫn làm quen (chạy lại được ở Cài đặt › Giới thiệu). Quyết định theo dấu riêng của hồ sơ app

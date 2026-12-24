@@ -6,8 +6,10 @@ import { PhoneSection } from "../PhoneSection";
 import type { Key } from "../i18n";
 import { PermSettings } from "../perm";
 import { RemoteSection } from "../remote";
-import { Group, Num, Row, TextIn, Toggle } from "../settings-ui";
+import { Group, Num, Row, Slider, TextIn, Toggle } from "../settings-ui";
 import { HotkeyInput } from "../HotkeyInput";
+import { DEFAULT_CUE_SETTINGS, type CueId, type CueSettings } from "../../core/cue-center";
+import { playCue } from "../sound";
 import { coreHotkeys, featureHotkeys } from "../profiles/settings/other-hotkeys";
 import { CodexSettings, codexIndex } from "./codex";
 import { ApproveOnIsland, HookClaude } from "./hook-claude";
@@ -94,6 +96,36 @@ function sessionsGroup(p: SettingsTabProps, a: AgentsSettings, k: K, save: Save)
   );
 }
 
+/** Âm báo theo từng sự kiện (features.sound): mỗi loại một tiếng riêng, có nút nghe thử. Công tắc chung nằm ở nhóm "Phiên và âm báo". */
+function soundGroup(p: SettingsTabProps, k: K): ReactNode {
+  const c: CueSettings = { ...DEFAULT_CUE_SETTINGS, ...(p.settings.features?.sound as Partial<CueSettings> | undefined) };
+  const save: Save = (patch) => { void p.setFeature("sound", patch).catch(() => p.setMsg(p.t("agents.saveFail" as Key))); };
+  const off = p.ctx.s.sound ? undefined : k("cueMasterOff");
+  const event = (cue: CueId, title: string, desc: string) => (
+    <Row title={title} desc={desc} off={off}>
+      <div className="inline">
+        <button type="button" aria-label={`${k("cuePreview")}: ${title}`} onClick={() => playCue(cue, c.volume / 100)}>{k("cuePreview")}</button>
+        <Toggle on={c[cue]} onChange={(v) => save({ [cue]: v })} label={title} />
+      </div>
+    </Row>
+  );
+  return (
+    <Group title={k("cueTitle")}>
+      <Row title={k("cueVolume")} desc={k("cueVolumeD")}><Slider v={c.volume} min={0} max={100} step={5} unit="%" label={k("cueVolume")} onCommit={(n) => save({ volume: n })} /></Row>
+      {event("need", k("cueNeed"), k("cueNeedD"))}
+      <Row title={k("cueRepeat")} desc={k("cueRepeatD")}><Toggle on={c.repeatNeed} onChange={(v) => save({ repeatNeed: v })} label="repeatNeed" /></Row>
+      {event("done", k("cueDone"), k("cueDoneD"))}
+      <Row title={k("cueDoneMin")} desc={k("cueDoneMinD")}><Num v={c.doneMinSec} min={0} max={600} unit="s" set={(n) => save({ doneMinSec: n })} /></Row>
+      {event("error", k("cueError"), k("cueErrorD"))}
+      {event("stopped", k("cueStopped"), k("cueStoppedD"))}
+      {event("limit", k("cueLimit"), k("cueLimitD"))}
+      {event("reminder", k("cueReminder"), k("cueReminderD"))}
+      <Row title={k("cueAway")} desc={k("cueAwayD")}><Toggle on={c.awayRecap} onChange={(v) => save({ awayRecap: v })} label="awayRecap" /></Row>
+      <Row note title={k("cueRules")} />
+    </Group>
+  );
+}
+
 /** Tên hiển thị và ẩn dự án (dữ liệu của phiên Claude/Codex nên nằm cùng mục Agent). Chưa có dự án thì không vẽ gì. */
 function projectsGroup(p: SettingsTabProps, k: K): ReactNode {
   const { s, d, set, vi } = p.ctx;
@@ -127,6 +159,7 @@ function AgentsSettingsPage(p: SettingsTabProps) {
       {rulesGroup(a, k, save)}
       {insightGroup(a, k, save)}
       {sessionsGroup(p, a, k, save)}
+      {soundGroup(p, k)}
       {projectsGroup(p, k)}
 
       {sec("claude", k("secClaude"))}
@@ -159,6 +192,7 @@ function agentsIndex(p: SettingsTabProps): ReactNode {
       {rulesGroup(a, k, noop)}
       {insightGroup(a, k, noop)}
       {sessionsGroup(p, a, k, noop)}
+      {soundGroup(p, k)}
       {HookClaude(p.ctx)}
       {codexIndex(p.t)}
     </>

@@ -6,6 +6,15 @@
 
 ## [Chưa phát hành]
 
+### Âm báo theo sự kiện (2026-12-24)
+
+- **Sáu tiếng riêng**, tự tổng hợp, cùng một âm sắc: cần bạn, làm xong, lỗi, dừng giữa chừng, hạn mức sắp hết (số của Claude Code) và lời nhắc.
+- **Không sót việc:** việc đang chờ bạn được nhắc lại ở giây 20 và 60; kêu lại một lần khi bạn quay lại máy sau từ 3 phút.
+- **Không ồn:** tiếng dồn dập được gộp; tiếng "xong" chỉ cho việc chạy từ 15 giây; tôn trọng Không làm phiền, game, phim, toàn màn hình; chờ khi mic đang thu một lượt hoặc máy đang đọc to.
+- **Đổi so với trước:** tiếng "xong" có cả khi tắt "Báo cả khi agent chạy xong" (công tắc đó giờ chỉ còn quyết định thông báo và hộp thư).
+- **Cài đặt** (mục Agent): âm lượng, nghe thử và bật tắt từng loại.
+- **Chưa kiểm chứng:** chưa nghe thử trên app đang chạy.
+
 ### Viên thuốc, bảng mở rộng, phản hồi bấm và agent (2026-12-24)
 
 - **Viên thuốc một cỡ:** mọi trạng thái thu gọn rộng tối thiểu 112, cao 36; hai món đứng hai đầu, một món đứng giữa. Vòng hay ô đứng một mình thì có icon app ở đầu kia. Phiên đang hỏi hoặc lỗi hiện ô "cần bạn", không còn hiện vòng xanh đã xong. Bấm ô hộp thư mở thẳng hộp thư.
