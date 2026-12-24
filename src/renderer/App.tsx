@@ -39,7 +39,7 @@ import { api } from "./ipc-ns";
 import { currentHoverDelay, HOVER_CLOSE_MS, onHoldChange, SOFT_CLOSE_MS } from "./live-motion";
 import { hardSaving, powerOf } from "../core/power";
 import { insideIsland, isWindowExit, screenPoint, wantMouse } from "../core/hit-zone";
-import { heldCap, TabHold } from "./island/tab-hold";
+import { ShrinkLinger } from "../core/shrink-linger";
 import { HIT_RETEST_EVENT, useHitRetest } from "./island/useHitRetest";
 import { useIslandShape } from "./island/useIslandShape";
 import { TAB_GRACE_MS, tabMemory } from "./island/tab-memory";
@@ -192,6 +192,9 @@ export function App() {
   const captureRef = useRef(true);
   const overCtlRef = useRef(false);
 
+  // Khung bung co theo nội dung: neo vị trí con trỏ để island không tự thu dưới chuột đứng yên; main dùng cùng điểm neo cho pointer-watch.
+  const [linger] = useState(() => new ShrinkLinger((leash) => void window.island.invoke("island:leash", leash)));
+
   // Chuột xuyên qua phần trong suốt: chỉ bật bắt chuột khi con trỏ nằm trên island.
   useEffect(() => {
     const move = (e: MouseEvent) => {
@@ -206,12 +209,16 @@ export function App() {
         return;
       }
       const r = boxRef.current?.getBoundingClientRect();
-      const hit = !!r && insideIsland(r, e.clientX, e.clientY, insideRef.current, hotzoneRef.current);
+      const frame = boxRef.current?.parentElement;
+      const onVisible = !!r && insideIsland(r, e.clientX, e.clientY, insideRef.current, hotzoneRef.current);
+      // Khung bung vừa đổi cỡ, con trỏ chưa đi đâu: vẫn là đang trên island (core/shrink-linger.ts). Chỉ ở khung bung: đang co về viên thuốc thì không neo.
+      const held = !!frame && treeUp.current && linger.track(frame.getBoundingClientRect(), e.clientX, e.clientY, onVisible, frame.hasAttribute("data-flip"));
+      const hit = onVisible || held;
       const overCtl = hit && !captureRef.current && !!document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-slot="media"]');
       if (hit !== insideRef.current || overCtl !== overCtlRef.current) { insideRef.current = hit; overCtlRef.current = overCtl; setInside(hit); void window.island.invoke("island:hit", wantMouse(hit, captureRef.current, overCtl)); }
     };
     // Chuột rời cửa sổ thật nhanh (không có mousemove "bên ngoài"): coi như đã ra khỏi island.
-    const leave = (e: MouseEvent) => { if (orbUi.current.active || orbUi.current.hidden) { if (isWindowExit(e, window.innerWidth, window.innerHeight) && orbInsideRef.current && !orbDragState.active) { orbInsideRef.current = false; void window.island.invoke("island:hit", false); } return; } if (isWindowExit(e, window.innerWidth, window.innerHeight) && insideRef.current) { insideRef.current = false; setInside(false); void window.island.invoke("island:hit", false); } };
+    const leave = (e: MouseEvent) => { if (orbUi.current.active || orbUi.current.hidden) { if (isWindowExit(e, window.innerWidth, window.innerHeight) && orbInsideRef.current && !orbDragState.active) { orbInsideRef.current = false; void window.island.invoke("island:hit", false); } return; } if (isWindowExit(e, window.innerWidth, window.innerHeight) && insideRef.current) { linger.clear(); insideRef.current = false; setInside(false); void window.island.invoke("island:hit", false); } };
     // Island đổi chế độ/cỡ dưới con trỏ đứng yên (không có mousemove): xét lại bằng vị trí con trỏ thật do main trả (useHitRetest).
     const retest = () => { void window.island.invoke("island:cursor", true).then((p) => { const c = p as { x: number; y: number } | null; if (!c) return; const cx = c.x - window.screenX, cy = c.y - window.screenY, inWin = cx >= 0 && cy >= 0 && cx <= window.innerWidth && cy <= window.innerHeight; move({ clientX: inWin ? cx : -1e5, clientY: inWin ? cy : -1e5, screenX: c.x, screenY: c.y } as MouseEvent); }).catch(() => undefined); };
     window.addEventListener("mousemove", move);
@@ -265,7 +272,7 @@ export function App() {
       if (inside && noticeUp.current) { setPeeking(true); return; }
       // Thông báo vừa tắt dưới con trỏ đứng yên: khung còn đang co nên `inside` tính theo hình cũ. Xét lại theo cỡ ĐÍCH (.iv-frame) trước khi bung.
       const frame = inside && !orbUi.current.active ? boxRef.current?.parentElement?.getBoundingClientRect() : undefined, m = lastMouse.current;
-      if (frame && m && !insideIsland(frame, m.sx - window.screenX, m.sy - window.screenY, true, hotzoneRef.current)) { insideRef.current = false; setInside(false); void window.island.invoke("island:hit", false); return; }
+      if (frame && m && !linger.keeps(m.sx - window.screenX, m.sy - window.screenY) && !insideIsland(frame, m.sx - window.screenX, m.sy - window.screenY, true, hotzoneRef.current)) { insideRef.current = false; setInside(false); void window.island.invoke("island:hit", false); return; }
       setHoverOpen(inside); setPeeking(false);
     }, d);
     return () => clearTimeout(t);
@@ -274,11 +281,6 @@ export function App() {
   useEffect(() => { void window.island.invoke("island:pinned", pinned); void window.island.invoke("island:hit", inside); if (!pinned) void window.island.invoke("island:keyboard", false); }, [pinned]);
   // Báo main chuột đang trên island để nó dò con trỏ rời (không dò khi nhàn rỗi).
   useEffect(() => { void window.island.invoke("island:inside", inside); }, [inside]);
-  // Bấm tab dock sang trang thấp hơn: giữ chiều cao để dock không tụt khỏi con trỏ (island/tab-hold.ts). Ghim cứng thì không cần.
-  const [tabHeld, setTabHeld] = useState(0);
-  const [tabHold] = useState(() => new TabHold(setTabHeld));
-  useLayoutEffect(() => tabHold.view(view), [view, tabHold]);
-  useEffect(() => tabHold.pointer(inside), [inside, tabHold]);
   // Cửa sổ island không nhận focus (focusable: false): bấm vào ô nhập thì phải xin bàn phím trước, nếu không chữ gõ đi thẳng vào ứng dụng khác.
   // Chặn ở một chỗ cho mọi ô nhập trong island (ghi chú, Tập trung, trợ lý, khởi chạy...); các ô đã tự xin thì xin lại vô hại.
   useEffect(() => {
@@ -346,7 +348,7 @@ export function App() {
   }, [orb.active]);
   useEffect(() => { setPinner(() => { if (!orbChatOpenNow()) setPinned(true); }); return () => setPinner(null); }, []); // bóng trò chuyện: Live bật lên không được ghim island
   // Chuột rời hẳn cửa sổ island: Windows không gửi mousemove/mouseout cho cửa sổ không nhận focus, nên tiến trình chính báo.
-  useEffect(() => window.island.onPointerOut(() => { if (insideRef.current) { insideRef.current = false; setInside(false); void window.island.invoke("island:hit", false); } }), []);
+  useEffect(() => window.island.onPointerOut(() => { if (insideRef.current) { linger.clear(); insideRef.current = false; setInside(false); void window.island.invoke("island:hit", false); } }), []);
   // Main báo "collapse" khi bấm Esc (before-input-event) hoặc khi bắt đầu chụp/quay. Esc: thành phần bên trong có thể đã dùng nó (đóng bảng chọn, kết thúc Live:
   // preventDefault) — đợi một nhịp ngắn để xem phím có bị "tiêu thụ" không; đã tiêu thụ thì KHÔNG thu island thêm.
   const esc = useRef(createEscTracker()).current;
@@ -573,7 +575,6 @@ export function App() {
   const tallMax = tallMaxOf({ winH, availH: window.screen?.availHeight || 0, floor: MAX_H, hardMax: SIZE.wideMaxH, screenShare: SIZE.wideScreenShare });
   useEffect(() => {
     void window.island.invoke("island:expanded", mode === "expanded");
-    if (mode !== "expanded") tabHold.release();
     // Thu lại (kể cả do rời chuột): trả bàn phím cho ứng dụng khác, ô nhập đã biến mất.
     if (mode !== "expanded") void window.island.invoke("island:keyboard", false);
   }, [mode]);
@@ -644,8 +645,15 @@ export function App() {
   const size = orb.view.disc ? { w: ORB_BODY, h: ORB_BODY, r: ORB_BODY / 2 } : bubbleSize ? { w: bubbleSize.w, h: bubbleSize.h, r: bubbleSize.r } : mode === "pill" ? { w: pillW, h: pillH, r: SIZE.pillH / 2 }
     : mode === "notice" ? (perms.length ? { w: SIZE.panelW, h: even(Math.min(permMaxH, Math.max(128, noticeH))), r: 28 } : noticeTerm ? { w: SIZE.panelW, h: even(Math.min(permMaxH, Math.max(noticeH2, noticeH))), r: 28 } : { w: SIZE.noticeW, h: noticeH2, r: noticeH2 / 2 })
     : tall ? { w: page === "assistant" ? wideWidth(SIZE.wideW, winW) : SIZE.panelW, h: even(Math.min(tallMax, Math.max(150, contentH))), r: 32 }
-    : { w: SIZE.panelW, h: even(Math.min(heldCap(MAX_H, tabHeld, tallMax), Math.max(150, contentH))), r: 32 };
+    : { w: SIZE.panelW, h: even(Math.min(MAX_H, Math.max(150, contentH))), r: 32 };
 
+  // Khung bung đổi cỡ đích: con trỏ đang trên island thì neo lại chỗ nó đứng (trước useHitRetest, để lần xét lại thấy điểm neo).
+  useLayoutEffect(() => {
+    const r = cmode === "expanded" && !orb.view.disc ? boxRef.current?.parentElement?.getBoundingClientRect() : undefined;
+    const m = lastMouse.current;
+    if (!r) { linger.clear(); return; }
+    linger.resize(r, insideRef.current && m ? { x: m.sx - window.screenX, y: m.sy - window.screenY } : null);
+  }, [cmode, size.w, size.h]);
   useHitRetest(cmode, size.w, size.h, oc.on); // đổi chế độ/cỡ dưới con trỏ đứng yên: xét lại vùng hit
 
   // Cỡ bung cuối cùng: khi giữ cây trợ lý dưới đĩa orb, nội dung vẫn dàn ở cỡ này (không bị dàn lại trong ô 60 px).
@@ -710,7 +718,7 @@ export function App() {
                     ? <ReminderNotice a={primary} now={now} detail={peeking} onOpen={() => openActivity(primary)} />
                     : <GenericNotice key={primary.createdAt} a={primary} now={now} detail={peeking} onOpen={() => openActivity(primary)} />)}
               {cmode === "expanded" && (
-                <Expanded snap={snap} pinned={hardPinned} view={page} target={view} setView={setView} focusSignal={focusSignal} autoListen={autoListen} onHeight={setContentH} onPin={togglePin} toast={toast} setToast={setToast} openSession={openSession} onSessionOpened={consumeSession} keyHints={focus.active} tabHeld={tabHeld} onTabHold={tabHold.start} />
+                <Expanded snap={snap} pinned={hardPinned} view={page} target={view} setView={setView} focusSignal={focusSignal} autoListen={autoListen} onHeight={setContentH} onPin={togglePin} toast={toast} setToast={setToast} openSession={openSession} onSessionOpened={consumeSession} keyHints={focus.active} />
               )}
             </div>
         </IslandFrame>

@@ -207,6 +207,9 @@
 /* Luôn chừa chỗ cho thanh cuộn (nằm trong đệm phải của khung) nên nội dung không xê ngang khi trang bắt đầu/thôi cuộn. */
 .expanded > .scroll { scrollbar-gutter: stable; margin-right: -6px; }
 .expanded > .scroll:has(> .assistant-mount:not(.is-off) > .assistant) { scrollbar-gutter: auto; margin-right: 0; }
+/* Chế độ làm việc (.wk, styles/work.css): như khung tin nhắn, bỏ trần riêng, lấp đúng phần còn trống của khung rồi cuộn nhật ký bên trong.
+   Để flex: none (luật `.ai > *` ở island.css) thì trong khung rộng .wk cao hơn chỗ có và hai nút "Sao chép nhật ký" / "Việc mới" bị đẩy ra ngoài. */
+.scroll > .assistant-mount > .ai > .wk { flex: 0 1 auto; min-height: 0; max-height: none; }
 
 /* --- Popover hồ sơ (styles/profiles.css .prf-layer): neo vào đầu trang và vùng cuộn, ẩn trang bên dưới --- */
 .expanded > .vhead { anchor-name: --prf-head; }
@@ -214,10 +217,7 @@
 .expanded[data-prof] > .scroll, .expanded[data-prof] > .prf-ac { visibility: hidden; opacity: 0; }
 /* Tab Trợ lý: nút quay lại nổi phía trên sẽ đè lên tiêu đề popover. */
 .expanded[data-lv="assistant"][data-aix-head][data-prof] > .vhead { visibility: hidden; anchor-name: none; }
-/* Bấm tab dock sang trang thấp hơn: giữ chiều cao tới khi con trỏ rời island (island/tab-hold.ts), dock không tụt khỏi con trỏ.
-   max-height: trang mới có trần thấp hơn (Trợ lý cỡ thường) vẫn đủ chỗ cho mức đang giữ; .stage.tall .expanded vẫn thắng. */
-.expanded[data-tab-hold] { min-height: var(--tab-hold); max-height: max(468px, var(--tab-hold)); }
 /* Mở popover ở trang thấp: island được cao thêm tới mức đọc được (không bao giờ co lại lúc mở); mở menu ghi đè thì cao hết mức để
-   thấy hồ sơ mà không phải cuộn. Đứng SAU data-tab-hold (cùng độ ưu tiên) nên mức tối thiểu của popover thắng. */
-.expanded[data-prof-hold] { min-height: max(340px, var(--tab-hold, 0px)); }
-.expanded[data-prof-hold="menu"] { min-height: max(468px, var(--tab-hold, 0px)); }
+   thấy hồ sơ mà không phải cuộn. Ngoài hai mức này, khung luôn cao đúng theo nội dung của trang: không giữ chiều cao trang trước. */
+.expanded[data-prof-hold] { min-height: 340px; }
+.expanded[data-prof-hold="menu"] { min-height: 468px; }

@@ -6,6 +6,13 @@
 
 ## [Chưa phát hành]
 
+### Khung bung co đúng theo nội dung
+
+- **Hết khoảng đen:** đổi từ trang cao (Tập trung, Agent) sang trang thấp hơn (Clipboard, Ghi chú, Hệ thống, Kệ, chế độ làm việc) thì khung co theo, không giữ chiều cao trang trước. Đóng popover hồ sơ cũng co ngay.
+- **Island không tự thu khi dock tụt khỏi chuột:** chuột đứng yên (hay đang đi lên khung) thì island vẫn mở; đưa chuột đi chỗ khác mới thu. Chỗ chuột đứng không bị chặn cú bấm.
+- **Bấm tab dồn dập không còn đứng hình:** trước đây trang cũ có lúc mờ hẳn rồi kẹt, để lại khung trống dù dock đã sáng nút mới.
+- **Chế độ làm việc:** nhật ký lấp đúng phần còn trống và cuộn bên trong; khung rộng không còn đẩy "Sao chép nhật ký" / "Việc mới" ra ngoài.
+
 ### Viên thuốc, bảng mở rộng, phản hồi bấm và agent (2026-12-24)
 
 - **Viên thuốc một cỡ:** mọi trạng thái thu gọn rộng tối thiểu 112, cao 36; hai món đứng hai đầu, một món đứng giữa. Vòng hay ô đứng một mình thì có icon app ở đầu kia. Phiên đang hỏi hoặc lỗi hiện ô "cần bạn", không còn hiện vòng xanh đã xong. Bấm ô hộp thư mở thẳng hộp thư.

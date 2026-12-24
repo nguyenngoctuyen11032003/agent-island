@@ -12,7 +12,7 @@ import { fragmentOf } from "./settings-fragments";
 import peeksSettings from "./settings-fragments/peeks";
 import { startServer } from "./server";
 import { drainSpool, drainSpoolInto } from "./spool";
-import { createIslandWindow, setKeepAliveWhenHidden, islandHitBounds } from "./window";
+import { createIslandWindow, setKeepAliveWhenHidden, islandHitBounds, islandPointerHeld } from "./window";
 import { bindOrb, bindPlacement, createIslandOrb, createIslandPlacement } from "./placement";
 import { publishDisplays } from "./features/place";
 import { hasUrgentShown, onSmartChange, smartFullscreen, smartHolds, smartUrgent } from "./features/smart";
@@ -131,6 +131,7 @@ async function boot() {
     isVisible: () => !!ctx.island?.isVisible(),
     cursor: () => screen.getCursorScreenPoint(),
     bounds: () => islandHitBounds(ctx.island!),
+    held: (p) => islandPointerHeld(ctx.island!, p),
     // Báo renderer VÀ phát mouseLeave vào Chromium: cửa sổ đang xuyên chuột không nhận WM_MOUSELEAVE nên nút vừa rê qua kẹt trạng thái :hover.
     sendOut: () => {
       safeSend(ctx.island, "pointer-out");

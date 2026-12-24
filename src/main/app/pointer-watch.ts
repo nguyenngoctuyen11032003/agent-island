@@ -10,6 +10,8 @@ export interface PointerWatchDeps {
   isVisible(): boolean;
   cursor(): { x: number; y: number };
   bounds(): { x: number; y: number; width: number; height: number };
+  /** Ra ngoài bounds nhưng vẫn tính là còn trên island (điểm neo sau khi khung đổi cỡ, core/shrink-linger.ts). */
+  held?(p: { x: number; y: number }): boolean;
   sendOut(): void;
   intervalMs?: number;
 }
@@ -32,7 +34,7 @@ export function createPointerWatch(d: PointerWatchDeps): PointerWatch {
     if (!d.isAlive() || !d.isVisible()) return;
     const p = d.cursor(), b = d.bounds();
     const out = p.x < b.x || p.x >= b.x + b.width || p.y < b.y || p.y >= b.y + b.height;
-    if (!out) { outTicks = 0; return; }
+    if (!out || d.held?.(p)) { outTicks = 0; return; }
     if (outTicks < MAX_OUT_REPORTS) { outTicks++; d.sendOut(); }
   };
   const sync = () => {

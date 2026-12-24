@@ -1,10 +1,11 @@
 // Trí nhớ vị trí cuộn theo tab (ân hạn sau khi thu gọn), hình học giữ dock khi khung đổi bề rộng, và nhịp đổi tab "ra rồi vào".
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { DUR } from "../../src/renderer/design/tokens";
 import { dockScrollCap, dockShift } from "../../src/renderer/island/dock-hold";
 import { TAB_GRACE_MS, createTabMemory } from "../../src/renderer/island/tab-memory";
+import * as React from "react";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { TAB_OUT_MS, useTabSwap } from "../../src/renderer/island/useTabSwap";
@@ -108,6 +109,40 @@ describe("đổi tab: ra rồi vào", () => {
     const Probe = ({ view, live }: { view: string; live: boolean }) => { const s = useTabSwap(view, live); return h("i", null, `${s.page}|${s.leaving}`); };
     expect(renderToStaticMarkup(h(Probe, { view: "notes", live: false }))).toBe("<i>notes|false</i>");
     expect(renderToStaticMarkup(h(Probe, { view: "notes", live: true }))).toBe("<i>notes|false</i>");
+  });
+  it("bấm dồn dập: hẹn giờ đổi trang và cú bấm kế tiếp rơi vào cùng một lượt dựng thì trang cũ không kẹt ở trạng thái mờ", () => {
+    vi.useFakeTimers();
+    try {
+      // Khung hook tối thiểu CÓ chạy effect theo deps như React (repo không có jsdom).
+      const internals = (React as any).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE as { H: unknown }; // eslint-disable-line @typescript-eslint/no-explicit-any
+      const slots: any[] = []; // eslint-disable-line @typescript-eslint/no-explicit-any
+      let i = 0, view = "a", out = { page: "a", leaving: false };
+      let effects: Array<() => void> = [];
+      const dispatcher = {
+        useState: (init: unknown) => { const s = (slots[i++] ??= { v: init }); return [s.v, (n: unknown) => { s.v = n; }]; },
+        useRef: (init: unknown) => (slots[i++] ??= { current: init }),
+        useEffect: (f: () => void | (() => void), deps: unknown[]) => {
+          const s = (slots[i++] ??= {});
+          if (s.deps && deps.every((d, k) => Object.is(d, s.deps[k]))) return;
+          s.deps = deps;
+          effects.push(() => { s.off?.(); s.off = f(); });
+        },
+      };
+      const render = () => {
+        i = 0; effects = [];
+        const prev = internals.H; internals.H = dispatcher;
+        try { out = useTabSwap(view, true); } finally { internals.H = prev; }
+        for (const e of effects) e();
+      };
+      render();
+      view = "b"; render();
+      expect(out).toEqual({ page: "a", leaving: true });
+      vi.advanceTimersByTime(TAB_OUT_MS); // hẹn giờ đặt trang = b ...
+      view = "c"; render();               // ... và trước khi kịp dựng lại thì người dùng bấm sang c
+      expect(out).toEqual({ page: "b", leaving: true });
+      vi.advanceTimersByTime(TAB_OUT_MS); render();
+      expect(out).toEqual({ page: "c", leaving: false });
+    } finally { vi.useRealTimers(); }
   });
   it("CSS mờ trang cũ chỉ bằng opacity, cùng token; giảm chuyển động thì không mờ", () => {
     expect(css).toMatch(/\.scroll\.is-leaving \{ opacity: 0; transition: opacity var\(--ai-dur-instant\) linear; \}/);
