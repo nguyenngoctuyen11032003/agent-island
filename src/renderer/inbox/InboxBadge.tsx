@@ -16,8 +16,7 @@ export function InboxBadge({ counts, topPriority, className }: { counts?: InboxC
   const urgent = b.tone === "urgent" || b.tone === "critical";
   return (
     <span className={`inb-badge ${b.tone}${className ? ` ${className}` : ""}`} role="img" aria-label={t(urgent ? "badgeUrgent" : "badge", { n: b.count })} title={t(urgent ? "badgeUrgent" : "badge", { n: b.count })}>
-      {className?.includes("inb-pill") && <Icon name="inbox" size={14} />}
-      {text}
+      {className?.includes("inb-pill") ? <><Icon name="mail" size={14} /><b className="inb-n">{text}</b></> : text}
     </span>
   );
 }
