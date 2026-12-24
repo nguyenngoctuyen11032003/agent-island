@@ -1,8 +1,8 @@
 // Đang điều khiển máy thì chỉ còn con trỏ của trợ lý và bong bóng chat: pha điều khiển cho giao diện, lá chắn chống trợ lý tự bấm trúng
-// bong bóng, một lệnh dừng mọi thứ, và hình cắt cửa sổ con trỏ.
+// bong bóng và một lệnh dừng mọi thứ.
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
-import { arrowShape, controlPhase, reviewable, reviewHolds, type CuStatusView } from "../../src/core/cu";
+import { controlPhase, reviewable, reviewHolds, type CuStatusView } from "../../src/core/cu";
 import { controlCu, controlOpening, controlRun, controlView, onControlChange } from "../../src/main/cu/control";
 import { createShield, SHIELD_RELEASE_MS, type ShieldEnv } from "../../src/main/cu/shield";
 import { onStoppedAll, registerStopper, stopEverything } from "../../src/main/app/stop-all";
@@ -117,16 +117,6 @@ describe("một lệnh dừng mọi thứ", () => {
     expect(log).toEqual(["cu", "agent", "chat", "ui"]);
     for (const off of offs) off();
     log.length = 0; stopEverything(); expect(log).toEqual([]);
-  });
-});
-
-describe("cửa sổ con trỏ chỉ còn đúng hình mũi tên", () => {
-  it("các dải 1 px quanh đầu nhọn; diện tích rất nhỏ so với hộp chứa", () => {
-    const rows = arrowShape(40, 30);
-    expect(rows.length).toBeGreaterThan(12); expect(rows.every((r) => r.height === 1 && r.width > 0)).toBe(true);
-    expect(rows.some((r) => r.y === 30 && r.x <= 40 && r.x + r.width > 40)).toBe(true);
-    for (const r of rows) { expect(r.x).toBeGreaterThanOrEqual(36); expect(r.x + r.width).toBeLessThanOrEqual(55); expect(r.y).toBeGreaterThanOrEqual(28); expect(r.y).toBeLessThanOrEqual(49); }
-    expect(rows.reduce((n, r) => n + r.width, 0)).toBeLessThan(19 * 21);
   });
 });
 

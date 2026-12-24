@@ -8,6 +8,7 @@ import { HIT_EXIT_PAD } from "../core/hit-zone";
 import type { ShapeRect } from "../core/island-shape";
 import { ShrinkLinger, type Leash } from "../core/shrink-linger";
 import { secureWebPreferences } from "./security/web-prefs";
+import { keepTransparent } from "./transparent-window";
 
 export const WIN_W = 560;
 export const WIN_H = 500;
@@ -74,6 +75,7 @@ export function createIslandWindow(): BrowserWindow {
   win.setAlwaysOnTop(true, "screen-saver");
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   ignoreWanted = true; shielded = false; rendererHit = false; // cửa sổ mới (hoặc tạo lại)
+  keepTransparent(win);
   win.setIgnoreMouseEvents(true, { forward: true });
   attachClickRescue(win);
   // Island hiện: không giảm tốc (hoạt ảnh mượt, nhận tin tức thì). Island ẩn (toàn màn hình...): cho Chromium giảm tốc và báo

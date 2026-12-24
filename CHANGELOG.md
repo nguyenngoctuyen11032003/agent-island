@@ -10,7 +10,7 @@
 
 Theo yêu cầu của chủ máy. Kiểm bằng test tự động; **chưa kiểm trên app đang chạy và chưa nhìn trên màn hình thật**.
 
-- **Bỏ mọi lớp nổi của điều khiển máy:** không còn thanh phiên có đếm ngược và nút Dừng, không còn thẻ "Cho phép điều khiển máy trong N phút?", không còn thẻ "Tiếp tục". Cửa sổ con trỏ của trợ lý được cắt đúng hình mũi tên, không còn vòng sáng, nhịp đập hay nhãn chữ.
+- **Bỏ mọi lớp nổi của điều khiển máy:** không còn thanh phiên có đếm ngược và nút Dừng, không còn thẻ "Cho phép điều khiển máy trong N phút?", không còn thẻ "Tiếp tục". Con trỏ của trợ lý chỉ còn mũi tên, không còn vòng sáng, nhịp đập hay nhãn chữ. Sửa ô đen phía sau con trỏ: cửa sổ trong suốt mở sau cửa sổ đầu tiên bị mất nền trong suốt và giao diện tối tô nó đặc.
 - **Không giới hạn thời gian:** phiên mở tới khi bạn tắt (bong bóng chat, phím dừng khẩn cấp, Esc hai lần), hoặc máy khóa, ngủ, chuyển màn hình bảo mật, tiến trình phụ chết. Việc điều khiển máy không còn bị trần số phút của chế độ làm việc; trần số bước, số ảnh và chi phí giữ nguyên.
 - **Đơn của bạn là sự đồng ý:** không hỏi trước khi mở phiên. Bạn vừa bấm dừng thì đơn đã giao trước đó không tự mở lại. Chỉ việc thao tác máy, hoặc việc bạn đánh dấu điều khiển máy, mới được gắn công cụ điều khiển.
 - **Bạn chạm chuột thì trợ lý nhường**, nhả phím và chuột đang giữ, rồi tự làm tiếp khi bạn ngừng tay khoảng 5 giây, không giữ nút chuột và con trỏ không nằm trên bong bóng chat.
