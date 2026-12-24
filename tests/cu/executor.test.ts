@@ -517,3 +517,12 @@ describe("executor: công cụ mới (D-T)", () => {
     const r = await run(t.ex, { type: "read_text", target: { n: 1 }, maxChars: 50 }); expect(r.text).toMatch(/Text read from document "Nội dung"/); expect(call(t, "uitext")[0]).toEqual(["uitext", 5, b64("Nội dung"), "document", 0, 0, 500, 400, 50]);
   });
 });
+
+describe("executor: báo đã gửi xong đầu vào", () => {
+  it("báo TRƯỚC khi chụp ảnh đợi ổn định", async () => {
+    const order: string[] = [];
+    const m = mk({ afterInput: () => order.push("sent") }); await shot(m.ex);
+    (m.deps.capture as ReturnType<typeof vi.fn>).mockImplementation(async () => { order.push("capture"); return { hash: 7, encode: () => ({ data: "IMG", mimeType: "image/jpeg" }) }; });
+    await run(m.ex, click(10, 10)); expect(order[0]).toBe("sent"); expect(order).toContain("capture");
+  });
+});

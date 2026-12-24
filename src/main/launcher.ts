@@ -4,6 +4,7 @@ import { secureWebPreferences } from "./security/web-prefs";
 import { join } from "node:path";
 import { calculate, formatNumber, kindOfExt, looksLikeMath, parseAgent, parseKind, parseTimer, parseWeb, searchUrl, KIND_EXT } from "../core/launcher";
 import { searchEntries, type Entry, type LauncherIndex } from "./launcher-index";
+import { keepTransparent } from "./transparent-window";
 
 export type LauncherAction =
   | { t: "open"; path: string }
@@ -90,6 +91,7 @@ function create(rendererUrl: string): BrowserWindow {
     webPreferences: secureWebPreferences({ preload: join(__dirname, "preload.js") }),
   });
   w.setAlwaysOnTop(true, "screen-saver");
+  keepTransparent(w);
   w.on("blur", () => { if (!w.isDestroyed() && w.isVisible() && !w.webContents.isDevToolsOpened()) w.hide(); });
   w.on("hide", () => { if (win === w) { last = { items: [], actions: [] }; try { hideListener?.(); } catch { /* bỏ qua */ } } });
   w.on("closed", () => { if (win === w) win = null; });

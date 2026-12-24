@@ -1,6 +1,6 @@
-// Hàm THUẦN của giao diện "Điều khiển máy" (gói h-cu): định dạng, ánh xạ mã → khóa i18n, chọn chế độ hiển thị overlay.
+// Hàm THUẦN của giao diện "Điều khiển máy" (gói h-cu): định dạng, ánh xạ mã → khóa i18n, thẻ đang chờ.
 // Không import react/electron: test trực tiếp ở tests/cu-ui/model.test.ts.
-import type { CuAuditRecord, CuPromptView, CuSessionView, CuStatusView, Risk, SessionLevel, StopReason } from "../../core/cu/types";
+import type { CuAuditRecord, CuPromptView, CuStatusView, Risk, SessionLevel, StopReason } from "../../core/cu/types";
 
 /** Nút Cho phép chỉ bật sau khoảng này kể từ lúc thẻ duyệt mới xuất hiện (chống bấm nhầm / bấm trượt). */
 export const APPROVE_DELAY_MS = 700;
@@ -10,26 +10,13 @@ export function fill(s: string, vars: Record<string, string | number>): string {
   return s.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m));
 }
 
-/** mm:ss (hoặc h:mm:ss khi từ 1 giờ), làm tròn LÊN theo giây để không hiện 0:00 khi còn mili giây. */
-export function fmtClock(ms: number): string {
-  const total = Math.max(0, Math.ceil((Number.isFinite(ms) ? ms : 0) / 1000));
-  const h = Math.floor(total / 3600), m = Math.floor((total % 3600) / 60), s = total % 60;
-  const p = (n: number) => String(n).padStart(2, "0");
-  return h > 0 ? `${h}:${p(m)}:${p(s)}` : `${p(m)}:${p(s)}`;
-}
-
-/** Còn lại tính theo đồng hồ cục bộ (đếm ngược mượt giữa hai lần main gửi trạng thái). */
-export function remainingOf(session: Pick<CuSessionView, "expiresAt"> | null, now: number): number {
-  return session ? Math.max(0, session.expiresAt - now) : 0;
-}
-
 const norm = (s: string) => s.replace(/[^a-zA-Z0-9]+/g, "_");
 export const stopKey = (r: StopReason): string => `cu.stop_${norm(r)}`;
 export const startFailKey = (reason: string | undefined): string => {
   const k = reason ? norm(reason) : "";
   return KNOWN_START_FAIL.has(k) ? `cu.startFail_${k}` : "cu.startFail_unknown";
 };
-const KNOWN_START_FAIL = new Set(["disabled", "unsupported", "already_running", "hotkey_unavailable", "helper_failed", "secure_desktop", "invalid"]);
+const KNOWN_START_FAIL = new Set(["disabled", "unsupported", "already_running", "hotkey_unavailable", "helper_failed", "secure_desktop", "invalid", "cancelled"]);
 
 const ACT = new Set(["screenshot", "move", "click", "drag", "draw", "scroll", "type_text", "key", "open_app", "list_windows", "focus_window", "wait", "ui_elements", "clipboard", "wait_for", "ui_invoke", "ui_set_value", "read_text", "session"]);
 export const actionKey = (type: string): string => `cu.act_${ACT.has(type) ? type : "session"}`;
@@ -58,30 +45,12 @@ export function reasonKeys(codes: readonly string[]): string[] {
   return (specific.length ? specific : out).slice(0, 3);
 }
 
-// ---------------------------------------------------------------- overlay
+// ---------------------------------------------------------------- thẻ duyệt
 
-/** Trạng thái có thể có của status do main gửi cho overlay; `prompt` ở gốc chỉ dùng cho đề xuất (kind=propose) khi chưa có phiên. */
-export type CuOverlayStatus = CuStatusView & { prompt?: CuPromptView | null };
-export type OverlayMode = "hidden" | "pill" | "paused" | "ask" | "propose" | "stopped";
-
-/** Thẻ đang chờ người dùng: ưu tiên thẻ trong phiên, rồi thẻ đề xuất ở gốc. */
-export function promptOf(st: CuOverlayStatus | null): CuPromptView | null {
+/** Thẻ đang chờ người dùng. */
+export function promptOf(st: CuStatusView | null): CuPromptView | null {
   return st?.session?.prompt ?? st?.prompt ?? null;
 }
-
-/** Chọn dạng hiển thị. Kích thước cửa sổ của từng dạng: xem OVERLAY_HEIGHT (core/cu/overlay-place). */
-export function overlayMode(st: CuOverlayStatus | null): OverlayMode {
-  if (!st) return "hidden";
-  const p = promptOf(st);
-  if (p?.kind === "propose") return "propose";
-  const s = st.session;
-  if (!s) return "hidden";
-  if (s.state === "stopped") return "stopped";
-  if (p?.kind === "resume" || s.state === "paused") return "paused";
-  if (p?.kind === "action") return "ask";
-  return "pill";
-}
-export { OVERLAY_HEIGHT, OVERLAY_WIDTH } from "../../core/cu/overlay-place";
 
 /** Giây còn lại của thẻ duyệt (làm tròn lên, ≥ 0). */
 export function promptSecondsLeft(p: Pick<CuPromptView, "expiresAt"> | null, now: number): number {

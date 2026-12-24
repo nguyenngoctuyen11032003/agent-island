@@ -37,6 +37,12 @@ describe.skipIf(process.platform !== "win32")("helper C# với chuột/phím gi�
       while (!user && t < 15) { await s.set("key", 1); user = (await state()).user === true; t++; await sleep(100); }
       expect(user).toBe(true); expect(Date.now() - t0).toBeLessThan(1100);
     });
+    it("state báo số ms đã ngừng tay (idle) và có đang giữ nút chuột không (down): để biết lúc nào làm tiếp", async () => {
+      await s.set("x", 500); await sleep(300);
+      const a = await state(); expect(a.idle as number).toBeGreaterThanOrEqual(250); expect(a.down).toBe(false);
+      await s.set("btn", 1); expect((await state()).down).toBe(true);
+      await s.set("btn", 0); await s.set("key", 1); const b = await state(); expect(b.down).toBe(false); expect(b.idle as number).toBeLessThan(250);
+    });
     it("nhấp 'tại con trỏ' sau khi chuột bị nhích nhẹ: vẫn nhấp đúng chỗ trợ lý đã đặt", async () => {
       await s.h.call("move", [700, 400]); await s.set("x", 710); await s.log();
       await s.h.call("click", [CURSOR, CURSOR, "l", 1, "-"]); const down = (await s.log()).mouse.find((e) => e.k === "Dl")!; expect(Math.abs(down.x - 700)).toBeLessThanOrEqual(1);

@@ -16,8 +16,7 @@ const judge = (text: string, ask: VoiceAsk, o: Partial<HeardTurn> & { lowTrust?:
 };
 
 const normal = cuAsk(prompt());
-const resume = cuAsk(prompt({ kind: "resume", risk: "low", reasons: [] }));
-const propose = cuAsk(prompt({ kind: "propose", risk: "low", reasons: [] }));
+const newApp = cuAsk(prompt({ reasons: ["medium:new-app"] }));
 const send = cuAsk(prompt({ risk: "high", reasons: ["high:send"] }));
 const del = cuAsk(prompt({ risk: "high", reasons: ["high:delete"] }));
 const buy = cuAsk(prompt({ risk: "high", reasons: ["high:purchase"] }));
@@ -63,9 +62,7 @@ describe("cardReply: câu trả lời ngắn cho một thẻ", () => {
 describe("mức chặt của từng thẻ", () => {
   it("thẻ điều khiển máy", () => {
     expect(normal).toMatchObject({ id: "cu:p1", source: "cu", tier: "easy" });
-    expect(resume).toMatchObject({ tier: "explicit", resume: true });
-    expect(propose.tier).toBe("explicit");
-    expect(cuAsk(prompt({ reasons: ["medium:new-app"] })).tier).toBe("explicit");
+    expect(newApp.tier).toBe("explicit");
     expect(send).toMatchObject({ tier: "strict", category: "send" });
     expect(del).toMatchObject({ tier: "strict", category: "delete" });
     expect(buy).toMatchObject({ tier: "strict", category: "purchase" });
@@ -108,14 +105,11 @@ describe("mức chặt của từng thẻ", () => {
 });
 
 describe("judgeApproval: khi nào lời nói được tính", () => {
-  it("thẻ thường: mọi kiểu đồng ý; thẻ tiếp tục/đề xuất: cần động từ", () => {
+  it("thẻ thường: mọi kiểu đồng ý; lần đầu đụng ứng dụng chat: cần động từ", () => {
     for (const s of ["ừ", "ok", "đồng ý", "làm đi"]) expect(judge(s, normal).kind, s).toBe("allow");
-    for (const a of [resume, propose]) {
-      expect(judge("làm đi", a).kind).toBe("allow");
-      expect(judge("đồng ý", a).kind).toBe("allow");
-      expect(judge("ừ", a)).toEqual({ kind: "refused", why: "weak" });
-    }
-    expect(judge("tiếp tục", resume).kind).toBe("allow");
+    expect(judge("làm đi", newApp).kind).toBe("allow");
+    expect(judge("đồng ý", newApp).kind).toBe("allow");
+    expect(judge("ừ", newApp)).toEqual({ kind: "refused", why: "weak" });
   });
   it("thẻ nguy hiểm: chỉ đồng ý / xác nhận / cho phép", () => {
     for (const s of ["đồng ý", "xác nhận", "cho phép"]) expect(judge(s, shell), s).toMatchObject({ kind: "allow" });
@@ -129,8 +123,8 @@ describe("judgeApproval: khi nào lời nói được tính", () => {
     expect(judge("đồng ý xóa", normal)).toEqual({ kind: "refused", why: "weak" });
     expect(judge("thôi", del)).toEqual({ kind: "deny", stop: false });
   });
-  it("'tiếp tục' chỉ trả lời thẻ tạm dừng: thẻ đang chặn việc thì không tính, đề xuất trong trò chuyện thì là câu nói thường", () => {
-    for (const a of [normal, propose, del, permAsk([{ permId: 1, tool: "Write", summary: "x", danger: false }])!]) expect(judge("tiếp tục", a).kind, a.id).toBe("refused");
+  it("'tiếp tục' không duyệt thẻ nào: thẻ đang chặn việc thì không tính, đề xuất trong trò chuyện thì là câu nói thường", () => {
+    for (const a of [normal, newApp, del, permAsk([{ permId: 1, tool: "Write", summary: "x", danger: false }])!]) expect(judge("tiếp tục", a).kind, a.id).toBe("refused");
     for (const a of [chatAsk("m", [0], ["computer"]), chatAsk("m", [0], ["reminder"]), appAsk(SHOWN)]) expect(judge("tiếp tục", a), a.id).toEqual({ kind: "none" });
   });
   it("đề xuất trong trò chuyện giao việc (thao tác máy, làm việc thật): chỉ đồng ý / xác nhận / cho phép", () => {
@@ -197,9 +191,9 @@ describe("planAnswerTurn: tự mở MỘT lượt nghe để trả lời", () =>
     expect(planAnswerTurn({ ...base, speaking: true })).toBe("wait");
     expect(planAnswerTurn({ ...base, busy: true })).toBe("wait");
   });
-  it("thẻ nguy hiểm không cần nói kèm loại việc, đề xuất mở phiên, đề xuất giao việc: app không tự mở mic", () => {
-    for (const ask of [shell, propose, chatAsk("m", [0], ["computer"]), permAsk([{ permId: 1, tool: "Bash", summary: "ls", danger: false }])]) expect(planAnswerTurn({ ...base, ask }), ask!.id).toBe("no");
-    for (const ask of [del, send, buy, resume, normal, chatAsk("m", [0], ["reminder"])]) expect(planAnswerTurn({ ...base, ask }), ask.id).toBe("listen");
+  it("thẻ nguy hiểm không cần nói kèm loại việc, đề xuất giao việc: app không tự mở mic", () => {
+    for (const ask of [shell, chatAsk("m", [0], ["computer"]), permAsk([{ permId: 1, tool: "Bash", summary: "ls", danger: false }])]) expect(planAnswerTurn({ ...base, ask }), ask!.id).toBe("no");
+    for (const ask of [del, send, buy, newApp, normal, chatAsk("m", [0], ["reminder"])]) expect(planAnswerTurn({ ...base, ask }), ask.id).toBe("listen");
   });
   it("không mở: nói trực tiếp (vòng nghe tự lo), gõ chữ, lần nói đã lâu, thẻ chỉ bấm nút, đã hết lượt", () => {
     expect(planAnswerTurn({ ...base, live: true })).toBe("no");
@@ -249,7 +243,6 @@ describe("phần đệm trước lượt nghe và lời nhắc", () => {
     expect(noticeKey({ ...cu, tier: "explicit" })).toBe("voiceCardAsk");
     expect(noticeKey({ ...cu, tier: "strict" })).toBe("voiceCardDanger");
     expect(noticeKey({ ...cu, tier: "button" })).toBe("voiceCardButton");
-    expect(noticeKey({ ...cu, tier: "explicit", resume: true })).toBe("voiceCardResume");
     expect(noticeKey({ id: "perm:1", source: "perm", tier: "explicit" })).toBe("voiceCardAsk");
     expect(noticeKey({ id: "chat:m:0", source: "chat", tier: "easy" })).toBeNull();
     expect(noticeKey({ id: "app:1", source: "app", tier: "easy" })).toBeNull();

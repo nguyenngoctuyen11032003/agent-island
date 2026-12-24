@@ -43,6 +43,8 @@ describe("AS-05: tin tới và xong trong cùng một khung vẫn được nhậ
     expect(pickSpeechId(null, { id: "m2" }, new Set(["m2"]))).toBe("m2");
     expect(pickSpeechId(null, { id: "m1" }, new Set())).toBeNull();
     expect(pickSpeechId("a", { id: "m2" }, new Set(["m2"]))).toBe("a");
+    // Câu báo "đã dừng theo yêu cầu" sau khi bấm viên để dừng (silent): hiện chữ, không đọc thành tiếng.
+    expect(pickSpeechId(null, { id: "m3" }, new Set(["m3"]), new Set(["m3"]))).toBeNull();
   });
 });
 

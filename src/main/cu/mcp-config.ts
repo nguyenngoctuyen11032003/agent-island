@@ -17,8 +17,12 @@ export type CuMcpToolName = (typeof import("../../mcp/cu-server/index").TOOLS)[n
 export const MCP_SERVER_NAME = "agent-island-cu";
 export const MCP_TOKEN_ENV = "AGENT_ISLAND_CU_TOKEN";
 export const MCP_FILE_NAME = "cu-mcp.js";
-/** Hạn chót một lời gọi công cụ phía Codex (giây). */
-export const CODEX_TOOL_TIMEOUT_SEC = 150;
+/**
+ * Hạn chót một lời gọi công cụ ở phía CLI. Lời gọi được giữ suốt lúc trợ lý nhường người dùng nên phải dài (24 giờ, không ngắn hơn CALL_TIMEOUT_MS của máy chủ MCP).
+ * Claude: trường `timeout` của máy chủ (ms) — không đặt thì lời gọi stdio im quá 30 phút bị coi là chết. Codex: tool_timeout_sec (mặc định chỉ 60 s).
+ */
+export const CLAUDE_TOOL_TIMEOUT_MS = 86_400_000;
+export const CODEX_TOOL_TIMEOUT_SEC = 86_500;
 
 export interface McpBuildInput {
   /** Đường dẫn tuyệt đối tới cu-mcp.js đã cài. */
@@ -48,7 +52,7 @@ const toml = (s: string) => `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`
 export function buildMcpConfigFor(i: McpBuildInput): McpConfig {
   const node = i.node ?? "node";
   const args = [i.script, "--port", String(i.port)];
-  const json = JSON.stringify({ mcpServers: { [MCP_SERVER_NAME]: { command: node, args, env: { [MCP_TOKEN_ENV]: `\${${MCP_TOKEN_ENV}}` } } } });
+  const json = JSON.stringify({ mcpServers: { [MCP_SERVER_NAME]: { command: node, args, env: { [MCP_TOKEN_ENV]: `\${${MCP_TOKEN_ENV}}` }, timeout: CLAUDE_TOOL_TIMEOUT_MS } } });
   const key = `mcp_servers.${MCP_SERVER_NAME}`;
   return {
     claudeJson: json,
@@ -57,7 +61,7 @@ export function buildMcpConfigFor(i: McpBuildInput): McpConfig {
       // Codex với approval_policy="never" TỪ CHỐI mọi công cụ MCP ("requires approval, but approval policy is never") → phải duyệt trước CHO RIÊNG máy chủ này.
       // An toàn: máy chủ là của app, mọi hành động vẫn đi qua guard (phiên, rủi ro, hỏi người dùng, giới hạn, nhật ký).
       "-c", `${key}.default_tools_approval_mode="approve"`,
-      // Mặc định Codex bỏ một lời gọi sau 60 giây, đúng bằng thời gian chờ thẻ duyệt: người dùng bấm Cho phép ở giây 59 thì việc đã bị bỏ. Phải dài hơn hạn chót của chính máy chủ MCP (130 giây).
+      // Mặc định Codex bỏ một lời gọi sau 60 giây: ngắn hơn cả thời gian chờ thẻ duyệt, chưa kể lúc nhường người dùng.
       "-c", `${key}.tool_timeout_sec=${CODEX_TOOL_TIMEOUT_SEC}`],
     env: { [MCP_TOKEN_ENV]: i.token },
     allowedTools: [`mcp__${MCP_SERVER_NAME}`],

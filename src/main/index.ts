@@ -12,7 +12,8 @@ import { fragmentOf } from "./settings-fragments";
 import peeksSettings from "./settings-fragments/peeks";
 import { startServer } from "./server";
 import { drainSpool, drainSpoolInto } from "./spool";
-import { createIslandWindow, setKeepAliveWhenHidden, islandHitBounds, islandPointerHeld } from "./window";
+import { createIslandWindow, setIslandIgnore, setKeepAliveWhenHidden, islandHitBounds, islandPointerHeld } from "./window";
+import { controlView, onControlChange } from "./cu/control";
 import { bindOrb, bindPlacement, createIslandOrb, createIslandPlacement } from "./placement";
 import { publishDisplays } from "./features/place";
 import { hasUrgentShown, onSmartChange, smartFullscreen, smartHolds, smartUrgent } from "./features/smart";
@@ -147,7 +148,7 @@ async function boot() {
   // Renderer crash: cho chuột đi xuyên trong lúc tải lại; chống vòng lặp crash + ghi log đã che bí mật.
   attachRendererRecovery(ctx.island.webContents, {
     name: "island", log: releaseLog(),
-    before: () => { if (alive(ctx.island)) ctx.island.setIgnoreMouseEvents(true, { forward: true }); },
+    before: () => { if (alive(ctx.island)) setIslandIgnore(ctx.island, true); },
     // Bỏ cuộc tạm thời (sập liên tục): báo người dùng một lần, app tự thử lại sau 1 phút.
     onGiveUp: () => { try { if (Notification.isSupported()) new Notification({ title: "Agent Island", body: giveUpNoticeText(ctx.settings.language === "vi") }).show(); } catch { /* không có thông báo thì thôi: log đã ghi */ } },
   });
@@ -292,6 +293,8 @@ async function boot() {
   const applyFullscreen = () => {
     if (!alive(ctx.island)) return;
     smartFullscreen(fsActive);
+    // Trợ lý đang điều khiển máy: bong bóng chat (nút dừng) không bao giờ bị ẩn.
+    if (controlView().phase !== "idle") { ctx.island.showInactive(); return; }
     const held = smartHolds();
     // Việc mức 4 (agent chờ bạn, họp khẩn) không bị che: smart bật → Orb; smart tắt → island thu gọn vẫn hiện (B1). Luật ở fullscreenWindowAction.
     const act = fullscreenWindowAction({ fsActive, held, assistantLive: lastOrbReport().assistantLive, urgent: hasUrgentShown() });
@@ -300,6 +303,7 @@ async function boot() {
   };
   urgentTap.set = (u) => { const was = hasUrgentShown(); smartUrgent(u); if (u !== was && fsActive) applyFullscreen(); };
   onSmartChange(applyFullscreen);
+  onControlChange(() => { if (fsActive) applyFullscreen(); });
   onOrbReport(() => { if (fsActive) applyFullscreen(); });
   setKeepAliveWhenHidden(() => lastOrbReport().assistantLive);
   ctx.fullscreenWatch = createFullscreenWatch({

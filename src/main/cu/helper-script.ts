@@ -96,6 +96,8 @@ public static class CU {
     int l = GetAsyncKeyState(1), r = GetAsyncKeyState(2), m = GetAsyncKeyState(4);
     return (!heldL && (l & 0x8001) != 0) || (!heldR && (r & 0x8001) != 0) || (!heldM && (m & 0x8001) != 0);
   }
+  // idle = số ms từ đầu vào cuối; down = nút chuột người dùng đang giữ. Hai số này quyết định lúc nào hết nhường người dùng.
+  static bool ButtonDown() { return (!heldL && (GetAsyncKeyState(1) & 0x8000) != 0) || (!heldR && (GetAsyncKeyState(2) & 0x8000) != 0) || (!heldM && (GetAsyncKeyState(4) & 0x8000) != 0); }
   public static string State() {
     POINT p; GetCursorPos(out p);
     uint li = LastInput(); int dt = unchecked((int)(li - injTick));
@@ -107,7 +109,7 @@ public static class CU {
     bool user = injValid && (far || btn || (keyed && unchecked((int)(keyLast - keyFrom)) >= KEYSPAN));
     bool maybe = !user && keyed && unchecked((int)(GetTickCount() - keyLast)) < KEYQUIET;
     if (!user && !maybe) keyed = false;
-    return "{\"ok\":true,\"user\":" + (user ? "true" : "false") + ",\"maybe\":" + (maybe ? "true" : "false") + ",\"by\":\"" + (!user ? "" : btn ? "button" : far ? "move" : "keys") + "\",\"dt\":" + dt + ",\"dist\":" + (int)dist + ",\"x\":" + p.x + ",\"y\":" + p.y + ",\"secure\":" + (Secure() ? "true" : "false") + "}";
+    return "{\"ok\":true,\"user\":" + (user ? "true" : "false") + ",\"maybe\":" + (maybe ? "true" : "false") + ",\"by\":\"" + (!user ? "" : btn ? "button" : far ? "move" : "keys") + "\",\"dt\":" + dt + ",\"dist\":" + (int)dist + ",\"x\":" + p.x + ",\"y\":" + p.y + ",\"idle\":" + unchecked((int)(GetTickCount() - li)) + ",\"down\":" + (ButtonDown() ? "true" : "false") + ",\"secure\":" + (Secure() ? "true" : "false") + "}";
   }
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern uint RegisterClipboardFormat(string n);
   [DllImport("user32.dll")] static extern bool IsClipboardFormatAvailable(uint f);

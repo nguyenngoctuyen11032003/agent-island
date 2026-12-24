@@ -4,11 +4,11 @@ import { createExecutor, type ExecutorDeps } from "../../src/main/cu/executor";
 import type { HelperClient, HelperReply } from "../../src/main/cu/helper";
 
 const D1: DisplayGeom = { id: 1, x: 0, y: 0, width: 1000, height: 800, scaleFactor: 1, primary: true };
-function mk(replies: Record<string, HelperReply | ((args: ReadonlyArray<string | number>) => HelperReply)> = {}) {
+function mk(replies: Record<string, HelperReply | ((args: ReadonlyArray<string | number>) => HelperReply)> = {}, onPoint?: (x: number, y: number) => void) {
   const calls: string[] = []; const moved: Array<[number, number]> = [];
   const helper: HelperClient = { alive: true, call: vi.fn(async (cmd, args = []) => { calls.push(cmd); const r = replies[cmd]; return typeof r === "function" ? r(args) : r ?? { ok: true }; }), close: () => undefined, onExit: () => undefined };
   let t = 0;
-  const deps: ExecutorDeps = { helper, displays: () => [D1], capture: async () => ({ hash: 1, encode: () => ({ data: "I", mimeType: "image/jpeg" as const }) }), captureRegion: async () => ({ data: "Z", mimeType: "image/jpeg" as const, width: 1, height: 1 }), findApp: () => null, openShortcut: async () => "", spawnBuiltin: () => undefined, sleep: async (ms) => { t += ms; }, now: () => t, alive: () => true, beforePoint: (x, y) => { moved.push([x, y]); } };
+  const deps: ExecutorDeps = { helper, displays: () => [D1], capture: async () => ({ hash: 1, encode: () => ({ data: "I", mimeType: "image/jpeg" as const }) }), captureRegion: async () => ({ data: "Z", mimeType: "image/jpeg" as const, width: 1, height: 1 }), findApp: () => null, openShortcut: async () => "", spawnBuiltin: () => undefined, sleep: async (ms) => { t += ms; }, now: () => t, alive: () => true, beforePoint: (x, y) => { moved.push([x, y]); onPoint?.(x, y); } };
   return { ex: createExecutor(deps), calls, moved, replies };
 }
 const click = (x: number | null, y: number | null): CuAction => ({ type: "click", x, y, button: "left", count: 1, mods: [] });
@@ -24,7 +24,7 @@ describe("targetInfo: điều khiển nằm dưới điểm sắp nhấp", () =>
     await expect(mk({ at: AT }).ex.targetInfo!({ type: "drag", fromX: 5, fromY: 5, toX: 5000, toY: 5, mods: [] })).rejects.toMatchObject({ code: "invalid" });
     const line = (x: number, y: number) => ({ kind: "path" as const, points: [{ x, y }, { x: x + 5, y }], smooth: false, closed: false });
     const at = (a: ReadonlyArray<string | number>): HelperReply => (Number(a[0]) < 500 ? { ...AT, t: "image", n: "Khung vẽ", rc: [0, 0, 500, 500] } : AT);
-    const m = mk({ at }); expect((await m.ex.targetInfo!({ type: "draw", strokes: [line(10, 10), line(100, 200), line(400, 400)] }))?.name).toBe("Khung vẽ"); expect(m.calls).toEqual(["at"]); expect(m.moved).toEqual([]);
+    const m = mk({ at }); expect((await m.ex.targetInfo!({ type: "draw", strokes: [line(10, 10), line(100, 200), line(400, 400)] }))?.name).toBe("Khung vẽ"); expect(m.calls).toEqual(["at"]); expect(m.moved.length).toBe(1);
     expect((await mk({ at }).ex.targetInfo!({ type: "draw", strokes: [line(10, 10), line(700, 10)] }))?.name).toBe("Gửi");
   });
   it("kéo: nêu nơi thả khi nơi đó thuộc ứng dụng khác; cùng ứng dụng thì không; exeAt cho biết ứng dụng dưới một điểm, không ném lỗi", async () => {
@@ -32,6 +32,16 @@ describe("targetInfo: điều khiển nằm dưới điểm sắp nhấp", () =>
     const drag = (toX: number): CuAction => ({ type: "drag", fromX: 5, fromY: 5, toX, toY: 5, mods: [] });
     expect((await mk({ at }).ex.targetInfo!(drag(700)))?.drop).toEqual({ exe: "zalo.exe", windowTitle: "Thắng" }); expect((await mk({ at }).ex.targetInfo!(drag(400)))?.drop).toBeUndefined();
     expect(await mk({ at }).ex.exeAt!(700, 5)).toBe("zalo.exe"); expect(await mk({ at: { ok: false, why: "x" } }).ex.exeAt!(1, 1)).toBeNull(); expect(await mk({ at }).ex.exeAt!(5000, 1)).toBeNull();
+  });
+  it("mọi lần hỏi \"có gì ở đó\" đều dọn điểm ấy TRƯỚC (nét vẽ, nơi thả, exeAt): không thì island đang hứng chuột che mất ứng dụng thật", async () => {
+    const order: string[] = [];
+    const m = mk({ at: (a) => { order.push(`at:${a[0]},${a[1]}`); return { ...AT, t: "image", n: "Khung vẽ", rc: [0, 0, 500, 500] }; } }, (x, y) => { order.push(`clear:${x},${y}`); });
+    const cleared = (): boolean => order.every((e, i) => !e.startsWith("at:") || order.slice(0, i).includes(`clear:${e.slice(3)}`));
+    const line = (x: number, y: number) => ({ kind: "path" as const, points: [{ x, y }, { x: x + 5, y }], smooth: false, closed: false });
+    await m.ex.targetInfo!({ type: "draw", strokes: [line(10, 10), line(700, 300)] }); expect(order.filter((e) => e.startsWith("at:"))).toHaveLength(2); expect(cleared()).toBe(true);
+    order.length = 0; await m.ex.targetInfo!({ type: "drag", fromX: 5, fromY: 5, toX: 600, toY: 5, mods: [] }); expect(order.filter((e) => e.startsWith("at:"))).toHaveLength(2); expect(cleared()).toBe(true);
+    order.length = 0; await m.ex.exeAt!(300, 200); expect(order).toEqual(["clear:300,200", "at:300,200"]);
+    order.length = 0; await m.ex.exeAt!(null, null); expect(order).toEqual(["clear:-100000,-100000", "at:-100000,-100000"]);
   });
   it("helper không trả lời được: null (giữ mức hỏi như cũ), không ném lỗi", async () => { expect(await mk({ at: { ok: false, why: "x" } }).ex.targetInfo!(click(1, 1))).toBeNull(); });
   it("toạ độ ngoài màn hình: ném lỗi invalid trước khi ai phải duyệt", async () => { await expect(mk({ at: AT }).ex.targetInfo!(click(5000, 1))).rejects.toMatchObject({ code: "invalid" }); });

@@ -2,22 +2,14 @@ import { describe, expect, it } from "vitest";
 import type { CuPromptView, CuSessionView, CuStatusView } from "../../src/core/cu/types";
 import { STOP_REASONS } from "../../src/core/cu/types";
 import cu from "../../src/renderer/i18n/cu";
-import { APPROVE_DELAY_MS, OVERLAY_HEIGHT, actionKey, approveReady, clip, decisionKey, fill, fmtClock, overlayMode, promptOf, promptSecondsLeft, reasonKey, reasonKeys, riskKey, startFailKey, stopKey, type CuOverlayStatus } from "../../src/renderer/cu/model";
+import { APPROVE_DELAY_MS, actionKey, approveReady, clip, decisionKey, fill, promptOf, promptSecondsLeft, reasonKey, reasonKeys, riskKey, startFailKey, stopKey } from "../../src/renderer/cu/model";
 import { makeCuT } from "../../src/renderer/cu/i18n";
 
-const sess = (o: Partial<CuSessionView> = {}): CuSessionView => ({ id: "s1", state: "running", level: "ask-medium", startedAt: 0, expiresAt: 60_000, remainingMs: 60_000, actionCount: 3, current: null, pauseReason: null, stopReason: null, prompt: null, ...o });
-const base = (session: CuSessionView | null, extra: Partial<CuOverlayStatus> = {}): CuOverlayStatus => ({ supported: true, enabled: true, canStart: false, blocker: null, session, hotkey: "Ctrl+Alt+Shift+S", lastStop: null, ...extra });
+const sess = (o: Partial<CuSessionView> = {}): CuSessionView => ({ id: "s1", state: "running", level: "ask-medium", startedAt: 0, actionCount: 3, current: null, pauseReason: null, stopReason: null, prompt: null, ...o });
+const base = (session: CuSessionView | null, extra: Partial<CuStatusView> = {}): CuStatusView => ({ supported: true, enabled: true, canStart: false, blocker: null, session, hotkey: "Ctrl+Alt+Shift+S", lastStop: null, ...extra });
 const prompt = (o: Partial<CuPromptView> = {}): CuPromptView => ({ id: "p1", kind: "action", risk: "medium", title: "Nhấp", reasons: ["medium"], preview: null, textLength: null, expiresAt: 10_000, ...o });
 
 describe("định dạng", () => {
-  it("fmtClock làm tròn lên và có giờ khi ≥ 1h", () => {
-    expect(fmtClock(0)).toBe("00:00");
-    expect(fmtClock(1)).toBe("00:01");
-    expect(fmtClock(61_000)).toBe("01:01");
-    expect(fmtClock(3_600_000)).toBe("1:00:00");
-    expect(fmtClock(-5)).toBe("00:00");
-    expect(fmtClock(Number.NaN)).toBe("00:00");
-  });
   it("fill thay biến, giữ nguyên biến lạ", () => {
     expect(fill("Còn {t} / {n}", { t: "01:00" })).toBe("Còn 01:00 / {n}");
   });
@@ -32,7 +24,7 @@ describe("ánh xạ mã → khóa i18n: mọi khóa đều tồn tại ở cả 
   const has = (k: string) => { const kk = k.replace(/^cu\./, ""); return kk in cu.vi && kk in cu.en; };
   it("lý do dừng", () => { for (const r of STOP_REASONS) expect(has(stopKey(r)), r).toBe(true); });
   it("lỗi bắt đầu", () => {
-    for (const r of ["disabled", "unsupported", "already-running", "hotkey-unavailable", "helper-failed", "secure-desktop", "invalid"]) { expect(startFailKey(r), r).not.toBe("cu.startFail_unknown"); expect(has(startFailKey(r)), r).toBe(true); }
+    for (const r of ["disabled", "unsupported", "already-running", "hotkey-unavailable", "helper-failed", "secure-desktop", "invalid", "cancelled"]) { expect(startFailKey(r), r).not.toBe("cu.startFail_unknown"); expect(has(startFailKey(r)), r).toBe(true); }
     expect(startFailKey("lạ")).toBe("cu.startFail_unknown");
     expect(startFailKey(undefined)).toBe("cu.startFail_unknown");
   });
@@ -54,23 +46,12 @@ describe("ánh xạ mã → khóa i18n: mọi khóa đều tồn tại ở cả 
   });
 });
 
-describe("chế độ overlay", () => {
-  it("không có phiên → ẩn; armed/running → pill; stopped → stopped", () => {
-    expect(overlayMode(null)).toBe("hidden");
-    expect(overlayMode(base(null))).toBe("hidden");
-    expect(overlayMode(base(sess({ state: "armed" })))).toBe("pill");
-    expect(overlayMode(base(sess()))).toBe("pill");
-    expect(overlayMode(base(sess({ state: "stopped", stopReason: "user" })))).toBe("stopped");
-  });
-  it("paused (có hoặc chưa có thẻ resume) → paused; thẻ action → ask; thẻ propose (kể cả không có phiên) → propose", () => {
-    expect(overlayMode(base(sess({ state: "paused", pauseReason: "user-input" })))).toBe("paused");
-    expect(overlayMode(base(sess({ state: "paused", prompt: prompt({ kind: "resume" }) })))).toBe("paused");
-    expect(overlayMode(base(sess({ prompt: prompt() })))).toBe("ask");
-    expect(overlayMode(base(null, { prompt: prompt({ kind: "propose", minutes: 30 }) }))).toBe("propose");
-    expect(promptOf(base(null, { prompt: prompt({ kind: "propose" }) }))?.kind).toBe("propose");
-  });
-  it("chiều cao cửa sổ theo đúng hợp đồng: pill 64, dừng 48, tạm dừng 52, đề xuất 80, duyệt 200", () => {
-    expect([OVERLAY_HEIGHT.pill, OVERLAY_HEIGHT.stopped, OVERLAY_HEIGHT.paused, OVERLAY_HEIGHT.propose, OVERLAY_HEIGHT.ask]).toEqual([64, 48, 52, 80, 200]);
+describe("thẻ duyệt hành động", () => {
+  it("lấy thẻ ở phiên trước, rồi tới gốc; không có thì null", () => {
+    expect(promptOf(null)).toBe(null);
+    expect(promptOf(base(null))).toBe(null);
+    expect(promptOf(base(sess({ prompt: prompt() })))?.id).toBe("p1");
+    expect(promptOf(base(null, { prompt: prompt({ id: "p2" }) }))?.id).toBe("p2");
   });
   it("đếm ngược thẻ: làm tròn lên, không âm", () => {
     expect(promptSecondsLeft(prompt({ expiresAt: 10_500 }), 10_000)).toBe(1);
@@ -87,11 +68,10 @@ describe("chế độ overlay", () => {
 
 describe("makeCuT", () => {
   it("tra vi/en, rơi về vi rồi chính khóa", () => {
-    expect(makeCuT("en")("cu.ovStop")).toBe("Stop");
-    expect(makeCuT("vi")("cu.ovStop")).toBe("Dừng");
-    expect(makeCuT("fr")("cu.ovStop")).toBe("Dừng");
+    expect(makeCuT("en")("cu.askDeny")).toBe("Refuse");
+    expect(makeCuT("vi")("cu.askDeny")).toBe("Từ chối");
+    expect(makeCuT("fr")("cu.askDeny")).toBe("Từ chối");
     expect(makeCuT("en")("cu.khongCo")).toBe("cu.khongCo");
   });
 });
 
-const _s: CuStatusView | null = null; void _s;

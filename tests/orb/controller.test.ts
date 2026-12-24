@@ -384,10 +384,13 @@ describe("bóng trò chuyện (enter chat)", () => {
     const before = s.w.bounds();
     expect(s.c.reapply()).toEqual(before);
     expect(s.w.bounds()).toEqual(before);
-    s.c.enter({ edge: "left", t: 0.6 }, { chat: true });
+    s.c.enter({ edge: "left", t: 0.52 }, { chat: true });
     expect(s.c.chatSide).toBe("below");
     s.sc.displays = [SMALL];
-    expect(s.c.reapply()).toMatchObject({ width: ORB_CHAT_W, height: ORB_CHAT_H });
+    const small = s.c.reapply()!;
+    expect(small.width).toBe(ORB_CHAT_W);
+    expect(small.height).toBeLessThan(ORB_CHAT_H); // màn hình thấp: co lại cho vừa, không tràn
+    expect(small.y + small.height).toBeLessThanOrEqual(SMALL.workArea.height + 1e-6);
     expect(s.c.chatSide).toBe("above");
     expect(orbNow(s).x).toBeCloseTo(0, 6);
     expect(s.w.bounds().y).toBeGreaterThanOrEqual(0);

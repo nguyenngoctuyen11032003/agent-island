@@ -1,5 +1,5 @@
 /**
- * Cửa ngõ cho phần còn lại của app (đặc biệt là nhà cung cấp trợ lý ở đợt sau): lấy dịch vụ phiên, dựng cấu hình MCP cho CLI, đề xuất phiên.
+ * Cửa ngõ cho phần còn lại của app (đặc biệt là nhà cung cấp trợ lý): lấy dịch vụ phiên, dựng cấu hình MCP cho CLI, mở phiên cho người dùng.
  * Dịch vụ do feature `cu` (src/main/features/cu.ts) tạo lúc khởi động; trước đó mọi hàm ở đây trả null/false.
  */
 import type { CuStatusView } from "../../core/cu";
@@ -11,7 +11,7 @@ export function setCuService(s: CuService | null): void { svc = s; }
 export function cuService(): CuService | null { return svc; }
 
 const listeners = new Set<(s: CuStatusView) => void>();
-/** Nghe trạng thái phiên ngay trong main, ĐỒNG BỘ (người nghe chạy xong rồi hành động kế tiếp mới được gửi): để ẩn island trước cú bấm của trợ lý. */
+/** Nghe trạng thái phiên ngay trong main, ĐỒNG BỘ (người nghe chạy xong rồi hành động kế tiếp mới được gửi). */
 export function onCuState(cb: (s: CuStatusView) => void): () => void { listeners.add(cb); return () => { listeners.delete(cb); }; }
 export function notifyCuState(s: CuStatusView): void { for (const cb of listeners) { try { cb(s); } catch { /* người nghe lỗi không ảnh hưởng phiên */ } } }
 
@@ -32,13 +32,12 @@ export function buildMcpConfig(): McpConfig | null {
   try { return buildMcpConfigFor({ script: installMcpServer(), port: c.port, token: c.token }); } catch { return null; }
 }
 
-/** NGƯỜI DÙNG vừa gõ/nói thêm yêu cầu cho việc đang chạy: phiên đang tạm dừng vì họ chạm máy thì làm tiếp như bấm Tiếp tục. Chỉ gọi cho lời của chính người dùng, không cho yêu cầu do mô hình tự sinh. */
+/** NGƯỜI DÙNG vừa gõ/nói thêm yêu cầu cho việc đang chạy: trợ lý đang nhường họ thì làm tiếp luôn. Chỉ gọi cho lời của chính người dùng, không cho yêu cầu do mô hình tự sinh. */
 export function resumeCuSession(): boolean { return svc?.resume() ?? false; }
 /** Việc của trợ lý xong lượt: phiên nghỉ (không tạm dừng khi người dùng chạm máy) cho tới hành động kế tiếp. */
 export function restCuSession(): void { svc?.rest(); }
 
-/** Trợ lý đề xuất một phiên: hiện thẻ xác nhận ở overlay. true nếu người dùng đồng ý (và phiên đã bắt đầu). Không bao giờ tự bắt đầu. */
-export function proposeCuSession(minutes = 30): Promise<boolean> { return svc ? svc.propose(minutes) : Promise.resolve(false); }
-
-/** Đơn trực tiếp của chính người dùng cần thao tác máy: autoStart bật thì mở phiên luôn, không thì hỏi. Chỉ gọi khi app (không phải mô hình) xác định đó là đơn của họ. */
-export function startCuSessionForUser(minutes = 30, askedAt?: number): ReturnType<CuService["startForUser"]> { return svc ? svc.startForUser(minutes, askedAt) : Promise.resolve({ ok: false, reason: "unsupported" }); }
+/** Người dùng vừa bấm chạy việc có điều khiển máy: mở phiên luôn. */
+export function startCuSession(): Promise<{ ok: boolean; reason?: string }> { return svc ? svc.start() : Promise.resolve({ ok: false, reason: "unsupported" }); }
+/** Đơn trực tiếp của chính người dùng cần thao tác máy: mở phiên luôn (đơn là sự đồng ý). Chỉ gọi khi app (không phải mô hình) xác định đó là đơn của họ. */
+export function startCuSessionForUser(askedAt?: number): ReturnType<CuService["startForUser"]> { return svc ? svc.startForUser(askedAt) : Promise.resolve({ ok: false, reason: "unsupported" }); }

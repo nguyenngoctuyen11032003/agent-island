@@ -77,3 +77,6 @@ export function slideAt(s: Slide, now: number): Pt & { done: boolean } {
   const k = t <= 0 ? 0 : 1 - (1 - t) ** 3;
   return { x: s.from.x + (s.to.x - s.from.x) * k, y: s.from.y + (s.to.y - s.from.y) * k, done: false };
 }
+
+// ---------------------------------------------------------------- hình cắt cửa sổ
+

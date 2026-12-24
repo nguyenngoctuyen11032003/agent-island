@@ -21,6 +21,7 @@ declare global {
       onToggle(cb: () => void): () => void;
       onCollapse(cb: (why?: string) => void): () => void;
       onPointerOut(cb: () => void): () => void;
+      onRetest(cb: () => void): () => void;
       onOpenTab(cb: (tab: string) => void): () => void;
       onToggleTab(cb: (tab: string) => void): () => void;
       onAssistant(cb: (ev: any) => void): () => void;

@@ -83,7 +83,7 @@ export const NET_CALL_SITES: Readonly<Record<string, CallSite>> = {
   "src/main/modules/assistant.ts": { primitives: ["fetch"], rows: ["assistant_api"], why: "API Anthropic khi chọn nhà cung cấp API" },
   "src/main/features/work.ts": { primitives: ["fetch"], rows: ["work_api"], why: "đưa fetch toàn cục cho đường API của Chế độ làm việc (chỉ chạy khi bạn tự bật và xác nhận tính phí)" },
   "src/main/providers/agent/api-loop.ts": { primitives: ["fetch"], rows: ["work_api"], why: "Messages API của Anthropic cho điều khiển máy bằng khóa API (mặc định tắt, tính phí theo lượng dùng)" },
-  "src/main/providers/agent/cu-link.ts": { primitives: ["fetch"], rows: ["cu_server"], why: "gọi cổng điều khiển máy 127.0.0.1 của chính app (loopback, token riêng mỗi phiên)" },
+  "src/main/providers/agent/cu-link.ts": { primitives: ["fetch", "http-request"], rows: ["cu_server"], why: "gọi cổng điều khiển máy 127.0.0.1 của chính app (loopback, token riêng mỗi phiên)" },
   "src/main/modules/tts.ts": { primitives: ["fetch"], rows: ["tts_dl"], why: "tải giọng đọc Piper một lần khi bạn bấm" },
   "src/main/modules/voice.ts": { primitives: ["fetch", "listen"], rows: ["voice_dl", "voice_local"], why: "tải mô hình khi bạn bấm; máy chủ nhận dạng chỉ 127.0.0.1" },
   "src/main/calendar/http.ts": { primitives: ["http-request"], rows: ["cal_google", "cal_graph", "cal_caldav"], why: "HTTP cho nhà cung cấp lịch có tài khoản" },

@@ -107,7 +107,7 @@ try {
   target = await launchTarget();
   const inspectPort = await freePort();
   app = await launchApp({
-    config: { features: { cu: { enabled: true, level: "ask-high", maxMinutes: 5, hotkey: "Ctrl+Alt+Shift+S", maxActionsPerMin: 120 } } },
+    config: { features: { cu: { enabled: true, level: "ask-high", hotkey: "Ctrl+Alt+Shift+S", maxActionsPerMin: 120 } } },
     extraArgs: [`--inspect=${inspectPort}`], log: (m) => console.log("   ", m),
   });
   mainc = await connectMain(inspectPort);
@@ -129,7 +129,7 @@ try {
     sessionLog.push(`${tool} ${JSON.stringify(args ?? {}).slice(0, 80)} → ${r.status} ${(r.json?.ok ? "ok" : r.json?.code) ?? ""}`);
     return r;
   };
-  // Chấp nhận/từ chối thẻ duyệt như NGƯỜI DÙNG (qua IPC cu:approve, đúng kênh nút "Cho phép/Từ chối" của overlay).
+  // Chấp nhận/từ chối thẻ duyệt như NGƯỜI DÙNG (qua IPC cu:approve, đúng kênh nút "Cho phép/Từ chối" trên bong bóng chat).
   const waitPrompt = async (ms = 8000) => { const t = Date.now(); while (Date.now() - t < ms) { const s = await status(); if (s?.prompt) return s.prompt; await sleep(60); } return null; };
   const decide = async (decision, o = {}) => { const p = await waitPrompt(o.ms ?? 8000); if (!p) return { prompt: null, done: false }; await sleep(o.delay ?? 800); const done = await ipc("approve", { id: p.id, decision }); return { prompt: p, done }; };
   const actAndDecide = async (tool, args, decision, o) => { const pr = act(tool, args, { timeoutMs: 30000 }); const d = await decide(decision, o); const r = await pr; return { r, d }; };
@@ -150,7 +150,7 @@ try {
   // =================================================================================================== 1. bắt đầu phiên
   const before = await status();
   ok("mặc định chưa có phiên (cu:status)", !before?.session, JSON.stringify(before?.session ?? null));
-  const s1 = await startSession({ level: "ask-high", minutes: 5 });
+  const s1 = await startSession({ level: "ask-high" });
   ok("bắt đầu phiên (người dùng bấm) thành công", s1?.ok === true, s1?.ok ? s1.status?.session?.state : JSON.stringify(s1));
   C = await conn();
   ok("có cổng + token của phiên", !!C && C.port > 0 && /^[A-Za-z0-9_-]{20,}$/.test(C.token), C ? `cổng ${C.port}, token ${C.token.length} ký tự` : "không có");
@@ -318,28 +318,10 @@ try {
     void evBefore;
   }
 
-  // =================================================================================================== 9. overlay không lọt ảnh
+  // =================================================================================================== 9. cửa sổ của app không lọt ảnh, không lớp nào nổi trên màn hình
   if (want("overlay")) {
-    const probe = await mainc.ev(`
-      const { BrowserWindow, desktopCapturer, screen, nativeImage } = R("electron");
-      const ov = BrowserWindow.getAllWindows().find((w) => /Computer control/.test(w.getTitle()));
-      if (!ov) return { found: false };
-      const b = ov.getBounds(); const d = screen.getPrimaryDisplay(); const sf = d.scaleFactor;
-      const cap = async () => { const s = await desktopCapturer.getSources({ types: ["screen"], thumbnailSize: { width: Math.round(d.bounds.width * sf), height: Math.round(d.bounds.height * sf) } }); return s[0].thumbnail; };
-      const region = (img) => { const bm = img.toBitmap(); const sz = img.getSize(); const x0 = Math.round(b.x * sf), y0 = Math.round(b.y * sf), w = Math.round(b.width * sf), h = Math.round(b.height * sf); return { bm, sz, x0, y0, w, h }; };
-      const diff = (A, B) => { let n = 0, tot = 0; for (let y = A.y0; y < A.y0 + A.h; y += 3) for (let x = A.x0; x < A.x0 + A.w; x += 3) { const i = (y * A.sz.width + x) * 4; tot++; if (Math.abs(A.bm[i] - B.bm[i]) + Math.abs(A.bm[i+1] - B.bm[i+1]) + Math.abs(A.bm[i+2] - B.bm[i+2]) > 40) n++; } return { n, tot }; };
-      const vis = ov.isVisible();
-      const prot = await cap(); const regP = region(prot);
-      ov.setContentProtection(false); await new Promise((r) => setTimeout(r, 400));
-      const open = await cap(); const regO = region(open);
-      ov.setContentProtection(true); await new Promise((r) => setTimeout(r, 400));
-      const prot2 = await cap(); const regP2 = region(prot2);
-      return { found: true, visible: vis, bounds: b, sf, openVsProtected: diff(regO, regP), protectedTwice: diff(regP2, regP) };`);
-    ok("overlay đang hiện trong phiên", probe.found && probe.visible, JSON.stringify(probe.bounds));
-    if (probe.found) {
-      ok("overlay KHÔNG lọt vào ảnh chụp (có bảo vệ): vùng overlay khác hẳn khi tắt bảo vệ", probe.openVsProtected.n > probe.openVsProtected.tot * 0.15, `${probe.openVsProtected.n}/${probe.openVsProtected.tot} điểm khác`);
-      ok("hai ảnh cùng có bảo vệ: vùng overlay gần như giống nhau (đối chứng ổn định)", probe.protectedTwice.n < probe.protectedTwice.tot * 0.05, `${probe.protectedTwice.n}/${probe.protectedTwice.tot} điểm khác`);
-    }
+    const titles = await mainc.ev(`return R("electron").BrowserWindow.getAllWindows().filter((w) => w.isVisible()).map((w) => w.getTitle());`);
+    ok("trong phiên không có cửa sổ điều khiển máy nào nổi trên màn hình ngoài con trỏ của trợ lý", !titles.some((t) => /Computer control/.test(t)), titles.join(" | "));
     // Đối chứng với ĐƯỜNG CHỤP THẬT của phiên (GDI trong helper, ảnh JPEG của người gác). Overlay là cửa sổ trong suốt nên GDI vốn không thấy nó;
     // để chứng minh BẢO VỆ có tác dụng với cửa sổ thường của app (Cài đặt, launcher…), dựng một cửa sổ đặc màu tím trong tiến trình app:
     // (A) phiên chạy → người gác tự bật bảo vệ → KHÔNG thấy tím; (B) tắt bảo vệ thủ công → thấy tím (đối chứng dương).
@@ -362,41 +344,32 @@ try {
       ok("đường chụp thật (GDI): cửa sổ thường của app KHÔNG lọt ảnh khi phiên chạy (người gác tự bật bảo vệ)", mA.n < mA.t * 0.02, `${mA.n}/${mA.t} điểm màu tím`);
       ok("đối chứng dương: tắt bảo vệ thì cùng cửa sổ đó LỌT vào ảnh", mB.n > mB.t * 0.8, `${mB.n}/${mB.t} điểm màu tím`);
     }
-    const st = await status();
-    const ovShot = await mainc.ev(`const { BrowserWindow } = R("electron"); const ov = BrowserWindow.getAllWindows().find((w) => /Computer control/.test(w.getTitle())); ov.setContentProtection(false); await new Promise((r)=>setTimeout(r,300)); const img = await ov.webContents.capturePage(); ov.setContentProtection(true); return img.toPNG().toString("base64");`);
-    writeFileSync(join(OUT, "overlay-running.png"), Buffer.from(ovShot, "base64"));
-    info("trạng thái phiên cho overlay", JSON.stringify({ state: st?.session?.state, current: st?.session?.current, remainingMs: st?.session?.remainingMs }));
   }
 
-  // =================================================================================================== 10. tạm dừng khi người chạm máy
+  // =================================================================================================== 10. nhường khi người chạm máy, tự làm tiếp
   if (want("pause")) {
     const st0 = await status();
     ok("trước khi chạm: phiên đang chạy", st0?.session && st0.session.state !== "paused" && st0.session.state !== "stopped", st0?.session?.state);
     humanNudge();
     let paused = null;
     for (let i = 0; i < 25 && !paused; i++) { const s = await status(); if (s?.session?.state === "paused") paused = s; else await sleep(120); }
-    ok("người dùng chạm chuột → phiên TẠM DỪNG trong ≈ 3 s", !!paused, paused ? `thẻ ${paused.prompt?.kind}` : (await status())?.session?.state);
+    ok("người dùng chạm chuột → trợ lý NHƯỜNG trong ≈ 3 s", !!paused, (await status())?.session?.state);
+    ok("nhường không hiện thẻ nào", !!paused && !paused.prompt, JSON.stringify(paused?.prompt)?.slice(0, 160));
     const evN = (await target.events()).length;
-    let blocked = null; const held = act("click", { x: 100, y: 100 }).then((r) => { blocked = r; return r; }); await sleep(900);
-    ok("khi tạm dừng, hành động được GIỮ lại và không chạy", blocked === null && (await target.events()).length === evN, JSON.stringify(blocked?.json ?? null).slice(0, 120));
-    ok("hiện thẻ hỏi Tiếp tục / Dừng", paused?.prompt?.kind === "resume", JSON.stringify(paused?.prompt)?.slice(0, 160));
-    if (paused?.prompt) {
-      await sleep(800);
-      const okRes = await ipc("approve", { id: paused.prompt.id, decision: "allow" });
-      await sleep(300);
-      const s = await status();
-      ok("bấm Tiếp tục → phiên chạy lại", okRes === true && s?.session?.state !== "paused", s?.session?.state);
-      const back = await held;
-      ok("hành động đang giữ KHÔNG tự làm bù: trợ lý được báo nhìn lại màn hình rồi làm tiếp (resumed)", back.json?.code === "resumed" && (await target.events()).length === evN, JSON.stringify(back.json).slice(0, 120));
-      const r = await act("screenshot", {});
-      ok("sau khi tiếp tục, hành động chạy được", r.json?.ok === true, JSON.stringify(r.json).slice(0, 100));
-    }
+    const held = act("click", { x: 100, y: 100 }, { timeoutMs: 60000 });
+    let s = null;
+    for (let i = 0; i < 100; i++) { s = await status(); if (s?.session?.state !== "paused") break; await sleep(150); }
+    ok("ngừng tay ≈ 5 s (chuột không trên bong bóng) → tự làm tiếp", s?.session?.state === "running" || s?.session?.state === "armed", s?.session?.state);
+    const back = await held;
+    ok("hành động đang giữ KHÔNG tự làm bù: trợ lý được báo nhìn lại màn hình rồi làm tiếp (resumed)", back.json?.code === "resumed" && (await target.events()).length === evN, JSON.stringify(back.json).slice(0, 120));
+    const r = await act("screenshot", {});
+    ok("sau khi làm tiếp, hành động chạy được", r.json?.ok === true, JSON.stringify(r.json).slice(0, 100));
   }
 
   // =================================================================================================== 11. mức hỏi từng hành động vừa
   if (want("askmedium")) {
     await stopSession(); await sleep(600);
-    const s = await startSession({ level: "ask-medium", minutes: 5 });
+    const s = await startSession({ level: "ask-medium" });
     ok("bắt đầu phiên mức 'hỏi từ rủi ro vừa'", s?.ok === true, s?.ok ? "" : JSON.stringify(s));
     C = await conn();
     await act("screenshot", {});
@@ -420,8 +393,8 @@ try {
 
   // =================================================================================================== 12. MCP qua stdio
   if (want("mcp")) {
-    if (!(await status())?.session) { await startSession({ level: "ask-high", minutes: 5 }); }
-    else { await stopSession(); await sleep(500); await startSession({ level: "ask-high", minutes: 5 }); }
+    if (!(await status())?.session) { await startSession({ level: "ask-high" }); }
+    else { await stopSession(); await sleep(500); await startSession({ level: "ask-high" }); }
     C = await conn();
     const cfg = await mainc.ev(`const c = R("./cu").buildMcpConfig(); return c;`);
     ok("buildMcpConfig() trả cấu hình cho Claude + Codex, token chỉ qua biến môi trường", !!cfg && Object.keys(cfg.env ?? {}).some((k) => /TOKEN/.test(k)) && !JSON.stringify(cfg.claudeArgs).includes(C.token) && !JSON.stringify(cfg.codexArgs).includes(C.token), JSON.stringify({ claudeArgs: cfg?.claudeArgs?.map((a) => String(a).slice(0, 140)), codexArgs: cfg?.codexArgs?.map((a) => String(a).slice(0, 140)), envKeys: Object.keys(cfg?.env ?? {}) }));
@@ -462,7 +435,7 @@ try {
 
   // =================================================================================================== 12b. hiệu năng (số đo thật)
   if (want("perf")) {
-    if (!(await status())?.session || (await status()).session.state === "stopped") { await startSession({ level: "ask-high", minutes: 5 }); C = await conn(); }
+    if (!(await status())?.session || (await status()).session.state === "stopped") { await startSession({ level: "ask-high" }); C = await conn(); }
     const stat = (a) => { const v = [...a].sort((x, y) => x - y); return { n: v.length, min: v[0], median: v[Math.floor(v.length / 2)], p95: v[Math.min(v.length - 1, Math.ceil(v.length * 0.95) - 1)], max: v[v.length - 1], mean: Math.round(v.reduce((s2, x) => s2 + x, 0) / v.length) }; };
     const timed = async (tool, args) => { const t = process.hrtime.bigint(); const r = await act(tool, args); return { ms: Number(process.hrtime.bigint() - t) / 1e6, r }; };
     await act("screenshot", {});
@@ -522,7 +495,7 @@ try {
 
   // =================================================================================================== 13. phím dừng khẩn cấp
   if (want("hotkey")) {
-    if (!(await status())?.session || (await status()).session.state === "stopped") { await startSession({ level: "ask-high", minutes: 5 }); C = await conn(); }
+    if (!(await status())?.session || (await status()).session.state === "stopped") { await startSession({ level: "ask-high" }); C = await conn(); }
     const reg = await mainc.ev(`return R("electron").globalShortcut.isRegistered("Ctrl+Alt+Shift+S");`);
     ok("phím dừng khẩn cấp đã đăng ký khi có phiên", reg === true, String(reg));
     humanHotkey();
@@ -537,70 +510,12 @@ try {
     ok("sau khi dừng, cổng của phiên đã đóng (hoặc từ chối)", /không nối được|HTTP (4\d\d|5\d\d)|no-session|stopped/.test(after) || /"ok":false/.test(after), after);
   }
 
-  // =================================================================================================== 14. hết hạn phiên
-  if (want("expiry")) {
-    const s = await startSession({ level: "ask-high", minutes: 1 });
-    ok("bắt đầu phiên 1 phút", s?.ok === true, s?.ok ? `còn ${Math.round((s.status.session.remainingMs ?? 0) / 1000)} s` : JSON.stringify(s));
-    C = await conn();
-    await act("screenshot", {});
-    info("đợi phiên hết hạn (~62 s)…");
-    let fin = null;
-    for (let i = 0; i < 90; i++) { await sleep(1000); const x = await status(); if (!x?.session || x.session.state === "stopped") { fin = x; break; } }
-    ok("phiên TỰ DỪNG khi hết hạn (≈ 60 s)", !!fin, JSON.stringify(fin?.lastStop ?? fin?.session)?.slice(0, 160));
-    ok("lý do dừng = expired", fin?.lastStop?.reason === "expired" || fin?.session?.stopReason === "expired", JSON.stringify(fin?.lastStop ?? fin?.session));
-  }
-
-  // =================================================================================================== 16. nhìn bằng mắt: overlay ở các trạng thái × ngôn ngữ × cỡ chữ
-  if (want("visual")) {
-    const ovCap = async (name) => {
-      await sleep(450);
-      const b64s = await mainc.ev(`const { BrowserWindow } = R("electron"); const ov = BrowserWindow.getAllWindows().find((w) => /Computer control/.test(w.getTitle())); if (!ov || !ov.isVisible()) return null; const img = await ov.webContents.capturePage(); return { png: img.toPNG().toString("base64"), b: ov.getBounds() };`);
-      if (b64s) { writeFileSync(join(OUT, `ov-${name}.png`), Buffer.from(b64s.png, "base64")); return b64s.b; }
-      return null;
-    };
-    for (const cfgv of [{ tag: "vi100", lang: "vi", scale: 100 }, { tag: "en100", lang: "en", scale: 100 }, { tag: "vi150", lang: "vi", scale: 150 }]) {
-      await island.eval(`window.island.invoke("settings:set", { language: ${JSON.stringify(cfgv.lang)}, features: { ui: { textScale: ${cfgv.scale} } } })`);
-      await sleep(500);
-      await stopSession(); await sleep(500);
-      await startSession({ level: "ask-medium", minutes: 5 }); C = await conn();
-      await act("screenshot", {}); await sleep(200);
-      const b0 = await ovCap(`${cfgv.tag}-1-pill`);
-      const st = await target.state();
-      const inp = centerImg(st, "inp");
-      let pr = act("click", { x: inp.x, y: inp.y }, { timeoutMs: 30000 });
-      await waitPrompt(); const b1 = await ovCap(`${cfgv.tag}-2-ask-click`);
-      await decide("allow"); await pr;
-      pr = act("type_text", { text: "Xin chào, đây là một đoạn chữ khá dài để xem trước trong thẻ duyệt hành động của overlay điều khiển máy, kiểm tra cắt dòng." }, { timeoutMs: 30000 });
-      await waitPrompt(); const b2 = await ovCap(`${cfgv.tag}-3-ask-type`);
-      await decide("deny"); await pr;
-      pr = act("key", { keys: "alt+f4" }, { timeoutMs: 30000 });
-      await waitPrompt(); const b3 = await ovCap(`${cfgv.tag}-4-ask-high`);
-      await decide("deny"); await pr;
-      humanNudge();
-      for (let i = 0; i < 25; i++) { if ((await status())?.session?.state === "paused") break; await sleep(120); }
-      const b4 = await ovCap(`${cfgv.tag}-5-paused`);
-      info(`overlay ${cfgv.tag}: cao`, JSON.stringify([b0?.height, b1?.height, b2?.height, b3?.height, b4?.height]));
-      const pp = await waitPrompt(2000); if (pp) { await sleep(800); await ipc("approve", { id: pp.id, decision: "allow" }); }
-      await stopSession();
-      await ovCap(`${cfgv.tag}-6-stopped`);
-      await sleep(3500);
-      const pm = mainc.ev(`return await R("./cu").proposeCuSession(5);`);
-      await waitPrompt(); await ovCap(`${cfgv.tag}-7-propose`);
-      const pq = await waitPrompt(2000); if (pq) { await sleep(800); await ipc("approve", { id: pq.id, decision: "deny" }); }
-      await pm;
-    }
-    await island.eval(`window.island.invoke("settings:set", { language: "vi", features: { ui: { textScale: 100 } } })`);
-  }
-
-  // =================================================================================================== 15. đề xuất của trợ lý + khi tính năng tắt
-  if (want("propose")) {
-    await stopSession(); await sleep(500);
-    const p = mainc.ev(`return await R("./cu").proposeCuSession(5);`);
-    const pr = await waitPrompt();
-    ok("trợ lý đề xuất phiên → hiện thẻ 'propose' (không tự bắt đầu)", pr?.kind === "propose" && !((await status())?.session?.state === "running" || (await status())?.session?.state === "armed"), JSON.stringify(pr)?.slice(0, 160));
-    if (pr) { await sleep(800); await ipc("approve", { id: pr.id, decision: "deny" }); }
-    const res = await p;
-    ok("Từ chối đề xuất → proposeCuSession trả false, không có phiên", res === false && !["running", "armed"].includes((await status())?.session?.state), String(res));
+  // =================================================================================================== 14. dừng mọi thứ bằng một lệnh (bấm bong bóng chat)
+  if (want("stopall")) {
+    if (!(await status())?.session || (await status()).session.state === "stopped") { await startSession({ level: "ask-high" }); C = await conn(); }
+    await ipc("stop-all");
+    const s = await status();
+    ok("cu:stop-all → phiên dừng ngay, không thẻ nào treo", (!s?.session || s.session.state === "stopped") && !s?.prompt, `${s?.session?.state}; ${JSON.stringify(s?.lastStop)}`);
   }
 } catch (e) {
   ok("harness không lỗi hạ tầng", false, e?.stack?.split("\n").slice(0, 4).join(" | "));

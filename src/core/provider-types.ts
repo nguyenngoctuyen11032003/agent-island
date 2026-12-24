@@ -149,4 +149,4 @@ export interface ChatSendOptions {
 }
 
 /** Sự kiện đẩy qua chat:stream: một StreamEvent gắn với hội thoại + tin nhắn trợ lý đang được trả lời. */
-export type ChatStreamPayload = StreamEvent & { convId: string; msgId: string; model?: string; provider?: ProviderId };
+export type ChatStreamPayload = StreamEvent & { convId: string; msgId: string; model?: string; provider?: ProviderId; /** Tin báo "đã dừng": hiện chữ, không đọc to. */ silent?: boolean };

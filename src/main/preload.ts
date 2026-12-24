@@ -36,6 +36,7 @@ contextBridge.exposeInMainWorld("island", {
   onToggle: on("toggle"),
   onCollapse: on("collapse"),
   onPointerOut: on("pointer-out"),
+  onRetest: on("island:retest"),
   onOpenTab: on("open-tab"),
   onToggleTab: on("toggle-tab"),
   onAssistant: on("assistant:event"),

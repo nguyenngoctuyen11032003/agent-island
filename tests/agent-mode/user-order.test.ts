@@ -10,8 +10,8 @@ function link(result: { ok: boolean; reason?: string } = { ok: true }) {
   const calls: string[] = [];
   const cu = noCu({
     available: () => true, active: () => active, mcp: () => (active ? mcp() : null),
-    propose: async () => { calls.push("propose"); active = true; return true; },
-    startForUser: async (m: number, at?: number) => { calls.push(`user:${m}:${at ?? ""}`); if (result.ok) active = true; return result; },
+    start: async () => { calls.push("start"); active = true; return { ok: true }; },
+    startForUser: async (at?: number) => { calls.push(`user:${at ?? ""}`); if (result.ok) active = true; return result; },
   });
   return { cu, calls };
 }
@@ -22,19 +22,19 @@ beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
 
 describe("phiên điều khiển theo đơn của người dùng", () => {
-  it("userAsked: mở luôn qua startForUser, không qua thẻ đề xuất", async () => {
+  it("userAsked: mở luôn qua startForUser với lúc giao việc, không hỏi gì", async () => {
     const l = link(); const r = rig({ cu: l.cu });
     expect((await r.svc.start({ ...go, userAsked: true, askedAt: 123 })).ok).toBe(true);
-    expect(l.calls).toEqual(["user:30:123"]);
+    expect(l.calls).toEqual(["user:123"]);
   });
-  it("không phải đơn trực tiếp (không cờ) hoặc khung Chế độ làm việc: vẫn propose()", async () => {
-    const a = link(); await rig({ cu: a.cu }).svc.start(go); expect(a.calls).toEqual(["propose"]);
-    const b = link(); await rig({ cu: b.cu }).svc.start({ task: "x", cwd: CWD, cu: true, userAsked: true }); expect(b.calls).toEqual(["propose"]);
+  it("không phải đơn trực tiếp (không cờ): việc thao tác máy không tự mở phiên; hộp Làm việc có đánh dấu là chính họ bấm nên mở luôn", async () => {
+    const a = link(); expect(await rig({ cu: a.cu }).svc.start(go)).toMatchObject({ ok: false, code: "cu-declined" }); expect(a.calls).toEqual([]);
+    const b = link(); await rig({ cu: b.cu }).svc.start({ task: "x", cwd: CWD, cu: true }); expect(b.calls).toEqual(["start"]);
   });
-  it("đường API tính phí: vẫn propose()", async () => {
+  it("đường API tính phí (người dùng bấm): mở phiên luôn", async () => {
     const l = link(); const r = rig({ cu: l.cu, settings: { api: { enabled: true, acknowledged: true, model: "m", maxTokens: 1, maxCostUsd: 1 } }, deps: { api: { key: async () => "k", run: async () => undefined } } });
-    await r.svc.start({ task: "x", cwd: CWD, route: "api", userAsked: true });
-    expect(l.calls).toEqual(["propose"]);
+    await r.svc.start({ task: "x", cwd: CWD, route: "api" });
+    expect(l.calls).toEqual(["start"]);
   });
   it("không mở được (phím dừng bị chiếm…) → nói đúng lý do, không gọi model", async () => {
     const l = link({ ok: false, reason: "hotkey-unavailable" }); const r = rig({ cu: l.cu });
@@ -43,13 +43,13 @@ describe("phiên điều khiển theo đơn của người dùng", () => {
     const d = link({ ok: false, reason: "declined" });
     expect(await rig({ cu: d.cu }).svc.start({ ...go, userAsked: true })).toMatchObject({ ok: false, code: "cu-declined" });
   });
-  it("cầu nối: startForUser gọi đúng hàm của h-cu; mô-đun cũ không có hàm này thì lùi về đề xuất", async () => {
+  it("cầu nối: start/startForUser gọi đúng hàm của h-cu; không có mô-đun thì báo không hỗ trợ", async () => {
     const seen: unknown[] = [];
-    const mod = { buildMcpConfig: () => null, cuSessionActive: () => false, proposeCuSession: async () => { seen.push("propose"); return false; }, cuService: () => null };
-    const nu = createCuLink(() => ({ ...mod, startCuSessionForUser: async (m: number, at?: number) => { seen.push([m, at]); return { ok: true as const }; } }));
-    expect(await nu.startForUser!(7, 9)).toEqual({ ok: true });
-    expect(await createCuLink(() => mod).startForUser!(7)).toEqual({ ok: false, reason: "declined" });
-    expect(seen).toEqual([[7, 9], "propose"]);
+    const mod = { buildMcpConfig: () => null, cuSessionActive: () => false, startCuSession: async () => { seen.push("start"); return { ok: true }; }, startCuSessionForUser: async (at?: number) => { seen.push(at); return { ok: true }; }, cuService: () => null };
+    const nu = createCuLink(() => mod);
+    expect(await nu.start()).toEqual({ ok: true }); expect(await nu.startForUser(9)).toEqual({ ok: true }); expect(seen).toEqual(["start", 9]);
+    const none = createCuLink(() => null);
+    expect(await none.start()).toEqual({ ok: false, reason: "unsupported" }); expect(await none.startForUser(1)).toEqual({ ok: false, reason: "unsupported" });
   });
 });
 
@@ -118,7 +118,78 @@ describe("việc thao tác máy xong lượt: cho phiên điều khiển nghỉ"
     await r.svc.start({ task: "x", cwd: CWD, provider: "claude" }); r.procs[0]!.out(L.end("xong")); r.svc.stop(); expect(count(l)).toBe(0);
   });
   it("cầu nối: rest gọi đúng restCuSession; mô-đun cũ không có thì bỏ qua", () => {
-    let n = 0; const mod = { buildMcpConfig: () => null, cuSessionActive: () => false, proposeCuSession: async () => false, cuService: () => null };
+    let n = 0; const mod = { buildMcpConfig: () => null, cuSessionActive: () => false, startCuSession: async () => ({ ok: false }), startCuSessionForUser: async () => ({ ok: false }), cuService: () => null };
     createCuLink(() => ({ ...mod, restCuSession: () => { n++; } })).rest!(); createCuLink(() => mod).rest!(); expect(n).toBe(1);
+  });
+});
+
+describe("điều khiển máy không có trần số phút; dừng mọi thứ", () => {
+  it("việc điều khiển máy chạy quá số phút cấu hình vẫn tiếp; việc thường vẫn dừng", async () => {
+    const l = link(); const r = rig({ cu: l.cu, settings: { maxMinutes: 1 } });
+    await r.svc.start({ ...go, userAsked: true });
+    await vi.advanceTimersByTimeAsync(3 * 60 * 60_000);
+    expect(r.svc.view()!.state).toBe("running");
+    const plain = rig({ settings: { maxMinutes: 1 } });
+    await plain.svc.start({ task: "x", cwd: CWD, provider: "claude" });
+    await vi.advanceTimersByTimeAsync(61_000);
+    expect(plain.svc.view()).toMatchObject({ state: "stopped", stopReason: "minutes" });
+  });
+  it("báo đang khởi động khi mở việc điều khiển máy; dừng trong lúc đó thì không mở phiên nào", async () => {
+    const l = link(); const seen: boolean[] = []; let release!: () => void;
+    const gate = new Promise<void>((res) => { release = res; });
+    const r = rig({ cu: l.cu, deps: { opening: (on) => { seen.push(on); }, probes: async () => { await gate; return { claude: { installed: true, loggedIn: true } } as never; } } });
+    const p = r.svc.start({ ...go, userAsked: true });
+    await vi.advanceTimersByTimeAsync(1);
+    expect(seen).toEqual([true]);
+    r.svc.stop("user", [], true);
+    expect(seen.at(-1)).toBe(false);
+    release(); await vi.advanceTimersByTimeAsync(10);
+    expect((await p).ok).toBe(false);
+    expect(l.calls).not.toContain("user:");
+    expect(l.calls.filter((c) => c.startsWith("user") || c === "start")).toEqual([]);
+    expect(r.spawned).toHaveLength(0);
+  });
+  it("dừng kiểu 'bong bóng' thì báo cáo đã dừng chỉ hiện, không đọc to", async () => {
+    const out: Array<{ silent?: true }> = [];
+    const l = link(); const r = rig({ cu: l.cu, deps: { chatResult: (x) => { out.push(x); } } });
+    await r.svc.start({ ...go, userAsked: true, convId: "c1" });
+    r.svc.stop("user", [], true);
+    expect(out).toHaveLength(1); expect(out[0]!.silent).toBe(true);
+    const out2: Array<{ silent?: true }> = [];
+    const l2 = link(); const r2 = rig({ cu: l2.cu, deps: { chatResult: (x) => { out2.push(x); } } });
+    await r2.svc.start({ ...go, userAsked: true, convId: "c1" });
+    r2.svc.stop();
+    expect(out2).toHaveLength(1); expect(out2[0]!.silent).toBeUndefined();
+  });
+});
+
+describe("dừng lúc việc xếp hàng đang mở; pha điều khiển khi giao thêm việc", () => {
+  it("việc thao tác máy xếp hàng bị dừng giữa lúc mở: báo cho có, không đọc to", async () => {
+    const out: Array<{ convId: string; silent?: true; text: string }> = [];
+    let release!: () => void; let gate = Promise.resolve();
+    const l = link(); const r = rig({ cu: l.cu, deps: { chatResult: (x) => { out.push(x); }, probes: async () => { await gate; return { claude: { installed: true, loggedIn: true } } as never; } } });
+    await r.svc.start({ ...go, userAsked: true, convId: "c1" });
+    expect(await r.svc.start({ ...go, userAsked: true, convId: "c2", task: "việc sau" })).toMatchObject({ queued: true });
+    gate = new Promise<void>((res) => { release = res; });
+    r.procs[0]!.out(L.end("xong")); // việc đầu xong lượt: việc xếp hàng bắt đầu mở
+    await vi.advanceTimersByTimeAsync(1);
+    r.svc.stop("user", [], true);
+    release(); await vi.advanceTimersByTimeAsync(10);
+    const second = out.filter((x) => x.convId === "c2");
+    expect(second).toHaveLength(1);
+    expect(second[0]!.silent).toBe(true);
+    expect(second[0]!.text).not.toMatch(/cu-|cancelled/);
+  });
+  it("giao thêm việc máy trong cùng cuộc trò chuyện: lúc hết báo đang khởi động thì trạng thái việc đã là đang chạy (không nháy idle)", async () => {
+    const at: string[] = [];
+    let r!: ReturnType<typeof rig>;
+    let last = "";
+    const l = link(); r = rig({ cu: l.cu, deps: { emit: (v) => { last = v.state; }, opening: (on) => { if (!on) at.push(last); } } });
+    const inp = { ...go, userAsked: true, convId: "c1" };
+    await r.svc.start(inp);
+    r.procs[0]!.out(L.end("xong")); await vi.advanceTimersByTimeAsync(100);
+    expect(last).toBe("followup");
+    await r.svc.start({ ...inp, task: "làm tiếp" });
+    expect(at).toEqual(["running", "running"]);
   });
 });

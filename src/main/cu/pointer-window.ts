@@ -6,6 +6,7 @@ import { BrowserWindow, nativeTheme, screen, systemPreferences } from "electron"
 import { release } from "node:os";
 import type { PointerView } from "../../core/cu";
 import { secureWebPreferences } from "../security/web-prefs";
+import { keepTransparent } from "../transparent-window";
 import { displayMaps } from "./display-maps";
 import { hidesFromCapture } from "./pointer-build";
 import { createPointerPort, type PointerEnv, type PointerPort, type PointerWin } from "./pointer";
@@ -24,6 +25,7 @@ export function createPointerWindowPort(o: { url: string; preload: string; enabl
     w.setIgnoreMouseEvents(true);
     w.setContentProtection(true);
     if (!w.isContentProtected()) { w.destroy(); return null; }
+    keepTransparent(w);
     const push = (): void => { if (loaded && last && !w.isDestroyed()) w.webContents.send("cu:pointer", last); };
     w.webContents.on("did-finish-load", () => { loaded = true; push(); });
     w.webContents.on("render-process-gone", () => { if (!w.isDestroyed()) w.destroy(); });

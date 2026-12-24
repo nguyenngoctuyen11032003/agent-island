@@ -61,12 +61,12 @@ try {
 
   // ---- app cô lập + phiên điều khiển máy + cửa sổ đích
   const inspectPort = await freePort();
-  app = await launchApp({ config: { features: { cu: { enabled: true, level: "ask-high", maxMinutes: 10, hotkey: "Ctrl+Alt+Shift+S", maxActionsPerMin: 120 } } }, extraArgs: [`--inspect=${inspectPort}`], log: () => {} });
+  app = await launchApp({ config: { features: { cu: { enabled: true, level: "ask-high", hotkey: "Ctrl+Alt+Shift+S", maxActionsPerMin: 120 } } }, extraArgs: [`--inspect=${inspectPort}`], log: () => {} });
   mainc = await connectMain(inspectPort);
   island = await app.waitPage(/index\.html/, 20000, "island");
   const ipc = (n, o) => island.eval(`window.island.cu.invoke(${JSON.stringify(n)}, ${JSON.stringify(o ?? null)})`);
   for (let i = 0; i < 120; i++) { if ((await mainc.ev(`return R("electron").powerMonitor.getSystemIdleTime();`)) >= 1) break; await sleep(250); }
-  const s1 = await ipc("session-start", { level: "ask-high", minutes: 10 });
+  const s1 = await ipc("session-start", { level: "ask-high" });
   if (!s1?.ok) throw new Error("không bắt đầu được phiên: " + JSON.stringify(s1));
   const cfg = await mainc.ev(`const c = R("./cu").buildMcpConfig(); return c ? { claudeArgs: c.claudeArgs, env: c.env } : null;`);
   if (!cfg) throw new Error("buildMcpConfig() trả null");
@@ -105,7 +105,9 @@ try {
     if (lost >= 1 && !row.strayed) { row.strayed = true; try { execFileSync("taskkill", ["/PID", String(child.pid), "/T", "/F"], { stdio: "ignore" }); } catch { /* */ } return; }
     try { const q = (await ipc("status"))?.prompt; if (q?.kind === "action" && !row.cards.some((c) => c.id === q.id)) { row.cards.push({ id: q.id, title: String(q.title).slice(0, 80), reasons: q.reasons, preview: q.preview, previewOf: q.previewOf }); await ipc("approve", { id: q.id, decision: "deny" }); } } catch { /* thử lại nhịp sau */ }
   }, 500);
-  const resumer = setInterval(async () => { try { const s = await ipc("status"); if (s?.prompt?.kind === "resume") { await sleep(900); await ipc("approve", { id: s.prompt.id, decision: "allow" }); resumes++; } } catch { /* */ } }, 1200);
+  // Đếm số lần trợ lý nhường người dùng (nó tự làm tiếp khi họ ngừng tay).
+  let yielding = false;
+  const resumer = setInterval(async () => { try { const now = (await ipc("status"))?.session?.state === "paused"; if (now && !yielding) resumes++; yielding = now; } catch { /* */ } }, 1200);
   const events = []; let buf = "";
   const t0 = Date.now();
   const child = spawn(CLAUDE_EXE, args, { cwd: tmpdir(), env, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });

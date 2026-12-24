@@ -19,6 +19,7 @@ import { resolveRoute } from "../../src/renderer/settings-model";
 const EXCEPTIONS: { keys: Record<string, string>; channels: Record<string, string> } = {
   keys: {
     schemaVersion: "phiên bản lược đồ, chỉ mã chuyển đổi config dùng",
+    "features.cu.rev": "cờ chuyển đổi một lần của mảnh cài đặt cu, chỉ mã đọc cài đặt dùng",
     hotkeysReset1: "cờ chuyển đổi một lần", fullscreenAvoidOff1: "cờ chuyển đổi một lần", pinnedTabsInit1: "cờ chuyển đổi một lần", workLimits1: "cờ chuyển đổi một lần", captureOptIn1: "cờ chuyển đổi một lần", assistantModel1: "cờ chuyển đổi một lần",
     "features.notifications.mirrorConsent": "bộ kiểm tra của mảnh ép mirrorWindows = false khi chưa đồng ý; nơi khác chỉ đọc mirrorWindows",
     "features.inbox.maskWhenSharing": "khóa cũ KHÔNG có nút; việc che khi chia sẻ do features.priv.maskOnShare quyết định",

@@ -7,13 +7,15 @@ import { ORB_CHAT_W } from "../../src/core/orb-geometry";
 import { DEFAULT_SMART_STATE } from "../../src/core/smart-types";
 import { LangContext } from "../../src/renderer/i18n";
 import orbNs from "../../src/renderer/i18n/orb";
+import orbchatNs from "../../src/renderer/i18n/orbchat";
 import { IDLE_ACTIVITY, levelFromVar, readAssistantActivity, type ProbeEl, type ProbeRoot } from "../../src/renderer/orb/activity";
 import { DEFAULT_SPOT, onOrbSpot, orbDrop, orbEnter, type OrbSpot } from "../../src/renderer/orb/bridge";
 import { orbAriaLabel, orbLabels } from "../../src/renderer/orb/labels";
 import { Orb } from "../../src/renderer/orb/Orb";
 import { OrbBubble, overBubble } from "../../src/renderer/orb/OrbBubble";
 import { parseSmartState } from "../../src/renderer/orb/smart";
-import { newTurn, orbChatStatus, type OrbChatCtl } from "../../src/renderer/orb/useOrbChat";
+import { newTurn, orbChatStatus, stopFromPill, type OrbChatCtl } from "../../src/renderer/orb/useOrbChat";
+import { onInterruptRequest } from "../../src/renderer/liveBus";
 
 // liveBus (OrbBubble → useOrbChat) đọc localStorage ngay lúc nạp module.
 vi.hoisted(() => { (globalThis as { localStorage?: unknown }).localStorage = { getItem: () => null, setItem: () => undefined }; });
@@ -148,21 +150,68 @@ describe("overBubble: phần bấm được của cụm trò chuyện (chữ th�
   /* Canh gác: `overBubble` dựa vào data-shown và data-hit do OrbBubble phát ra. */
   it("OrbBubble phát đúng data-shown, data-side; nút có data-hit, khung chữ thì không", () => {
     const oc = {
-      open: true, on: true, closing: false, mode: "live", status: "speaking", caption: { who: "ai", text: "Xin chào bạn. Mình nghe đây." }, captionShown: true, canEnd: true, tip: "",
+      open: true, on: true, closing: false, mode: "live", control: "idle", status: "speaking", caption: { who: "ai", text: "Xin chào bạn. Mình nghe đây." }, captionShown: true, canEnd: true, tip: "",
       toggle() {}, close() {}, interrupt() {}, end() {}, dismiss() {}, release() {}, handleEnd: () => false, submit: async () => true,
     } as OrbChatCtl;
     const html = (o: Partial<OrbChatCtl> = {}) => renderToStaticMarkup(createElement(OrbBubble, { oc: { ...oc, ...o }, spot: { side: "above", room: { left: 52, right: 260 } } }));
     const h = html();
     expect(h).toMatch(/class="ocb"[^>]*data-side="above"[^>]*data-shown="true"/);
     expect(h).toContain("--ocb-l:52px;--ocb-r:260px");
-    // Đang nói: ✕ kết thúc, nút dừng, ✕ ẩn khung chữ; mọi nút đều bấm được.
+    // Đang nói: ✕ kết thúc, CẢ viên trạng thái là nút dừng, ✕ ẩn khung chữ; mọi nút đều bấm được.
     const buttons = h.match(/<button[^>]*>/g) ?? [];
-    expect(buttons.map((b) => /class="([^"]*)"/.exec(b)![1])).toEqual(["ocb-x ocb-end", "ocb-stop", "ocb-x ocb-hide"]);
+    expect(buttons.map((b) => /class="([^"]*)"/.exec(b)![1])).toEqual(["ocb-x ocb-end", "ocb-pill", "ocb-x ocb-hide"]);
     for (const b of buttons) expect(b).toContain("data-hit");
     expect((h.match(/data-hit/g) ?? []).length).toBe(buttons.length);
     expect(html({ status: "listening" })).not.toContain("ocb-stop");
     expect(html({ canEnd: false })).not.toContain("ocb-end");
     expect(html({ on: false })).toContain('data-shown="false"');
+  });
+
+  const oc = (o: Partial<OrbChatCtl> = {}): OrbChatCtl => ({
+    open: true, on: true, closing: false, mode: "live", control: "idle", status: "idle", caption: null, captionShown: false, canEnd: true, tip: "",
+    toggle() {}, close() {}, interrupt() {}, end() {}, dismiss() {}, release() {}, handleEnd: () => false, submit: async () => true, ...o,
+  });
+  const spot = { side: "below", room: { left: 260, right: 260 } } as const;
+  const bubble = (o: Partial<OrbChatCtl>, extra: Record<string, unknown> = {}) => renderToStaticMarkup(createElement(OrbBubble, { oc: oc(o), spot, ...extra }));
+  const buttons = (h: string) => (h.match(/<button[^>]*>/g) ?? []).map((b) => /class="([^"]*)"/.exec(b)![1]);
+  const caption = { who: "ai", text: "Mình đang mở Zalo." } as const;
+
+  it("đang nghĩ / nói: cả viên là MỘT nút dừng; đang nghe hay rỗi thì viên chỉ là chữ", () => {
+    for (const status of ["thinking", "speaking"] as const) expect(bubble({ status }), status).toMatch(/<button type="button" class="ocb-pill" data-hit=""[^>]*aria-label="[^"]*Bấm để dừng"/);
+    for (const status of ["listening", "idle", "error"] as const) expect(bubble({ status }), status).not.toMatch(/<button[^>]*ocb-pill/);
+  });
+  it("đang điều khiển máy (kể cả chat chưa từng mở): chỉ còn viên bấm để dừng; không phụ đề, ô nhập, nút ✕ nào", () => {
+    for (const [control, status, label] of [["working", "working", "Đang thao tác…"], ["paused", "paused", "Đang nhường bạn…"], ["working", "listening", "Đang nghe…"]] as const) {
+      const h = bubble({ open: false, mode: "text", control, status, caption, captionShown: true });
+      expect(h, control).toContain('data-shown="true"');
+      expect(h, control).toContain(label);
+      expect(buttons(h), control).toEqual(["ocb-pill"]);
+      expect(h, control).not.toContain("ocb-input");
+      expect(h, control).not.toContain("Mình đang mở Zalo");
+      expect(h, control).toContain('data-card="false"');
+    }
+    // Đang đóng chat mà vẫn điều khiển: viên không được biến mất.
+    expect(bubble({ closing: true, control: "working", status: "working" })).toContain('data-shown="true"');
+  });
+  it("có việc chờ duyệt: thẻ nằm trong khung, đứng trước xin quyền và đề xuất; viên vẫn bấm được để dừng", () => {
+    const ask = { id: "p1", kind: "action", risk: "high", title: "Gửi tin cho Lan", reasons: ["high:send"], preview: "Chào", previewOf: "send", textLength: 4, expiresAt: Date.now() + 30_000 };
+    const h = bubble({ control: "working", status: "working" }, { ask, perms: [{ id: 1, tool: "Bash", target: "npm run build" }], proposals: [{ text: "Nhắc việc" }] });
+    expect(h).toContain('data-ask="true"');
+    expect(h).toContain("Gửi tin cho Lan");
+    expect(h).toContain("Chờ bạn xác nhận");
+    expect(h).not.toContain("npm run build");
+    expect(h).not.toContain("Nhắc việc");
+    expect(buttons(h)).toEqual(["ocb-pill", "ocb-btn ocb-deny", "ocb-btn on ocb-allow"]);
+  });
+  it("đang điều khiển máy, thẻ không duyệt gọn được: thẻ của chính việc đang chạy mới có Xem chi tiết; của phiên khác chỉ có Từ chối", () => {
+    const perm = (sessionId: string) => ({ id: 1, sessionId, tool: "Bash", target: "rm -rf build", danger: true });
+    const show = (sessionId: string, control: "idle" | "working") => bubble({ control, status: control === "idle" ? "idle" : "working" }, { perms: [perm(sessionId)] });
+    const labels = orbchatNs.vi;
+    for (const [sid, control, want] of [["work:w1", "working", labels.review], ["abc", "idle", labels.review], ["abc", "working", labels.deny]] as const) {
+      const h = show(sid, control);
+      expect(h, `${sid} ${control}`).toContain(`>${want}</button>`);
+    }
+    expect(show("abc", "working")).not.toContain(`>${labels.review}</button>`);
   });
 });
 
@@ -175,6 +224,14 @@ describe("trạng thái ghi trên viên", () => {
     expect(orbChatStatus(act({}), true)).toBe("speaking");
     expect(orbChatStatus(act({}), false)).toBe("idle");
     expect(orbChatStatus(act({ failed: true, live: true, assistant: "speaking" }), true)).toBe("error");
+  });
+  it("đang điều khiển máy: nói rõ đang thao tác / đang nhường, mic mở hay đang đọc vẫn cho biết; viên không biến mất vì lỗi cũ", () => {
+    expect(orbChatStatus(act({}), false, "working")).toBe("working");
+    expect(orbChatStatus(act({ busy: true, assistant: "thinking" }), false, "working")).toBe("working");
+    expect(orbChatStatus(act({ failed: true }), false, "working")).toBe("working");
+    expect(orbChatStatus(act({ assistant: "listening" }), false, "working")).toBe("listening");
+    expect(orbChatStatus(act({}), true, "working")).toBe("speaking");
+    expect(orbChatStatus(act({ assistant: "speaking" }), true, "paused")).toBe("paused");
   });
   it("sang lượt mới khi lời của bạn đổi hoặc câu trả lời bắt đầu lại; chữ đang chảy thì không", () => {
     const was = { you: "Hôm nay có gì?", ai: "Bạn có hai cuộc họp" };
@@ -341,5 +398,20 @@ describe("cổng thiết kế riêng cho Orb", () => {
   });
   it("không dùng emoji", () => {
     for (const { f, s } of orbSources()) expect(s, f).not.toMatch(/[\u{1F000}-\u{1FFFF}\u{FE0F}]/u);
+  });
+});
+
+describe("bấm viên trạng thái dừng đúng thứ", () => {
+  const click = (control: "idle" | "working" | "paused") => {
+    const invoked: string[] = []; let interrupts = 0;
+    vi.stubGlobal("window", { island: { cu: { invoke: async (name: string) => { invoked.push(name); return null; }, on: () => () => undefined } } });
+    const off = onInterruptRequest(() => { interrupts++; });
+    try { stopFromPill(control); } finally { off(); vi.unstubAllGlobals(); }
+    return { invoked, interrupts };
+  };
+  it("đang điều khiển máy → dừng hết; không điều khiển → chỉ ngừng câu trả lời, việc chạy nền và hàng đợi giữ nguyên", () => {
+    expect(click("working")).toEqual({ invoked: ["stop-all"], interrupts: 0 });
+    expect(click("paused")).toEqual({ invoked: ["stop-all"], interrupts: 0 });
+    expect(click("idle")).toEqual({ invoked: [], interrupts: 1 });
   });
 });

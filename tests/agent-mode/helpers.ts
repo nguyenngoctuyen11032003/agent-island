@@ -23,7 +23,7 @@ export class FakeProc implements AgentProc {
   exit(code: number | null, stderr = "") { this.resolve({ code, stderr, truncated: false }); }
 }
 
-export const noCu = (over: Partial<CuLink> = {}): CuLink => ({ available: () => false, active: () => false, propose: async () => false, mcp: () => null, exec: () => null, ...over });
+export const noCu = (over: Partial<CuLink> = {}): CuLink => ({ available: () => false, active: () => false, start: async () => ({ ok: false, reason: "unsupported" }), startForUser: async () => ({ ok: false, reason: "unsupported" }), mcp: () => null, exec: () => null, ...over });
 
 export interface Rig { svc: AgentService; deps: ServiceDeps; broker: PermissionBroker; procs: FakeProc[]; views: AgentRunView[]; settings: AgentModeSettings; spawned: AgentProcOpts[] }
 

@@ -313,11 +313,11 @@ describe("điều khiển máy (h-cu)", () => {
     let act = active;
     return noCu({
       available: () => true, active: () => act,
-      propose: async () => { if (accept) act = true; return accept; },
+      start: async () => { if (accept) act = true; return accept ? { ok: true } : { ok: false, reason: "hotkey-unavailable" }; },
       mcp: () => ({ claudeArgs: ["--mcp-config", JSON.stringify({ mcpServers: { "agent-island-cu": { command: "node", args: ["x.js"], env: { AGENT_ISLAND_CU_TOKEN: "${AGENT_ISLAND_CU_TOKEN}" } } } }), "--strict-mcp-config", "--allowedTools", "mcp__agent-island-cu"], codexArgs: [], env: { AGENT_ISLAND_CU_TOKEN: "t".repeat(64) } }),
     });
   };
-  it("người dùng đồng ý phiên ⇒ gắn MCP; token đi qua env, KHÔNG lên dòng lệnh", async () => {
+  it("người dùng đánh dấu điều khiển máy ⇒ mở phiên luôn, gắn MCP; token đi qua env, KHÔNG lên dòng lệnh", async () => {
     const r = rig({ cu: cu(false, true) });
     expect((await r.svc.start({ task: "mở Paint vẽ ngôi nhà", cwd: CWD, cu: true })).ok).toBe(true);
     const o = r.spawned[0]!;
@@ -326,18 +326,19 @@ describe("điều khiển máy (h-cu)", () => {
     expect(o.env.AGENT_ISLAND_CU_TOKEN).toBe("t".repeat(64));
     expect(last(r).cu).toBe(true);
   });
-  it("người dùng từ chối phiên ⇒ chạy tiếp KHÔNG có điều khiển máy, ghi chú rõ", async () => {
+  it("không mở được phiên ⇒ chạy tiếp KHÔNG có điều khiển máy, ghi chú rõ", async () => {
     const r = rig({ cu: cu(false, false) });
     await r.svc.start({ task: "x", cwd: CWD, cu: true });
     expect(r.spawned[0]!.args).not.toContain("--mcp-config");
     expect(last(r).cu).toBe(false);
-    expect(last(r).notes).toContain("cu-declined");
+    expect(last(r).notes).toContain("cu-unavailable");
   });
-  it("không yêu cầu điều khiển máy ⇒ không bao giờ hỏi/bắt đầu phiên", async () => {
-    const propose = vi.fn(async () => true);
-    const r = rig({ cu: { ...cu(false), propose } });
-    await r.svc.start({ task: "x", cwd: CWD });
-    expect(propose).not.toHaveBeenCalled();
+  it("không yêu cầu điều khiển máy ⇒ không bao giờ bắt đầu phiên", async () => {
+    const start = vi.fn(async () => ({ ok: true })), startForUser = vi.fn(async () => ({ ok: true }));
+    const r = rig({ cu: { ...cu(false), start, startForUser } });
+    await r.svc.start({ task: "x", cwd: CWD, userAsked: true });
+    expect(start).not.toHaveBeenCalled();
+    expect(startForUser).not.toHaveBeenCalled();
     expect(r.spawned[0]!.args).not.toContain("--mcp-config");
   });
   it("công cụ điều khiển máy không hiện thẻ duyệt khi phiên đang chạy (người gác h-cu tự hỏi)", async () => {

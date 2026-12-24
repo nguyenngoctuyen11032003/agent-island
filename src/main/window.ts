@@ -8,6 +8,7 @@ import { HIT_EXIT_PAD } from "../core/hit-zone";
 import type { ShapeRect } from "../core/island-shape";
 import { ShrinkLinger, type Leash } from "../core/shrink-linger";
 import { secureWebPreferences } from "./security/web-prefs";
+import { keepTransparent } from "./transparent-window";
 
 export const WIN_W = 560;
 export const WIN_H = 500;
@@ -73,6 +74,8 @@ export function createIslandWindow(): BrowserWindow {
   });
   win.setAlwaysOnTop(true, "screen-saver");
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  ignoreWanted = true; shielded = false; rendererHit = false; // cửa sổ mới (hoặc tạo lại)
+  keepTransparent(win);
   win.setIgnoreMouseEvents(true, { forward: true });
   attachClickRescue(win);
   // Island hiện: không giảm tốc (hoạt ảnh mượt, nhận tin tức thì). Island ẩn (toàn màn hình...): cho Chromium giảm tốc và báo
@@ -81,6 +84,44 @@ export function createIslandWindow(): BrowserWindow {
   win.on("hide", () => { if (!win.isDestroyed()) win.webContents.setBackgroundThrottling(!keepAliveWhenHidden()); });
   win.on("show", () => { if (!win.isDestroyed()) win.webContents.setBackgroundThrottling(false); });
   return win;
+}
+
+/**
+ * Xuyên chuột của island có HAI chủ: giao diện (hình dạng / con trỏ vào ra) và lá chắn của Điều khiển máy (cu/shield.ts: cú bấm của trợ lý
+ * không được rơi vào chính app). Lá chắn thắng và dính: trong lúc chắn, ý muốn của giao diện chỉ được ghi lại, gỡ chắn mới áp.
+ */
+let ignoreWanted = true;
+let shielded = false;
+/** Giao diện báo con trỏ đang ở trên bong bóng/Orb (island:hit) — chỉ dùng khi không có hình dạng cửa sổ. */
+let rendererHit = false;
+function applyIgnore(win: BrowserWindow): void {
+  if (ignoreWanted) win.setIgnoreMouseEvents(true, { forward: true }); else win.setIgnoreMouseEvents(false);
+}
+export function setIslandIgnore(win: BrowserWindow, ignore: boolean): void {
+  ignoreWanted = ignore;
+  if (!shielded && !win.isDestroyed()) applyIgnore(win);
+}
+export function shieldIsland(win: BrowserWindow, on: boolean): void {
+  if (shielded === on) return;
+  shielded = on;
+  if (win.isDestroyed()) return;
+  if (on) { win.setIgnoreMouseEvents(true); return; }
+  applyIgnore(win);
+  // Lúc chắn renderer không nhận được chuột: người dùng có thể đã đưa con trỏ lên bong bóng rồi đứng yên, không còn mousemove nào nữa. Bảo nó dò lại.
+  win.webContents.send("island:retest");
+}
+export function noteIslandHit(hit: boolean): void { rendererHit = hit; }
+/** Con trỏ của người dùng có đang nằm trên bong bóng / island không (để trợ lý đừng chạy tiếp ngay dưới tay họ). */
+export function islandUnderPointer(win: BrowserWindow, p: { x: number; y: number }): boolean {
+  if (win.isDestroyed() || !win.isVisible() || !(shapeOn || rendererHit)) return false;
+  const b = islandHitBounds(win);
+  return p.x >= b.x && p.y >= b.y && p.x < b.x + b.width && p.y < b.y + b.height;
+}
+/** Trả bàn phím về ứng dụng đang dùng: phím trợ lý gõ không được rơi vào ô nhập của island. */
+export function dropKeyboard(win: BrowserWindow): void {
+  if (win.isDestroyed() || !win.isFocusable()) return;
+  if (win.isFocused()) win.blur();
+  win.setFocusable(false);
 }
 
 let keepAliveWhenHidden: () => boolean = () => false;
@@ -110,7 +151,8 @@ export function setIslandShape(win: BrowserWindow, rect: ShapeRect | null): void
   if (!rect || !Number.isFinite(rect.left + rect.top + rect.right + rect.bottom)) {
     // Đang có hình dạng mà bỏ đi (Orb, viên thuốc xuyên chuột): trả về xuyên chuột, renderer bật lại khi con trỏ vào.
     // Chỉ lúc CHUYỂN: gọi lại khi con trỏ đang trên Orb thì không được giật quyền bắt chuột.
-    if (shapeOn) win.setIgnoreMouseEvents(true, { forward: true });
+    // Lần báo con trỏ lúc còn hình dạng cũng hết giá trị: renderer đo lại từ đầu theo Orb, không gửi "đã rời".
+    if (shapeOn) { setIslandIgnore(win, true); rendererHit = false; }
     shapeOn = false;
     shapeRect = null;
     linger.clear();
@@ -125,7 +167,7 @@ export function setIslandShape(win: BrowserWindow, rect: ShapeRect | null): void
   const x = Math.max(0, Math.floor(rect.left - pad));
   const right = Math.min(WIN_TALL_W, Math.ceil(rect.right + pad));
   const bottom = Math.min(WIN_TALL_H, Math.ceil(rect.bottom + pad));
-  win.setIgnoreMouseEvents(false);
+  setIslandIgnore(win, false);
   win.setShape([{ x, y: 0, width: Math.max(1, right - x), height: Math.max(1, bottom) }]);
 }
 

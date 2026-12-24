@@ -19,6 +19,8 @@ html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
 .cuo-ptr[data-phase="act"] .cuo-ptr-ring { transform: scale(.65); transition-duration: var(--ai-dur-instant); }
 .cuo-ptr[data-beat="a"] .cuo-ptr-beat { animation: cuo-ptr-beat-a var(--ai-dur-slow) var(--ai-ease-out) 1; }
 .cuo-ptr[data-beat="b"] .cuo-ptr-beat { animation: cuo-ptr-beat-b var(--ai-dur-slow) var(--ai-ease-out) 1; }
+/* Người dùng chỉ muốn thấy con trỏ: không vòng khoanh, không nhịp, không nhãn chữ. */
+.cuo-ptr-ring, .cuo-ptr-beat, .cuo-ptr-tag { display: none; }
 @keyframes cuo-ptr-call { from { transform: scale(1); } 50% { transform: scale(.78); } to { transform: scale(1); } }
 @keyframes cuo-ptr-beat-a { from { transform: scale(.6); opacity: .9; } to { transform: scale(1.7); opacity: 0; } }
 @keyframes cuo-ptr-beat-b { from { transform: scale(.6); opacity: .9; } to { transform: scale(1.7); opacity: 0; } }

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({
   island: { setContentProtection: vi.fn(), hide: vi.fn(), showInactive: vi.fn(), isDestroyed: () => false } as Record<string, unknown>,
@@ -21,6 +21,8 @@ vi.mock("../../src/main/smart/capture-keys", () => ({ createCaptureKeys: () => (
 
 import { SMART_CHANNELS } from "../../src/core/smart-types";
 import { register } from "../../src/main/features/smart";
+import { setCuService } from "../../src/main/cu";
+import { controlCu } from "../../src/main/cu/control";
 import type { FeatureContext } from "../../src/main/ipc-registry";
 import { DEFAULTS, type Settings } from "../../src/main/settings";
 import { fragmentOf, loadFeatures } from "../../src/main/settings-fragments";
@@ -113,5 +115,21 @@ describe("feature smart: bảo vệ chụp phối hợp với hideFromCapture", 
     for (const cb of cbs) cb(off, prev);
     expect(prot.mock.calls.at(-1)).toEqual([false]);
     expect(h.fgCb).toBeUndefined();
+  });
+});
+
+describe("feature smart: phiên điều khiển máy mở mãi không giữ app ẩn khỏi ảnh chụp", () => {
+  const prot = h.island.setContentProtection as ReturnType<typeof vi.fn>;
+  const status = (session: unknown) => ({ session }) as never;
+  afterEach(() => { setCuService(null); controlCu(status(null)); });
+  it("phiên chỉ đang chờ đơn → không ẩn; đang điều khiển → ẩn; xong thì thôi", () => {
+    setCuService({ connection: () => ({ port: 1, token: "t" }) } as never);
+    controlCu(status({ state: "armed", current: null, prompt: null }));
+    for (const cb of cbs) cb(settings, settings);
+    expect(prot.mock.calls.at(-1)).toEqual([false]);
+    controlCu(status({ state: "running", current: "click", prompt: null }));
+    expect(prot.mock.calls.at(-1)).toEqual([true]);
+    controlCu(status({ state: "armed", current: null, prompt: null }));
+    expect(prot.mock.calls.at(-1)).toEqual([false]);
   });
 });

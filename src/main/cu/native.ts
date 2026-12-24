@@ -113,13 +113,15 @@ export async function releaseLeftHeld(vks: number[]): Promise<void> {
   try { await h.call("unstick", [vks.join(",") || "-"], 5000); } finally { h.close(); }
 }
 
-export function realExecutorDeps(helper: ExecutorDepsHelper, alive: () => boolean, avoid: (x: number, y: number) => void, beforeCapture: () => Promise<void>): ExecutorDeps {
+export function realExecutorDeps(helper: ExecutorDepsHelper, alive: () => boolean, avoid: (x: number, y: number) => void, beforeCapture: () => Promise<void>, sent?: () => void): ExecutorDeps {
   const fast = makeFastCapture({ helper, fallback: { capture: captureDisplay, captureRegion }, quality: JPEG_QUALITY });
+  // Phiên đã dừng mà hành động dở còn chụp ảnh đợi ổn định: không bật lại bảo vệ chụp mà việc dọn vừa tắt.
+  const prepare = async (): Promise<void> => { if (alive()) await beforeCapture(); };
   return {
-    helper, alive, beforePoint: avoid,
+    helper, alive, beforePoint: avoid, ...(sent ? { afterInput: sent } : {}),
     displays: physicalDisplays,
-    capture: async (d, f) => { await beforeCapture(); return fast.capture(d, f); },
-    captureRegion: async (d, r) => { await beforeCapture(); return fast.captureRegion(d, r); },
+    capture: async (d, f) => { await prepare(); return fast.capture(d, f); },
+    captureRegion: async (d, r) => { await prepare(); return fast.captureRegion(d, r); },
     now: Date.now,
     findApp: (name) => findApp(name, launcherIndex.apps),
     openShortcut: (p) => shell.openPath(p),
@@ -137,8 +139,8 @@ export function realExecutorDeps(helper: ExecutorDepsHelper, alive: () => boolea
 }
 type ExecutorDepsHelper = ExecutorDeps["helper"];
 
-export function realMakeExecutor(helper: ExecutorDepsHelper, alive: () => boolean, avoid: (x: number, y: number) => void, protect: () => Promise<void>): CuExecutor {
-  return createExecutor(realExecutorDeps(helper, alive, avoid, protect));
+export function realMakeExecutor(helper: ExecutorDepsHelper, alive: () => boolean, avoid: (x: number, y: number) => void, protect: () => Promise<void>, sent?: () => void): CuExecutor {
+  return createExecutor(realExecutorDeps(helper, alive, avoid, protect, sent));
 }
 
 export const realHotkeys: Pick<ServiceDeps, "registerHotkey" | "unregisterHotkey"> = {

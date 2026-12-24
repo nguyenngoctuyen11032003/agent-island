@@ -6,21 +6,19 @@ import { Button, Chip } from "../design";
 import { HotkeyInput } from "../HotkeyInput";
 import { ConfirmButton, Group, Num, Row, Toggle } from "../settings-ui";
 import type { CuT } from "./i18n";
-import { actionKey, decisionKey, fill, fmtClock, remainingOf, riskKey, riskTone, startFailKey, stopKey } from "./model";
+import { actionKey, decisionKey, fill, riskKey, riskTone, startFailKey, stopKey } from "./model";
 
-export interface CuConfig { enabled: boolean; level: SessionLevel; maxMinutes: number; hotkey: string; maxActionsPerMin: number; showPointer: boolean; autoStart: boolean }
-export const CU_DEFAULTS: CuConfig = { enabled: false, level: "ask-high", maxMinutes: 30, hotkey: "Ctrl+Alt+Shift+S", maxActionsPerMin: 90, showPointer: true, autoStart: true };
+export interface CuConfig { enabled: boolean; level: SessionLevel; hotkey: string; maxActionsPerMin: number; showPointer: boolean }
+export const CU_DEFAULTS: CuConfig = { enabled: false, level: "ask-high", hotkey: "Ctrl+Alt+Shift+S", maxActionsPerMin: 90, showPointer: true };
 
 export interface CuSettingsViewProps {
   t: CuT;
   lang: "vi" | "en";
   status: CuStatusView | null;
   cfg: CuConfig;
-  now: number;
   /** Đang hiện bước xác nhận 2 nhịp trước khi bật. */
   confirmingEnable: boolean;
   startLevel: SessionLevel;
-  startMinutes: number;
   starting: boolean;
   /** Khóa i18n của lỗi bắt đầu phiên (null = không lỗi). */
   startError: string | null;
@@ -34,10 +32,8 @@ export interface CuSettingsViewProps {
     cancelEnable(): void;
     setCfg(patch: Partial<CuConfig>): void;
     setStartLevel(l: SessionLevel): void;
-    setStartMinutes(n: number): void;
     start(): void;
     stop(): void;
-    extend(): void;
     reloadAudit(): void;
     clearAudit(): void | Promise<void>;
   };
@@ -133,16 +129,10 @@ export function CuSettingsView(p: CuSettingsViewProps): ReactNode {
       {supported && cfg.enabled && (
         <>
           <Group title={t("cu.levelGroup")}>
-            <Row title={t("cu.autoStartTitle")} desc={t("cu.autoStartDesc")}>
-              <Toggle on={cfg.autoStart} onChange={(v) => on.setCfg({ autoStart: v })} label={t("cu.autoStartTitle")} />
-            </Row>
             <Row title={t("cu.levelTitle")} desc={t("cu.levelDesc")} stack>
               <LevelPicker t={t} value={cfg.level} onChange={(l) => on.setCfg({ level: l })} label={t("cu.levelTitle")} />
             </Row>
             <Row title={t("cu.levelNote")} note />
-            <Row title={t("cu.maxMinutesTitle")} desc={t("cu.maxMinutesDesc")}>
-              <Num v={cfg.maxMinutes} min={1} max={120} unit={t("cu.minutesUnit")} set={(n) => on.setCfg({ maxMinutes: n })} />
-            </Row>
             <Row title={t("cu.hotkeyTitle")} desc={t("cu.hotkeyDesc")}>
               <HotkeyInput v={cfg.hotkey} vi={lang === "vi"} others={p.otherHotkeys} onChange={(v) => on.setCfg({ hotkey: v })} />
             </Row>
@@ -159,23 +149,16 @@ export function CuSettingsView(p: CuSettingsViewProps): ReactNode {
                 <Row title={t(stateKey(live))} desc={live.state === "paused" ? t("cu.pausedHint") : undefined}>
                   <span className="cu-state" data-state={live.state} />
                 </Row>
-                <Row title={t("cu.sessionLeft")}><span className="cu-num" role="timer" aria-live="off">{fmtClock(remainingOf(live, p.now))}</span></Row>
                 <Row title={t("cu.sessionActions")}><span className="cu-num">{live.actionCount}</span></Row>
                 <Row title={t("cu.sessionCurrent")} stack><span className="cu-cur">{live.current ?? t("cu.sessionNone")}</span></Row>
                 <Row title={t("cu.stopButton")}>
-                  <span className="cu-actions">
-                    <Button size="sm" variant="secondary" onClick={on.extend}>{t("cu.extendButton")}</Button>
-                    <Button size="sm" variant="danger" icon="stop" onClick={on.stop}>{t("cu.stopButton")}</Button>
-                  </span>
+                  <Button size="sm" variant="danger" icon="stop" onClick={on.stop}>{t("cu.stopButton")}</Button>
                 </Row>
               </>
             ) : status?.canStart ? (
               <>
                 <Row title={t("cu.startLevel")} stack>
                   <LevelPicker t={t} value={p.startLevel} onChange={on.setStartLevel} label={t("cu.startLevel")} disabled={p.starting} />
-                </Row>
-                <Row title={t("cu.startMinutes")}>
-                  <Num v={p.startMinutes} min={1} max={cfg.maxMinutes} unit={t("cu.minutesUnit")} set={on.setStartMinutes} />
                 </Row>
                 <Row title={t("cu.startTitle")} desc={t("cu.startDesc")}>
                   <Button size="sm" variant="primary" icon="play" loading={p.starting} onClick={on.start}>{p.starting ? t("cu.starting") : t("cu.startButton")}</Button>

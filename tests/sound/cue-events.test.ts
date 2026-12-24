@@ -110,11 +110,11 @@ describe("điều khiển máy", () => {
     watch.cu(status(null));
     expect(settled).toEqual(["need:cu:p1"]);
   });
-  it("phiên tự dừng vì lỗi hoặc hết giờ thì có âm; bạn tự dừng thì không", () => {
+  it("phiên tự dừng vì lỗi hoặc màn hình bảo mật thì có âm; bạn tự dừng thì không", () => {
     const { watch, raised, st } = watchRig();
     watch.cu(status(null, { reason: "user", at: st.now }));
     st.now += 10_000; watch.cu(status(null, { reason: "helper-died", at: st.now }));
-    st.now += 10_000; watch.cu(status(null, { reason: "expired", at: st.now }));
+    st.now += 10_000; watch.cu(status(null, { reason: "secure-desktop", at: st.now }));
     expect(raised.map((r) => r.cue)).toEqual(["error", "stopped"]);
   });
 });

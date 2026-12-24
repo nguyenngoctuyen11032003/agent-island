@@ -28,6 +28,8 @@ export interface ExecutorDeps {
   alive(): boolean;
   /** Gọi trước khi giả lập chuột tại (x,y) vật lý: overlay tự tránh khỏi điểm đó. */
   beforePoint?(x: number, y: number): void;
+  /** Chuột/phím của hành động đã gửi xong, sắp đợi màn hình ổn định: cửa sổ của app nhận chuột lại được. */
+  afterInput?(): void;
   /** Clipboard văn bản. `read` trả `{private:true}` khi nguồn đánh dấu riêng tư (trình quản lý mật khẩu): KHÔNG được đọc nội dung. Không có → công cụ clipboard báo không hỗ trợ. */
   clipboard?: { read(): Promise<{ text: string } | { private: true }>; write(text: string): void | Promise<void> };
 }
@@ -204,7 +206,11 @@ export function createExecutor(d: ExecutorDeps): CuExecutor & { frame(): Frame |
     return p;
   }
   /** Toạ độ tuỳ chọn: null = tại vị trí con trỏ hiện tại (helper nhận -1). */
-  const at = (x: number | null, y: number | null): { x: number; y: number } => (x === null || y === null ? { x: CURSOR, y: CURSOR } : toScreen(x, y));
+  const at = (x: number | null, y: number | null): { x: number; y: number } => {
+    if (x !== null && y !== null) return toScreen(x, y);
+    d.beforePoint?.(CURSOR, CURSOR); // bấm/cuộn tại con trỏ: nơi đó cũng phải được dọn trước khi bấm
+    return { x: CURSOR, y: CURSOR };
+  };
   const modArg = (mods: readonly string[]): string => (mods.length ? mods.map((m) => vkOf(m)).join(",") : "-");
 
   async function grabImage(f: Frame): Promise<CuImage> {
@@ -260,6 +266,7 @@ export function createExecutor(d: ExecutorDeps): CuExecutor & { frame(): Frame |
    * `o.image === false` (bước giữa của batch): vẫn đợi ổn định nhưng KHÔNG mã hoá/trả ảnh.
    */
   const done = async (text: string, maxMs: number = LIMITS.settleMaxMs, o: { expectChange?: boolean; sig?: ActSig; image?: boolean } = {}): Promise<ExecOutcome> => {
+    d.afterInput?.();
     const shot = await settleShot(maxMs);
     let note = "";
     if (shot) {
@@ -427,7 +434,10 @@ export function createExecutor(d: ExecutorDeps): CuExecutor & { frame(): Frame |
 
     async userState(): Promise<UserState> {
       const r = await d.helper.call("state", [], 3000);
-      return { user: r.user === true, secure: r.secure === true, ...(r.maybe === true ? { maybe: true } : {}), ...(r.by === "move" || r.by === "button" || r.by === "keys" ? { by: r.by } : {}) };
+      return {
+        user: r.user === true, secure: r.secure === true, ...(r.maybe === true ? { maybe: true } : {}), ...(r.by === "move" || r.by === "button" || r.by === "keys" ? { by: r.by } : {}),
+        ...(typeof r.idle === "number" ? { idle: r.idle } : {}), ...(typeof r.down === "boolean" ? { down: r.down } : {}),
+      };
     },
 
     async mark(): Promise<void> { await d.helper.call("mark", [], 3000); },
@@ -470,6 +480,7 @@ export function createExecutor(d: ExecutorDeps): CuExecutor & { frame(): Frame |
           const cell = `${Math.floor(p.x / 24)},${Math.floor(p.y / 24)}`;
           if (seen.has(cell) || seen.size >= DRAW_LOOKUPS || (canvas && p.x >= canvas[0]! && p.y >= canvas[1]! && p.x < canvas[2]! && p.y < canvas[3]!)) continue;
           seen.add(cell);
+          d.beforePoint?.(p.x, p.y); // island đang hứng chuột ở đó sẽ che ứng dụng thật (own) và nút dưới nét vẽ lọt qua không xét
           const r = await askAt(p); if (!r || r.own === 1) continue;
           if (r.up === 1) throw elevated(str(r.title), str(r.exe));
           const t = info(r); first ??= t;
@@ -489,14 +500,14 @@ export function createExecutor(d: ExecutorDeps): CuExecutor & { frame(): Frame |
       if (r.up === 1) throw elevated(str(r.title), str(r.exe));
       const t = info(r);
       if (a.type !== "drag") return t;
-      const to = await askAt(toScreen(a.toX, a.toY, false));
+      const to = await askAt(toScreen(a.toX, a.toY)); // dọn cả nơi thả trước khi hỏi
       if (!to || to.own === 1) return t;
       const drop = { exe: str(to.exe).toLowerCase(), windowTitle: str(to.title) };
       return drop.exe && drop.exe !== t.exe ? { ...t, drop } : t;
     },
 
     async exeAt(x: number | null, y: number | null): Promise<string | null> {
-      try { const p = x === null || y === null ? { x: CURSOR, y: CURSOR } : toScreen(x, y, false); const r = await d.helper.call("at", [p.x, p.y], 3000); return r.ok && r.own !== 1 ? str(r.exe).toLowerCase() || null : null; } catch { return null; }
+      try { const p = at(x, y); const r = await d.helper.call("at", [p.x, p.y], 3000); return r.ok && r.own !== 1 ? str(r.exe).toLowerCase() || null : null; } catch { return null; }
     },
 
     async outgoing(intent: "high:send" | "high:delete", hwnd?: number): Promise<string | null> {

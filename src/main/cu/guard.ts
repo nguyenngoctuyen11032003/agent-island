@@ -14,7 +14,11 @@ export class ExecError extends Error {
 }
 
 /** `user`: người dùng rõ ràng giành máy. `maybe`: vừa có đầu vào nhưng chưa rõ (một phím tắt lẻ, vd. gọi trợ lý nói): đợi ngắn rồi hỏi lại. */
-export interface UserState { user: boolean; secure: boolean; maybe?: boolean; /** Dấu hiệu nào: kéo chuột, nhấn nút chuột, hay gõ phím. */ by?: "move" | "button" | "keys" }
+export interface UserState {
+  user: boolean; secure: boolean; maybe?: boolean; /** Dấu hiệu nào: kéo chuột, nhấn nút chuột, hay gõ phím. */ by?: "move" | "button" | "keys";
+  /** Số ms người dùng chưa chạm chuột/phím, và có nút chuột nào đang được giữ: để biết lúc nào hết nhường họ. */
+  idle?: number; down?: boolean;
+}
 
 /** Nơi một hành động sẽ chạm tới, pixel VẬT LÝ. `at: null` = tại con trỏ chuột. */
 export interface PointSpot { at: { x: number; y: number } | null; to?: { x: number; y: number } }
@@ -65,9 +69,9 @@ export interface GuardDeps {
   current(text: string | null): void;
   /** Dấu chỉ vị trí: go = đang tới điểm, wait = thẻ duyệt đang chờ, act = thực thi ngay sau lời gọi này, rest = xong/không làm nữa. Trả ngay, không ai đợi. `name` đã làm sạch, "" khi nhạy cảm. */
   pointer?(phase: "go" | "wait" | "act" | "rest", c?: { action: CuAction; name: string; step?: BatchStep }): void;
-  /** Người dùng chạm máy: người điều khiển phiên tạm dừng + hỏi Tiếp tục/Dừng. */
+  /** Người dùng chạm máy: người điều khiển phiên tạm dừng (trợ lý nhường). */
   userInput(reason: PauseReason): void;
-  /** Đợi người dùng chọn khi phiên đang tạm dừng: "resumed" (Tiếp tục) hay "ended" (Dừng/hết giờ/phiên kết thúc). Hủy `signal` thì trả ngay. Không có → trả "paused" cho model như cũ. */
+  /** Đợi khi phiên đang nhường người dùng: "resumed" (họ ngừng tay hoặc nói thêm) hay "ended" (đã dừng/phiên kết thúc). Hủy `signal` thì trả ngay. Không có → trả "paused" cho model như cũ. */
   resumed?(signal?: AbortSignal): Promise<"resumed" | "ended">;
   /** Dừng cả phiên (desktop bảo mật…). */
   stop(reason: StopReason): void;
@@ -90,6 +94,8 @@ export interface Guard {
   info(): { display: { width: number; height: number } } | null;
   /** Đang có hành động nào được xử lý (đang chạy hoặc xếp hàng) không: bên dò (poll) không được coi helper bận lệnh dài hợp lệ là "chết". */
   busy(): boolean;
+  /** Đơn mới (hay người dùng vừa giao thêm): ngân sách bước/ảnh báo cho model đếm lại từ đầu. */
+  newBudget(): void;
 }
 
 const fail = (code: CuErrorCode, message: string, extra: { retryAfterMs?: number } = {}): CuResult => ({ ok: false, code, message, ...extra });
@@ -152,15 +158,14 @@ const MUTATING = new Set(["move", "click", "mouse_button", "drag", "draw", "scro
 const MAYBE_STEP_MS = 120, MAYBE_MAX_MS = 1500;
 const CANCELLED_MSG = "The request was cancelled (the client disconnected or gave up), so the action was NOT performed.";
 const HOLD_ALT = "Use left_click, left_click_drag or draw, or put left_mouse_down, mouse_move and left_mouse_up together in one batch.";
-const HOLD_MSG = `Holding the mouse button cannot wait for the user's approval between steps (clicking the approval card would drop the drag in the wrong place). Nothing was done. ${HOLD_ALT}`;
-const PAUSE_MSG = "The user touched the mouse or keyboard, so the session is paused until they choose Continue or Stop. Do not retry; tell the user you are waiting for them.";
-const RESUMED_MSG = "The user took over the mouse or keyboard for a moment and has now chosen Continue, so you may carry on with the task. The action that was interrupted was NOT performed. They may have changed something on screen or sent you new instructions: take a screenshot first, follow anything new they said, then continue from what you see.";
-/** Chỉ đọc màn hình/cửa sổ: sau khi người dùng chọn Tiếp tục thì chạy luôn được (chưa từng dựa vào trạng thái trước lúc tạm dừng). */
+const HOLD_MSG = `Holding the mouse button cannot wait for the user's approval between steps (clicking the approval prompt would drop the drag in the wrong place). Nothing was done. ${HOLD_ALT}`;
+const PAUSE_MSG = "The user is using the mouse or keyboard, so computer control is yielding to them: this action was NOT performed. It resumes by itself once they have been idle for a few seconds. Do not work around it and do not retry right away.";
+const RESUMED_MSG = "The user used the mouse or keyboard for a moment, so you yielded to them; they are now idle (or sent you new instructions) and you may carry on without asking. The action that was interrupted was NOT performed. They may have changed something on screen: take a screenshot first, follow anything new they said, then continue from what you see.";
+/** Chỉ đọc màn hình/cửa sổ: sau khi hết nhường người dùng thì chạy luôn được (chưa từng dựa vào trạng thái trước lúc tạm dừng). */
 const READ_ONLY = new Set<CuAction["type"]>(["screenshot", "cursor_position", "zoom", "list_windows", "ui_elements", "read_text", "wait_for", "wait"]);
 const GONE_MSG: Record<string, string> = {
   "no-session": "No computer-control session is active (it was stopped, or was never opened). Do not retry; tell the user in one sentence. Asking again opens a new one, or they can start it in Agent Island.",
   stopped: "The computer-control session was stopped by the user or by a safety rule. Do not retry; tell the user.",
-  expired: "The computer-control session has expired. Do not retry; tell the user (asking again opens a new one, or they can start it in Agent Island).",
   paused: PAUSE_MSG,
 };
 
@@ -196,7 +201,7 @@ export function createGuard(d: GuardDeps): Guard {
   /** Cổng phiên: null nếu được chạy tiếp, ngược lại là kết quả lỗi. */
   function sessionGate(sess: CuSession | null, label: string, base: () => Pick<CuAuditRecord, "ts" | "sid" | "seq">): CuResult | null {
     if (!sess) return fail("no-session", GONE_MSG["no-session"]!);
-    const gate = sess.canExecute(d.now());
+    const gate = sess.canExecute();
     if (!gate.ok) {
       d.audit({ sensitive: false, ...base(), type: "session", risk: "low", decision: "paused", ok: false, summary: `${label}: ${gate.code}`, code: gate.code });
       return fail(gate.code === "no-session" ? "no-session" : gate.code, GONE_MSG[gate.code]!);
@@ -309,7 +314,7 @@ export function createGuard(d: GuardDeps): Guard {
         // Phiên có thể đã dừng/tạm dừng trong lúc chờ.
         return verdict === "timeout" ? fail("approval-timeout", "The user did not answer in time, so the action was NOT performed (no answer counts as a refusal). Ask the user before trying again.") : fail("denied", "The user denied this action. Do not repeat it; ask the user what to do instead.");
       }
-      const again = sess.canExecute(d.now());
+      const again = sess.canExecute();
       if (!again.ok) { audit("paused", false, again.code); return fail(again.code === "no-session" ? "no-session" : again.code, GONE_MSG[again.code]!); }
       how = "approved";
       await d.executor.mark().catch(() => { /* helper chết: userState báo sau */ });
@@ -356,7 +361,7 @@ export function createGuard(d: GuardDeps): Guard {
     if (!slot.ok && slot.retryAfterMs <= RATE_WAIT_MAX_MS) {
       d.current(a.now);
       await d.sleep(slot.retryAfterMs + 5);
-      const again = sess.canExecute(d.now());
+      const again = sess.canExecute();
       if (!again.ok) { audit("paused", false, again.code); d.current(null); return fail(again.code === "no-session" ? "no-session" : again.code, GONE_MSG[again.code]!); }
       if (o.signal?.aborted) return cancelled();
       slot = d.limiter.acquire(d.now(), cost);
@@ -375,7 +380,7 @@ export function createGuard(d: GuardDeps): Guard {
         await d.sleep(MAYBE_STEP_MS);
         us = await read();
       }
-      const still = sess.canExecute(d.now());
+      const still = sess.canExecute();
       if (!still.ok) { d.limiter.release(slot.at, cost); audit("paused", false, still.code); d.current(null); return fail(still.code, GONE_MSG[still.code]!); }
       if (us.secure) { d.limiter.release(slot.at, cost); d.stop("secure-desktop"); audit("blocked", false, "secure-desktop"); return fail("secure-desktop", "A secure desktop (UAC / lock screen) is showing; the session was stopped. Tell the user."); }
       if (us.user) { holding = false; d.limiter.release(slot.at, cost); audit("paused", false, "user-input"); d.userInput("user-input"); d.current(null); return fail("paused", PAUSE_MSG); }
@@ -457,7 +462,7 @@ export function createGuard(d: GuardDeps): Guard {
             d.audit({ sensitive: false, ...base(), type: "batch", risk: "medium", decision: verdict === "timeout" ? "approval-timeout" : "denied", ok: false, summary, code: verdict === "timeout" ? "approval-timeout" : "denied" });
             return verdict === "timeout" ? fail("approval-timeout", "The user did not answer in time, so NOTHING was done (no answer counts as a refusal). Ask the user before trying again.") : fail("denied", "The user denied this batch of actions; nothing was done. Do not repeat it; ask the user what to do instead.");
           }
-          const again = sess.canExecute(d.now());
+          const again = sess.canExecute();
           if (!again.ok) return fail(again.code === "no-session" ? "no-session" : again.code, GONE_MSG[again.code]!);
           await d.executor.mark().catch(() => { /* helper chết */ });
           // F13: đọc lại cửa sổ đích sau khi duyệt; đổi sang ứng dụng khác thì hỏi lại một lần.
@@ -488,7 +493,7 @@ export function createGuard(d: GuardDeps): Guard {
     return fail("failed", "Empty batch.");
   }
 
-  /** D-F9: đếm bước/ảnh của phiên và gắn dòng ngân sách vào kết quả. Bị từ chối vì kẹt/hủy/không phiên thì không tốn bước. */
+  /** D-F9: đếm bước/ảnh của MỘT đơn (phiên mở mãi nên đơn kế đếm lại: `newBudget`) và gắn dòng ngân sách vào kết quả. Bị từ chối vì kẹt/hủy/không phiên thì không tốn bước. */
   let used: { sid: string; steps: number; images: number } | null = null;
   function withBudget(tool: unknown, args: unknown, res: CuResult): CuResult {
     const limits = d.budget?.();
@@ -498,7 +503,7 @@ export function createGuard(d: GuardDeps): Guard {
     const free = !res.ok && (res.code === "stuck" || res.code === "cancelled" || res.code === "no-session");
     if (!free) used.steps += stepCost(tool, args);
     if (res.ok && res.image) used.images++;
-    const line = budgetStatus({ steps: used.steps, images: used.images, elapsedMs: Math.max(0, d.now() - sess.startedAt), totalMs: Math.max(1, sess.expiresAt - sess.startedAt) }, limits).line;
+    const line = budgetStatus({ steps: used.steps, images: used.images }, limits).line;
     return res.ok ? { ...res, text: `${res.text}\n${line}` } : { ...res, message: `${res.message} ${line}` };
   }
 
@@ -507,12 +512,12 @@ export function createGuard(d: GuardDeps): Guard {
     const sess = d.session();
     const base = (): Pick<CuAuditRecord, "ts" | "sid" | "seq"> => ({ ts: d.now(), sid: (sess?.id ?? "-").slice(0, 8), seq: ++seq });
 
-    // 1. Phiên. Đang tạm dừng: GIỮ lời gọi tới khi người dùng chọn, để trợ lý làm tiếp được sau khi họ bấm Tiếp tục (trả lỗi ngay thì model kết thúc việc, bấm Tiếp tục cũng vô ích).
+    // 1. Phiên. Đang tạm dừng: GIỮ lời gọi tới khi người dùng ngừng tay, để trợ lý làm tiếp được (trả lỗi ngay thì model kết thúc việc).
     let afterPause = false;
-    if (sess && d.resumed && !sess.canExecute(d.now()).ok && sess.state === "paused") {
+    if (sess && d.resumed && !sess.canExecute().ok && sess.state === "paused") {
       const v = await d.resumed(signal);
       // "ended" mà phiên vẫn mở và hết tạm dừng = việc đã giao lời gọi này đã xong (phiên nghỉ): không được chạy nó nữa.
-      if (signal?.aborted || (v === "ended" && sess.canExecute(d.now()).ok)) return fail("cancelled", CANCELLED_MSG);
+      if (signal?.aborted || (v === "ended" && sess.canExecute().ok)) return fail("cancelled", CANCELLED_MSG);
       afterPause = v === "resumed";
     }
     if (afterPause) holding = false; // lúc tạm dừng mọi nút đã được nhả
@@ -527,18 +532,19 @@ export function createGuard(d: GuardDeps): Guard {
       return fail("resumed", RESUMED_MSG);
     }
     const res = parsed.action.type === "batch" ? await runBatch(sess, parsed.action.steps, base, signal) : await runAction(sess, parsed.action, { image: true, blanket: false, ...(signal ? { signal } : {}) });
-    // Người dùng giành máy giữa chừng: đợi họ chọn rồi mới trả lời, cùng lý do như trên.
+    // Người dùng giành máy giữa chừng: đợi họ ngừng tay rồi mới trả lời, cùng lý do như trên.
     if (res.ok || res.code !== "paused" || !d.resumed) return res;
     const v = await d.resumed(signal);
     if (signal?.aborted) return fail("cancelled", CANCELLED_MSG);
     if (v === "resumed") return fail("resumed", res.message.replace(PAUSE_MSG, RESUMED_MSG));
-    const end = sess.canExecute(d.now());
+    const end = sess.canExecute();
     return end.ok || end.code === "no-session" || end.code === "paused" ? fail("stopped", res.message.replace(PAUSE_MSG, GONE_MSG.stopped!)) : fail(end.code, res.message.replace(PAUSE_MSG, GONE_MSG[end.code]!));
   }
 
   return {
     info() { const i = d.executor.info?.(); return i ? { display: { width: i.width, height: i.height } } : null; },
     busy: () => active > 0,
+    newBudget() { used = null; },
     handle(tool, args, signal) {
       active++;
       const go = () => run(tool, args, signal).then((res) => withBudget(tool, args, res));

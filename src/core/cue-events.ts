@@ -100,7 +100,7 @@ export function createCueWatch(center: Pick<CueCenter, "raise" | "settle">, d: C
       stopAt = stop.at;
       if (d.now() - stop.at > FRESH_MS) return;
       if (stop.reason === "error" || stop.reason === "helper-died") center.raise({ cue: "error", key: `cu:${stop.at}` });
-      else if (stop.reason === "expired" || stop.reason === "secure-desktop") center.raise({ cue: "stopped", key: `cu:${stop.at}` });
+      else if (stop.reason === "secure-desktop") center.raise({ cue: "stopped", key: `cu:${stop.at}` });
     },
 
     /** Thẻ xác nhận hành động trong chat (chat:event). */

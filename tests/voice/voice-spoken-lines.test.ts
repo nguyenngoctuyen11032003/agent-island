@@ -4,7 +4,7 @@ import { containsApprovalPhrase } from "../../src/core/voice-approval";
 import { cardReply } from "../../src/core/voice-intent";
 import assistant from "../../src/renderer/i18n/assistant";
 
-const SPOKEN = ["voiceCardAsk", "voiceCardDanger", "voiceCardButton", "voiceCardResume", "voiceAllowed", "voiceUnclear", "voiceDone", "voiceSkipped", "tapEach", "tapAgent", "openAppAskSay"] as const;
+const SPOKEN = ["voiceCardAsk", "voiceCardDanger", "voiceCardButton", "voiceAllowed", "voiceUnclear", "voiceDone", "voiceSkipped", "tapEach", "tapAgent", "openAppAskSay"] as const;
 
 describe("câu đọc to về thẻ", () => {
   for (const lang of ["vi", "en"] as const) {
