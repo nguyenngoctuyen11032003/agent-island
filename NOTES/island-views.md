@@ -53,6 +53,22 @@ Luật 11.1 được cưỡng chế và có test thuộc tính (3000+ đầu và
 - Trễ chống nhấp nháy: quét chỗ trống tăng rồi giảm chỉ đổi trạng thái đúng 2 lần.
 - `swap` (người dùng bấm bong bóng phụ) đổi chính/phụ nhưng không bao giờ hạ việc khẩn xuống dưới việc thường.
 
+### Nội dung viên thu gọn (`src/core/pill-compose.ts`)
+
+Chỉ là trình bày: trọng tài, DND, hồ sơ và âm báo không đổi. `composePill` chọn cái gì vào viên chính, cái gì vào bong bóng phụ; `pillPair` đưa cặp đó cho `chooseView` (luật 10), `PillBubbles` vẽ khi tách, `Pill` vẽ khi gộp.
+
+| Phần | Luật |
+| --- | --- |
+| Viên chính | cái đầu tiên có: việc khẩn (mức 4) > cuộc gọi > việc khác mức 3 (lời nhắc đến giờ) > đồng hồ > việc khác từ mức 2 và không thấp hơn "cần bạn" > agent cần bạn > nhạc > việc khác mức 1 (bản cập nhật, tin chờ) > agent chạy/xong |
+| Bong bóng phụ | cái đầu tiên có, trừ cái đã làm chính: nhạc > đồng hồ > dấu agent (tối đa hai: cần bạn > đang chạy > đã xong) > việc khác |
+| Kèm viên chính | mọi dấu agent mà phụ không vẽ, chip hộp thư, `+k` cho việc không vẽ ở đâu; khi tách thêm vòng phiên chưa giao việc và chấm ghi âm |
+| Trăng DND | chỉ khi đang DND và viên chính không phải cuộc gọi hay phiên tập trung |
+| Huy hiệu hồ sơ | ẩn khi viên chính là cuộc gọi hoặc đồng hồ |
+| Nhạc | đang phát thì luôn hiện, kể cả khi trọng tài đã lọc (DND, hồ sơ chỉ hiện đồng hồ); ẩn khi module nhạc tắt hoặc hồ sơ ẩn island; hồ sơ che nội dung riêng thì không hiện tên bài |
+| Tách | có phụ, `ui.bubbles` bật, đủ chỗ, không chỉ có chip; tắt `ui.bubbles` thì mọi thứ nằm trong một viên |
+
+Nút ⏯ ⏭ đi theo nhạc (ở viên chính hoặc bong bóng). Bấm bìa trong bong bóng phụ thì đổi chỗ; bấm dấu agent thì mở trang Agent. Bong bóng phụ rộng 40 tới `BUBBLE.secondaryMax` (168), khi đang mở nút thì theo nội dung.
+
 ### Kích thước đích `viewSize(view, content)` (px)
 
 Mọi cạnh chia hết cho 4; medium/expanded chia hết cho 8. Ngoại lệ có chủ đích: pill cao 36 (giữ diện mạo hiện có). Không bao giờ vượt `widthAvailable`; `r ≤ min(w,h)/2`.
@@ -64,7 +80,7 @@ Mọi cạnh chia hết cho 4; medium/expanded chia hết cho 8. Ngoại lệ c�
 | medium (một dòng) | 384 | 48 | 24 |
 | medium (`panel`: xin quyền…) | 464 (cùng nấc expanded: bấm mở ra không đổi bề rộng) | 128–336 theo nội dung, lên 8 | 28 |
 | expanded | 464 (`wide`: 600) | 152–464 theo nội dung (`wide`: tới 680 và ≤ 72% chiều cao màn hình), lên 8 | 32 |
-| bubbles | bong bóng chính 72–224 + khe 8 + bong bóng phụ 40 | 40 | 20 |
+| bubbles | bong bóng chính 72–224 + khe 8 + bong bóng phụ 40–168 | 40 | 20 |
 
 So với `App.tsx` hiện tại: bề rộng 380/460 thành 384/464, cao 46 thành 48, 468 thành 464, 340 thành 336 (lưới 8 điểm). Chênh tối đa 4 px.
 

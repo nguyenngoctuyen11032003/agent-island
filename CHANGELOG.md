@@ -6,6 +6,15 @@
 
 ## [Chưa phát hành]
 
+### Viên thuốc dài thì tách đôi, nhạc luôn có mặt (2026-12-25)
+
+Mới kiểm bằng test tự động và ảnh dựng từ harness; **chưa kiểm trên app đang chạy**.
+
+- **Tách đôi thay vì kéo dài** (cần bật bong bóng): việc chính ở viên trái; nhạc, đồng hồ hoặc dấu agent sang bong bóng tròn bên phải, mỗi thứ một icon.
+- **Đang phát nhạc thì luôn thấy**, kể cả lúc tập trung, hẹn giờ hay Không làm phiền; rê chuột vào vẫn có nút phát/dừng và bài kế.
+- Sửa bong bóng có icon bị cắt mép.
+- Dấu "đã xong" không còn bị phiên đang chạy đẩy mất; lời nhắc đến giờ không bị đồng hồ che; thông báo bản cập nhật không giành chỗ của "agent cần bạn" hay bài hát; chấm ghi âm không đè lên bong bóng phụ.
+
 ### Trợ lý làm luôn, chỉ hỏi việc nguy hiểm, duyệt bằng giọng, thẻ gọn (2026-12-24)
 
 Đổi chính sách theo yêu cầu của chủ máy. Mới kiểm bằng test tự động; **chưa kiểm trên app đang chạy, chưa kiểm bằng micro thật, chưa xem thẻ mới bằng mắt**.

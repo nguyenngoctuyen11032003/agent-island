@@ -51,6 +51,8 @@ export const BUBBLE = {
   /** Cao bằng viên thuốc (36 ở cỡ chữ 100%); cỡ chữ lớn thì người gọi truyền `bubbleH`. Phụ và "chính chỉ có hình" là hình tròn cùng cỡ. */
   h: 36,
   secondary: 36,
+  /** Bong bóng phụ rộng nhất: viên ngắn chứa hai dấu agent, ảnh bìa + ⏯ ⏭, hoặc ảnh bìa + chữ báo âm lượng khi cuộn (139 px). Theo cỡ chữ như chiều cao. */
+  secondaryMax: 168,
   /** Bong bóng chính chỉ có hình tròn (vòng đếm agent). */
   round: 36,
   gap: 8,
@@ -136,6 +138,8 @@ export interface ViewContent {
   naturalW?: number;
   /** Bề rộng tự nhiên đã đo của bong bóng phụ (mặc định hình tròn). */
   secondaryW?: number;
+  /** Phần không co được của bong bóng chính (đồng hồ, dấu agent, thư...): trần bề rộng nới theo nó. */
+  fixedW?: number;
   /** Chiều cao bong bóng = chiều cao viên thuốc theo cỡ chữ (mặc định, và tối thiểu, BUBBLE.h). */
   bubbleH?: number;
   /** pill đang có hoạt động (rộng tối thiểu lớn hơn pill rỗng). */
@@ -272,9 +276,13 @@ export function viewSize(view: IslandView, content: ViewContent = {}): ViewSize 
     }
     case "bubbles": {
       const h = Math.max(BUBBLE.h, finite(content.bubbleH, BUBBLE.h));
-      const sec = clamp(ceilTo(finite(content.secondaryW, h), 4), h, Math.max(h, BUBBLE.primaryMin));
+      // Chữ lớn (bong bóng cao hơn) thì trần bề rộng cũng lớn theo, không cắt mất phần kèm.
+      const max = (v: number) => floorTo((v * h) / BUBBLE.h, 8);
+      const sec = clamp(ceilTo(finite(content.secondaryW, h), 4), h, Math.max(h, max(BUBBLE.secondaryMax)));
       const room = Number.isFinite(avail) ? avail - BUBBLE.gap - sec : Infinity;
-      const prim = finite(content.naturalW, BUBBLE.primaryDefault) <= h ? h : clamp(ceilTo(clamp(finite(content.naturalW, BUBBLE.primaryDefault), BUBBLE.primaryMin, BUBBLE.primaryMax), 8), BUBBLE.primaryMin, Math.max(BUBBLE.primaryMin, floorTo(Math.min(room, BUBBLE.primaryMax), 8)));
+      // Phần không co được (đồng hồ, dấu agent, thư...) rộng hơn trần thì trần theo nó: chỉ chữ được cắt "...".
+      const primMax = Math.max(max(BUBBLE.primaryMax), ceilTo(finite(content.fixedW, 0), 8));
+      const prim = finite(content.naturalW, BUBBLE.primaryDefault) <= h ? h : clamp(ceilTo(clamp(finite(content.naturalW, BUBBLE.primaryDefault), BUBBLE.primaryMin, primMax), 8), BUBBLE.primaryMin, Math.max(BUBBLE.primaryMin, floorTo(Math.min(room, primMax), 8)));
       s = { w: prim + BUBBLE.gap + sec, h, r: h / 2 };
       break;
     }
