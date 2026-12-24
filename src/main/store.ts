@@ -146,6 +146,13 @@ export class SessionStore {
     this.changed(before);
   }
 
+  /** Nguồn không phải hook (phiên đám mây) xác nhận phiên vẫn đang chạy/chờ: chỉ dời mốc "còn sống". */
+  touch(id: string, ts: number) {
+    const s = this.sessions.get(id);
+    if (!s || s.state === "ended" || ts <= s.lastEventAt) return;
+    this.sessions.set(id, { ...s, lastEventAt: ts });
+  }
+
   setStats(id: string, stats: Partial<Session["stats"]>) {
     const s = this.sessions.get(id);
     if (!s) return;

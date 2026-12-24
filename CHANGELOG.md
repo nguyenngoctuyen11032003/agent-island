@@ -6,6 +6,12 @@
 
 ## [Chưa phát hành]
 
+### Island hiện đủ mọi agent (2026-12-24)
+
+- **Phiên đám mây của app Claude** (tab Chat và Cowork) giờ có trên island: đang chạy, đang chờ bạn, vừa xong. Island đọc bộ nhớ đệm cục bộ của app Claude, chỉ lấy tên, trạng thái, thời điểm, mã phiên và thư mục; không ghi log, không gửi đi. Bấm vào phiên thì mở app Claude.
+- **Phiên trên máy đang mở sẵn** (VS Code, terminal) hiện ngay cả khi chưa gửi hook nào: mở trước khi bật island, hoặc đang đứng chờ.
+- **Giới hạn:** phiên đám mây không có chi tiết lệnh đang chạy và không duyệt quyền từ island được; app Claude phải đang mở. Định dạng đệm không được Anthropic công bố, bản cập nhật app Claude có thể làm mất tính năng này. Phiên đám mây của tab Code chưa được đọc. Trạng thái "đang chờ bạn" và "vừa xong" của phiên đám mây mới kiểm bằng dữ liệu giả.
+
 ### Viên thuốc, nút nhạc và icon thông báo (2026-12-24)
 
 - **Nút nhạc chỉ hiện khi rê vào nhịp sóng**, cuộn ra cạnh tên bài, nút 30 px không xê dịch khi nhấn. Lúc nghỉ viên không còn khoảng trống giữa ảnh bìa và nhịp.
