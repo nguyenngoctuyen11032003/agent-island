@@ -1,7 +1,7 @@
 import { app, ipcMain, screen, shell } from "electron";
 import { prewarmFocus } from "../../platform";
 import type { Decision } from "../permissions";
-import { islandShapeOn, setIslandShape, setIslandTall } from "../window";
+import { islandShapeOn, setIslandLeash, setIslandShape, setIslandTall } from "../window";
 import { alive } from "../integrate";
 import { saveNote, defaultNotesDir } from "../modules/notes";
 import { broker, ctx, modOn, mods, store } from "./context";
@@ -20,6 +20,8 @@ export function registerCoreIpc() {
     const ok = r === null || (typeof r === "object" && r !== null && ["left", "top", "right", "bottom"].every((k) => typeof (r as Record<string, unknown>)[k] === "number"));
     if (ok) setIslandShape(ctx.island, r as { left: number; top: number; right: number; bottom: number } | null);
   });
+  // Điểm neo sau khi khung đổi cỡ (null = gỡ): pointer-watch không báo rời khi chuột còn đứng quanh đó. Xem core/shrink-linger.ts.
+  h("island:leash", (_e, l: unknown) => setIslandLeash(l));
   // Vị trí con trỏ thật (DIP, toạ độ màn hình): renderer xét lại vùng hit khi island đổi cỡ dưới con trỏ đứng yên (không có mousemove).
   // refresh=true: nếu con trỏ nằm trong cửa sổ island thì bơm một mouseMove tại đúng chỗ đó vào renderer (không dịch con trỏ thật) để Chromium
   // cập nhật :hover cho nút vừa hiện/di chuyển dưới con trỏ (hoạt ảnh transform không tự làm mới hover; đo: có lần tới 884 ms mới có hover).

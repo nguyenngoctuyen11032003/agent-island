@@ -5,6 +5,8 @@ import { join } from "node:path";
 import type { Settings } from "./settings";
 import { contentAlignOf, normalizePrefs } from "../core/placement";
 import { HIT_EXIT_PAD } from "../core/hit-zone";
+import type { ShapeRect } from "../core/island-shape";
+import { ShrinkLinger, type Leash } from "../core/shrink-linger";
 import { secureWebPreferences } from "./security/web-prefs";
 
 export const WIN_W = 560;
@@ -99,9 +101,11 @@ export const WIN_TALL_H = 820;
  * Ngoài vùng hình dạng, chuột xuyên qua ở mức hệ điều hành. rect = null: trả về chế độ cũ (Orb/ẩn dùng bật/tắt xuyên chuột).
  */
 let shapeOn = false;
-let shapeRect: { left: number; top: number; right: number; bottom: number } | null = null;
+let shapeRect: ShapeRect | null = null;
+/** Điểm neo con trỏ sau khi khung đổi cỡ: chỉ dùng để dò con trỏ rời, không nới hình dạng cửa sổ (không chặn cú bấm). */
+const linger = new ShrinkLinger();
 export function islandShapeOn(): boolean { return shapeOn; }
-export function setIslandShape(win: BrowserWindow, rect: { left: number; top: number; right: number; bottom: number } | null): void {
+export function setIslandShape(win: BrowserWindow, rect: ShapeRect | null): void {
   if (win.isDestroyed()) return;
   if (!rect || !Number.isFinite(rect.left + rect.top + rect.right + rect.bottom)) {
     // Đang có hình dạng mà bỏ đi (Orb, viên thuốc xuyên chuột): trả về xuyên chuột, renderer bật lại khi con trỏ vào.
@@ -109,6 +113,7 @@ export function setIslandShape(win: BrowserWindow, rect: { left: number; top: nu
     if (shapeOn) win.setIgnoreMouseEvents(true, { forward: true });
     shapeOn = false;
     shapeRect = null;
+    linger.clear();
     win.setShape([{ x: 0, y: 0, width: WIN_TALL_W, height: WIN_TALL_H }]);
     return;
   }
@@ -133,6 +138,20 @@ export function islandHitBounds(win: BrowserWindow): { x: number; y: number; wid
   if (!shapeOn || !shapeRect) return b;
   const x = Math.floor(shapeRect.left - HIT_EXIT_PAD), right = Math.ceil(shapeRect.right + HIT_EXIT_PAD);
   return { x: b.x + x, y: b.y, width: right - x, height: Math.ceil(shapeRect.bottom + HIT_EXIT_PAD) };
+}
+
+/** Renderer báo/gỡ điểm neo (core/shrink-linger.ts). Dữ liệu không đúng dạng coi như gỡ. */
+export function setIslandLeash(leash: unknown): void {
+  const l = leash as Partial<Leash> | null | undefined, f = l?.frame;
+  const ok = !!f && [l.x, l.y, f.left, f.top, f.right, f.bottom].every((n) => Number.isFinite(n));
+  linger.set(ok ? (l as Leash) : null);
+}
+
+/** pointer-watch: con trỏ (toạ độ màn hình) đã ra ngoài vùng island nhưng vẫn được điểm neo giữ lại? */
+export function islandPointerHeld(win: BrowserWindow, p: { x: number; y: number }): boolean {
+  if (!shapeOn) return false;
+  const b = win.getBounds();
+  return linger.keeps(p.x - b.x, p.y - b.y);
 }
 
 /** Giữ để tương thích: cỡ cửa sổ không đổi theo tab nữa. */

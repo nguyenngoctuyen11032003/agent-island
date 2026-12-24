@@ -18,6 +18,12 @@
 - **Trả lời thẻ bằng giọng:** "đồng ý" hoặc "thôi". Gửi, xóa, trả tiền phải nói kèm loại việc ("đồng ý gửi", "đồng ý xóa", "đồng ý mua"). Thẻ mật khẩu, UAC, bảo mật, thẻ quyền nguy hiểm và công cụ ngoài có gửi/xóa chỉ bấm nút. App không tự mở mic cho thẻ mở phiên và thẻ nguy hiểm mà một tiếng "đồng ý" trơn là đủ.
 - **Nghe và hiểu:** câu nghe không chắc (nhỏ, xa, đoán, dài bất thường) không tự làm mà để thẻ và nói rõ; tên gọi chung ("mở trình duyệt") mở đúng ứng dụng; người thực hiện nhận thêm câu bạn nói trước đó và phần trợ lý diễn giải.
 - **Thẻ Điều khiển máy gọn:** rộng 320, bỏ viền đen, thanh phiên thấp hơn.
+### Khung bung co đúng theo nội dung
+
+- **Hết khoảng đen:** đổi từ trang cao (Tập trung, Agent) sang trang thấp hơn (Clipboard, Ghi chú, Hệ thống, Kệ, chế độ làm việc) thì khung co theo, không giữ chiều cao trang trước. Đóng popover hồ sơ cũng co ngay.
+- **Island không tự thu khi dock tụt khỏi chuột:** chuột đứng yên (hay đang đi lên khung) thì island vẫn mở; đưa chuột đi chỗ khác mới thu. Chỗ chuột đứng không bị chặn cú bấm.
+- **Bấm tab dồn dập không còn đứng hình:** trước đây trang cũ có lúc mờ hẳn rồi kẹt, để lại khung trống dù dock đã sáng nút mới.
+- **Chế độ làm việc:** nhật ký lấp đúng phần còn trống và cuộn bên trong; khung rộng không còn đẩy "Sao chép nhật ký" / "Việc mới" ra ngoài.
 
 ### Viên thuốc, bảng mở rộng, phản hồi bấm và agent (2026-12-24)
 

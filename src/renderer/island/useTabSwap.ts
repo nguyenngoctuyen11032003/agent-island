@@ -21,6 +21,8 @@ export function useTabSwap<V extends string>(view: V, live: boolean): { page: V;
     if (!leaving) return;
     const tm = setTimeout(() => setHeld(target.current), TAB_OUT_MS);
     return () => clearTimeout(tm);
-  }, [leaving]);
+    // `held` trong deps: hẹn giờ vừa đổi trang mà cùng lượt dựng đó người dùng đã bấm tiếp thì `leaving` vẫn true, phải hẹn lại,
+    // nếu không trang cũ kẹt ở trạng thái mờ (khung trống) dù dock đã sáng nút mới. `view` không nằm trong deps: bấm dồn không đẩy lùi hẹn.
+  }, [leaving, held]);
   return { page, leaving };
 }
