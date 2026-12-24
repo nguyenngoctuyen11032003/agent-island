@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  PHASE_MS, PHASE_MS_REDUCED, initialPhase, isTimedPhase, isWindowPhase, phaseMs, phaseReduce, phaseView,
+  PHASE_MS, PHASE_MS_APART, PHASE_MS_REDUCED, initialPhase, isTimedPhase, isWindowPhase, phaseMs, phaseReduce, phaseView,
   type OrbPhase, type PhaseEvent, type PhaseState,
 } from "../../src/renderer/orb/phase";
 
@@ -135,5 +135,17 @@ describe("phaseView & thời lượng", () => {
     expect(phaseMs("orb", false)).toBe(0);
     expect(phaseMs("entering", false)).toBe(0);
     for (const p of ["shrink", "fadeout", "leaving", "grow"] as const) expect(isTimedPhase(p)).toBe(true);
+  });
+  it("không liền mạch: khung mờ ngay trong lúc co, bước co ngắn và không chờ thêm ở fadeout (Orb hiện nhanh sau phím tắt)", () => {
+    const apart: PhaseState = { phase: "shrink", want: "orb", windowed: false, seamless: false };
+    expect(phaseView(apart).frameGone).toBe(true);
+    expect(phaseView({ ...apart, seamless: true }).frameGone).toBe(false);
+    expect(phaseMs("shrink", false, false)).toBe(PHASE_MS_APART.shrink);
+    expect(phaseMs("shrink", false, false)).toBeLessThan(PHASE_MS.shrink);
+    expect(phaseMs("fadeout", false, false)).toBe(0);
+    // Liền mạch và giảm chuyển động giữ nguyên nhịp cũ.
+    expect(phaseMs("shrink", false, true)).toBe(PHASE_MS.shrink);
+    expect(phaseMs("fadeout", true, false)).toBe(PHASE_MS_REDUCED.fadeout);
+    expect(phaseMs("leaving", false, false)).toBe(PHASE_MS.leaving);
   });
 });

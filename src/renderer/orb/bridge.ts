@@ -38,14 +38,47 @@ export function onOrbSpot(cb: (s: OrbSpot) => void): () => void {
   return raw()?.on?.("spot", (d) => { const r = rec(d), s = r ? asSpot(r) : undefined; if (s) cb(s); }) ?? (() => undefined);
 }
 
-/** Thu cửa sổ về cỡ orb tại neo `a`; `chat`: rộng thêm để chứa bong bóng phụ đề. ok=false: không có cầu nối / main từ chối / quá hạn. */
-export async function orbEnter(a: OrbAnchor, chat = false): Promise<{ ok: true; anchor: OrbAnchor; spot?: OrbSpot } | { ok: false }> {
+/**
+ * Đợi renderer THẬT SỰ nhận cỡ cửa sổ mới. Lời đáp IPC của main (đã setBounds) và sự kiện đổi cỡ khung nhìn đi hai đường khác nhau: lời đáp tới trước thì
+ * trong một hai khung hình giao diện còn dàn theo cỡ cũ bên trong cửa sổ đã đổi cỡ (Orb/viên thuốc lệch chỗ rồi nhảy về). `ok()` đúng (hoặc quá `maxMs`)
+ * thì chờ thêm một khung hình cho bố cục mới được vẽ rồi mới xong.
+ */
+export function viewportSettled(ok: () => boolean, maxMs = 260): Promise<void> {
+  return new Promise((res) => {
+    if (typeof window === "undefined") { res(); return; }
+    let over = false;
+    const finish = () => {
+      if (over) return;
+      over = true;
+      clearTimeout(cap);
+      window.removeEventListener("resize", check);
+      // rAF không chạy khi cửa sổ bị ẩn: hẹn giờ dự phòng.
+      let done = false;
+      const end = () => { if (!done) { done = true; res(); } };
+      if (typeof requestAnimationFrame === "function") requestAnimationFrame(end);
+      setTimeout(end, 60);
+    };
+    const check = () => { let v = true; try { v = ok(); } catch { /* coi như xong */ } if (v) finish(); };
+    const cap = setTimeout(finish, maxMs);
+    window.addEventListener("resize", check);
+    check();
+  });
+}
+/** Khung nhìn đã ở cỡ `s` (lệch ≤ 2 px do làm tròn DPI). */
+export const viewportIs = (s: { w: number; h: number }): boolean => Math.abs(window.innerWidth - s.w) <= 2 && Math.abs(window.innerHeight - s.h) <= 2;
+
+/** Thu cửa sổ về cỡ orb tại neo `a`; `chat`: rộng thêm để chứa bong bóng phụ đề. ok=false: không có cầu nối / main từ chối / quá hạn. `size`: cỡ cửa sổ main vừa đặt. */
+export async function orbEnter(a: OrbAnchor, chat = false): Promise<{ ok: true; anchor: OrbAnchor; spot?: OrbSpot; size?: { w: number; h: number } } | { ok: false }> {
   const b = raw();
   if (!b) return { ok: false };
   const r = rec(await (chat ? timeout(b.invoke("enter", a, { chat: true })) : timeout(b.invoke("enter", a))));
   if (!r || r.ok !== true) return { ok: false };
   const spot = chat ? asSpot(r) : undefined;
-  return spot ? { ok: true, anchor: parseAnchor(r.anchor), spot } : { ok: true, anchor: parseAnchor(r.anchor) };
+  const bd = rec(r.bounds), fin = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v > 0;
+  const out: { ok: true; anchor: OrbAnchor; spot?: OrbSpot; size?: { w: number; h: number } } = { ok: true, anchor: parseAnchor(r.anchor) };
+  if (spot) out.spot = spot;
+  if (bd && fin(bd.width) && fin(bd.height)) out.size = { w: bd.width, h: bd.height };
+  return out;
 }
 export async function orbLeave(): Promise<boolean> {
   const b = raw();

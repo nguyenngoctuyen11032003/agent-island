@@ -27,6 +27,10 @@
   transform-origin: 50% 0;
   will-change: transform;
 }
+/* `clip` chứ không `hidden`: hộp `hidden` vẫn là vùng CUỘN ĐƯỢC bằng mã (focus() / scrollIntoView của một phần tử bên trong), mà khung luôn có phần tràn
+   (lớp ánh sáng kính inset âm, nội dung cũ đang mờ đi, cây trợ lý giữ dưới đĩa orb). Bị cuộn vài px thì nội dung lệch khỏi nền và ở lại như thế sau khi thu
+   về viên thuốc. `div.` để thắng `.island.expanded { overflow: hidden }` của island.css. */
+.iv-frame > div.iv-clip { overflow: clip; }
 .iv-bg {
   position: absolute;
   inset: 0;
@@ -44,6 +48,12 @@
   transform-origin: 50% 0;
   will-change: transform;
 }
+/* Nội dung được GIỮ dưới khung đã thu nhỏ (`contentSize`: cây trợ lý dưới đĩa orb, mic/giọng đọc chạy trong đó): mờ tại chỗ trong lúc khung co lại;
+   mờ xong IslandFrame gắn `data-away` để đưa hẳn ra ngoài vùng cắt (`translate` độc lập với `transform` đang được ghi mỗi khung hình), nên không còn
+   mảnh giao diện nào lọt vào khung nhỏ và các vòng vẽ bên trong (quả cầu Live) tự dừng vì đã ra khỏi vùng nhìn. */
+.iv-comp { transition: opacity var(--iv-fade, var(--ai-dur-fast)) linear; }
+.iv-comp[data-kept] { opacity: 0; pointer-events: none; }
+.iv-comp[data-away] { translate: 0 300vh; }
 .iv-switch { position: absolute; inset: 0; }
 
 /* Giảm chuyển động: bỏ gợi ý tăng tốc, đổi cỡ tức thì (JS), chỉ còn fade 120 ms. */
