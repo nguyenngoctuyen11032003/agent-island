@@ -11,16 +11,18 @@ import { noteCpu } from "./viz";
 import { useUiSettings } from "./design";
 import { useRoster } from "./agents/roster";
 import { useBoard } from "./agents/board/model";
-import { BubblePair, IslandFrame } from "./island/index";
+import { IslandFrame } from "./island/index";
 import { BUBBLE, chooseView, viewSize } from "../core/island-view";
+import { agentMarks, composePill, pillPair, swapPill } from "../core/pill-compose";
 import type { IslandView } from "../core/m7-types";
-import { IslandRecDot } from "./notes";
+import { IslandRecDot, useIslandRecording } from "./notes";
 import { useFocusMode, useIslandGestures } from "./input";
 import { Expanded, type View } from "./Expanded";
 import { findTab } from "./tabs-registry";
 import { ackActivity, AgentNotice, GenericNotice, isMergedNotice, MergedNotice } from "./Notice";
 import { permDefaults } from "./permq/defaults";
-import { Pill, bubbleBody, extraRingsText } from "./Pill";
+import { Pill } from "./Pill";
+import { PillBubbles } from "./PillBubbles";
 import { InboxBadge } from "./InboxTab";
 import { ProfileBadge } from "./profiles/ProfileBadge";
 import { MovieEdge } from "./ent";
@@ -539,16 +541,33 @@ export function App() {
   // Viên thuốc "bấm xuyên qua" cũng bỏ vùng hình dạng: chỉ xuyên chuột được khi không có setShape.
   const capture = !(passThrough && mode === "pill");
   useIslandShape(boxRef, () => orbUi.current.active || orbUi.current.hidden || !capture, [mode, cmode, orb.active, smart.mode, smartHidden, capture, winW, winH, !!snap]);
-  // M7 (11.1): hai bong bóng khi có đúng hai hoạt động, đủ chỗ và người dùng bật ui.bubbles (mặc định TẮT). Chỉ thay viên thuốc; panel/thông báo giữ nguyên.
+  // Nội dung island thu gọn (core/pill-compose.ts): viên chính, phụ, phần kèm. Nhạc lấy từ dữ liệu trình phát nên DND hay hồ sơ Tập trung không làm mất.
+  const song = snap?.data.media as MediaState | undefined;
+  const profDisplay = snap?.profile?.policy.display;
+  // Vừa tạm dừng bằng nút trong lúc chuột còn trên island: giữ nhạc đúng chỗ tới khi chuột rời.
+  const songOn = song?.status === "Playing";
+  const [songHeld, setSongHeld] = useState(false);
+  useEffect(() => { if (!inside) setSongHeld(false); else if (songOn) setSongHeld(true); }, [inside, songOn]);
+  const inboxOn = snap?.settings.modules.inbox === true;
+  const recording = useIslandRecording();
+  const ibx = inboxOn ? (snap.data.inbox as InboxSnapData | undefined) : undefined;
+  const comp = arb ? composePill({
+    arb, media: song, mediaAllowed: snap?.settings.modules.media !== false && profDisplay !== "hidden" && profDisplay !== "edge-reveal",
+    holdMedia: songHeld && inside, hidePrivate: snap?.profile?.policy.hidePrivate, marks: agentMarks(board, roster), unread: ibx?.counts?.unread ?? 0, dnd: snap?.settings.dnd,
+  }) : null;
+  // M7 (11.1): tách đôi khi có phần phụ, đủ chỗ và người dùng bật ui.bubbles (mặc định TẮT). Chỉ thay viên thuốc; panel/thông báo giữ nguyên.
+  // Hồ sơ xem phim (edge-reveal) còn dải MovieEdge cạnh viên thuốc nên không tách.
   const bubbleId = (a?: Activity) => (a ? `${a.moduleId}:${a.key}` : "");
   const prevView = useRef<IslandView>("pill");
   const [swapped, setSwapped] = useState<string | null>(null);
-  const pairKey = `${bubbleId(arb?.primary)}|${bubbleId(arb?.secondary)}`;
-  const bubbleChoice = mode === "pill" && !orb.view.disc && uiState.ui.bubbles && arb
-    ? chooseView({ arb, widthAvailable: Math.max(0, winW - 24), bubbles: true, prev: prevView.current, swap: swapped === pairKey })
+  const pair = comp ? pillPair(comp) : null;
+  const pairKey = `${bubbleId(pair?.primary)}|${bubbleId(pair?.secondary)}`;
+  const bubbleChoice = mode === "pill" && !orb.view.disc && uiState.ui.bubbles && arb && pair && profDisplay !== "edge-reveal"
+    ? chooseView({ arb: { ...arb, ...pair }, widthAvailable: Math.max(0, winW - 24), bubbles: true, prev: prevView.current })
     : null;
-  const bubblesOn = !!(bubbleChoice && bubbleChoice.view === "bubbles" && bubbleChoice.primary && bubbleChoice.secondary);
+  const bubblesOn = bubbleChoice?.view === "bubbles";
   prevView.current = bubblesOn ? "bubbles" : "pill";
+  const shownPill = comp && bubblesOn && swapped === pairKey ? swapPill(comp) : comp;
   // M7 (11.4): cử chỉ touchpad/cảm ứng (chỉ khi con trỏ đang trên island) + chế độ tập trung bàn phím (phím tắt toàn cục).
   const swipeTab = (dir: 1 | -1) => {
     const ids = Array.from(boxRef.current?.querySelectorAll<HTMLElement>("button.dock-btn[data-dock-id]") ?? []).map((b) => b.dataset.dockId ?? "").filter((id) => id && id !== "settings" && id !== "pin");
@@ -568,7 +587,6 @@ export function App() {
   const setContent = useCallback((el: HTMLDivElement | null) => { if (el) (contentRef as { current: HTMLDivElement | null }).current = el; }, []);
   const setBox = useCallback((el: HTMLDivElement | null) => { (boxRef as { current: HTMLDivElement | null }).current = el; g.ref(el); }, [g.ref]);
   // Hồ sơ yên lặng (phim, trình chiếu, game, ngủ, vắng mặt): không có gì để báo thì viên thuốc gần như tàng hình, rê chuột vào vẫn hiện lại.
-  const profDisplay = snap?.profile?.policy.display;
   const ghost = mode === "pill" && !arb?.primary && (profDisplay === "hidden" || profDisplay === "edge-reveal");
   // Bắt chuột lại khi rời trạng thái viên thuốc (thông báo có nút, panel bung) và ngược lại.
   useEffect(() => {
@@ -647,18 +665,19 @@ export function App() {
   // Tách đôi: bong bóng chính cũng co giãn theo tên bài / tên phiên (72–224 px) thay vì luôn 128 px làm cụt chữ.
   const [bubbleNat, setBubbleNat] = useState(0);
   const [bubbleSec, setBubbleSec] = useState<number>(BUBBLE.secondary);
+  const [bubbleFixed, setBubbleFixed] = useState(0);
   useLayoutEffect(() => {
     if (!bubblesOn) return;
     const row = contentRef.current?.querySelector<HTMLElement>(".iv-bubbles");
     if (!row) return;
-    const measure = () => { const b = row.querySelector<HTMLElement>(".iv-bubble.is-primary"); const w = b ? measureBubbleNatural(b) : 0; if (w > 0) setBubbleNat(w); const b2 = row.querySelector<HTMLElement>(".iv-bubble.is-secondary"); if (b2) setBubbleSec(b2.offsetWidth); };
+    const measure = () => { const b = row.querySelector<HTMLElement>(".iv-bubble.is-primary"); const w = b ? measureBubbleNatural(b) : 0; if (w > 0) { setBubbleNat(w); setBubbleFixed(measureBubbleNatural(b!, false)); } const b2 = row.querySelector<HTMLElement>(".iv-bubble.is-secondary"); if (b2) setBubbleSec(b2.offsetWidth); };
     const mo = new MutationObserver(measure);
     mo.observe(row, { childList: true, subtree: true, characterData: true });
     measure();
     return () => mo.disconnect();
   }, [bubblesOn, pairKey, swapped, uiState.ui.textScale]);
 
-  const hasCountdown = !!(arb?.primary?.summary.countdownTo || arb?.secondary?.summary.countdownTo);
+  const hasCountdown = !!(comp?.headline?.summary.countdownTo || comp?.satellite?.activity?.summary.countdownTo);
   // Chỉ viên thuốc có đếm ngược và thông báo cần giây ở cấp App; island bung để từng tab tự đếm (Tick) nên App không render lại mỗi giây.
   const now = useNow(mode === "notice" || (mode === "pill" && hasCountdown && !orb.active));
   const layout = snap?.layout ?? { marginTop: 8, floating: true, notchWidth: 0 };
@@ -671,11 +690,9 @@ export function App() {
   const peek = peekOf(primary);
 
   // Kích thước theo ba trạng thái.
-  const inboxOn = snap?.settings.modules.inbox === true;
-  const ibx = inboxOn ? (snap.data.inbox as InboxSnapData | undefined) : undefined;
-  const pillW = pillWidth(pillNat, { hasPrimary: !!arb?.primary, hasSecondary: !!arb?.secondary, notchWidth: layout.notchWidth });
   const ts = readTextScale();
-  const bubbleSize = bubblesOn ? viewSize("bubbles", { widthAvailable: Math.max(0, winW - 24), bubbleH: pillHeightFor(ts, SIZE.pillH), secondaryW: bubbleSec, ...(bubbleNat ? { naturalW: bubbleNat } : {}) }) : null;
+  const pillW = pillWidth(pillNat, { hasPrimary: !!comp?.headline, hasSecondary: !!comp?.satellite, notchWidth: layout.notchWidth, scale: pillHeightFor(ts, SIZE.pillH) / SIZE.pillH });
+  const bubbleSize = bubblesOn ? viewSize("bubbles", { widthAvailable: Math.max(0, winW - 24), bubbleH: pillHeightFor(ts, SIZE.pillH), secondaryW: bubbleSec, fixedW: bubbleFixed, ...(bubbleNat ? { naturalW: bubbleNat } : {}) }) : null;
   const pillH = pillHeightFor(ts, SIZE.pillH), noticeH2 = noticeHeightFor(ts, SIZE.noticeH), permMaxH = permMaxHeightFor(ts, winH, SIZE.permMaxH);
   const size = orb.view.disc ? { w: ORB_BODY, h: ORB_BODY, r: ORB_BODY / 2 } : bubbleSize ? { w: bubbleSize.w, h: bubbleSize.h, r: bubbleSize.r } : mode === "pill" ? { w: pillW, h: pillH, r: SIZE.pillH / 2 }
     : mode === "notice" ? (perms.length ? { w: SIZE.panelW, h: even(Math.min(permMaxH, Math.max(128, noticeH))), r: 28 } : noticeTerm ? { w: SIZE.panelW, h: even(Math.min(permMaxH, Math.max(noticeH2, noticeH))), r: 28 } : { w: SIZE.noticeW, h: noticeH2, r: noticeH2 / 2 })
@@ -717,7 +734,7 @@ export function App() {
     return () => clearTimeout(t);
   }, [pinned, heldOpen, mode, live, act.assistant, orb.view.orbShown]);
 
-  if (!snap || !arb) return null;
+  if (!snap || !arb || !shownPill) return null;
   return (
     <LangContext.Provider value={snap.settings.language}>
      <MotionConfig reducedMotion={motionPref === "reduced" ? "always" : motionPref === "full" ? "never" : "user"}>
@@ -735,12 +752,15 @@ export function App() {
           style={orb.view.disc ? { transform: `translateY(${ORB_WINDOW / 2 - layout.marginTop - ORB_BODY / 2}px)` } : undefined}
           onContextMenu={(e) => { e.preventDefault(); void window.island.invoke("menu:context"); }}
         >
-          <IslandRecDot />
+          {recording && !bubblesOn && <IslandRecDot />}
             <div ref={setContent} className="content" data-tabfx={tabFxAttr}>
-              {bubblesOn && bubbleChoice?.primary && bubbleChoice.secondary && <BubblePair primary={bubbleChoice.primary} secondary={bubbleChoice.secondary} onActivate={(a) => openActivity(a)} onSwap={() => setSwapped(swapped === pairKey ? null : pairKey)} renderBubble={(a, role) => bubbleBody(a, role, snap.data.media as MediaState | undefined, roster, board)}
-                describe={(_a, role) => (role === "primary" ? extraRingsText(snap.settings.language, roster, board) : undefined)} />}
-              {cmode === "pill" && !bubblesOn && <Pill arb={arb} sessions={snap.sessions} dnd={snap.settings.dnd} now={now} onOpen={() => openActivity(primary)} media={snap.data.media as MediaState | undefined} saving={saving} savingHard={savingHard} roster={roster} board={board} trailing={inboxOn ? <InboxBadge className="inb-pill" counts={ibx?.counts} topPriority={ibx?.topPriority} /> : null} unread={ibx?.counts?.unread ?? 0} unreadIconKey={ibx?.latestIconKey} onOpenInbox={openInbox} />}
-              {cmode === "pill" && !bubblesOn && snap.profile && <ProfileBadge className="prf-pill" />}
+              {bubblesOn && <PillBubbles comp={shownPill} media={song} roster={roster} board={board} now={now} savingHard={savingHard}
+                mail={inboxOn ? <InboxBadge className="inb-pill iv-bubble-mail" counts={ibx?.counts} topPriority={ibx?.topPriority} /> : null}
+                profile={snap.profile && (snap.profile.primary.id !== "normal" || snap.profile.overlays.length > 0) ? <ProfileBadge className="prf-bubble" /> : null}
+                rec={recording ? <IslandRecDot inBubble /> : null}
+                onOpen={(a) => openActivity(a)} onSwap={() => setSwapped(swapped === pairKey ? null : pairKey)} onOpenInbox={openInbox} onOpenAgents={openAgents} />}
+              {cmode === "pill" && !bubblesOn && <Pill arb={arb} compose={shownPill} sessions={snap.sessions} dnd={snap.settings.dnd} now={now} onOpen={() => openActivity(shownPill.headline ?? primary)} media={song} saving={saving} savingHard={savingHard} roster={roster} board={board} trailing={inboxOn ? <InboxBadge className="inb-pill" counts={ibx?.counts} topPriority={ibx?.topPriority} /> : null} unread={ibx?.counts?.unread ?? 0} unreadIconKey={ibx?.latestIconKey} onOpenInbox={openInbox} onOpenAgents={openAgents} />}
+              {cmode === "pill" && !bubblesOn && snap.profile && shownPill.showProfile && <ProfileBadge className="prf-pill" />}
               {cmode === "pill" && !bubblesOn && snap.profile?.policy.display === "edge-reveal" && (snap.data.media || snap.profile.hiddenCount > 0) && <MovieEdge media={snap.data.media as never} hiddenCount={snap.profile.hiddenCount} onOpenInbox={openFromClick} />}
               {cmode === "notice" && primary && (isMergedNotice(primary)
                 ? <MergedNotice a={primary} onOpen={() => openActivity(primary)} />

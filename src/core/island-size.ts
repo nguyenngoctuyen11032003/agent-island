@@ -9,9 +9,9 @@ export const PILL = { min: 112, max: 380, fallbackBusy: 220, fallbackPair: 300, 
 /**
  * Viên thuốc ôm sát nội dung như Dynamic Island, MỘT sàn bề rộng cho mọi trạng thái gọn (`min` = dáng viên lúc rảnh, 112×36): đổi giữa rảnh,
  * một vòng đếm, chip không làm viên đổi cỡ. Bề rộng từ bề rộng tự nhiên đã đo (0 = chưa đo: dùng bề rộng tạm theo số hoạt động). */
-export function pillWidth(nat: number, o: { hasPrimary: boolean; hasSecondary: boolean; notchWidth: number }): number {
+export function pillWidth(nat: number, o: { hasPrimary: boolean; hasSecondary: boolean; notchWidth: number; /** Chiều cao viên theo cỡ chữ / chiều cao gốc: chữ lớn thì trần rộng theo. */ scale?: number }): number {
   const fallback = o.hasSecondary ? PILL.fallbackPair : o.hasPrimary ? PILL.fallbackBusy : PILL.min;
-  const w = nat > 0 ? Math.min(PILL.max, Math.max(PILL.min, nat)) : fallback;
+  const w = nat > 0 ? Math.min(Math.round(PILL.max * Math.max(1, o.scale ?? 1)), Math.max(PILL.min, nat)) : fallback;
   return even(o.notchWidth ? Math.max(o.notchWidth + PILL.notchExtra, w) : w);
 }
 

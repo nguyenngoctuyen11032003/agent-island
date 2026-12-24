@@ -18,6 +18,7 @@
 .nte-rectext { flex: 1 1 auto; min-width: 0; color: var(--ai-fg); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); }
 .nte-clock { font-variant-numeric: var(--ai-num); color: var(--ai-fg); font-weight: var(--ai-fw-medium); }
 .nte-rec-dot { display: inline-block; flex: none; width: var(--ai-sp-3); height: var(--ai-sp-3); border-radius: var(--ai-r-pill); background: var(--ai-danger); animation: nte-pulse 1.4s steps(14, end) infinite; }
+.nte-bubble-rec { display: inline-flex; flex: none; }
 .nte-island-rec { position: absolute; top: var(--ai-sp-2); right: var(--ai-sp-3); z-index: 5; pointer-events: none; }
 @keyframes nte-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
 .nte-meter { flex: 1 1 100%; height: var(--ai-sp-1); border-radius: var(--ai-r-pill); background: var(--ai-surface-3); overflow: hidden; }

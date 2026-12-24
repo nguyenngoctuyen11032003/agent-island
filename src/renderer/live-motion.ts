@@ -132,6 +132,12 @@ export function setHold(ms: number): void {
 export function releaseHold(): void { if (holdUntil === 0) return; holdUntil = 0; emitHold(); }
 export function setMediaPill(on: boolean): void { if (on === mediaPill) return; mediaPill = on; emitHold(); }
 export function onHoldChange(cb: () => void): () => void { holdSubs.add(cb); return () => { holdSubs.delete(cb); }; }
+/** Một chỗ đang vẽ nhạc (viên thuốc hoặc bong bóng) nhận cờ "có nút nhạc"; đếm số chỗ vì lúc đổi cảnh chỗ cũ gỡ SAU khi chỗ mới đã gắn. */
+let mediaHosts = 0;
+export function claimMediaPill(): () => void {
+  mediaHosts++; setMediaPill(true);
+  return () => { if (--mediaHosts === 0) setMediaPill(false); };
+}
 
 /**
  * Viên thuốc có nút nhạc: tự bung khi chuột ĐỨNG YÊN chừng này (Pill gia hạn theo mỗi lần chuột di, rê vào nhịp thì giữ hẳn).

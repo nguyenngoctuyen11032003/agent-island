@@ -5,13 +5,13 @@ const dict = defineNs({
   vi: {
     group: "Màu sắc & chữ", scheme: "Màu giao diện", schemeD: "Áp cho trang Cài đặt và hộp tìm kiếm. Island luôn tối để dễ nhìn trên mọi nền.",
     system: "Theo Windows", dark: "Tối", light: "Sáng", textScale: "Cỡ chữ", textScaleD: "Phóng chữ trong app (100–200%). Dùng khi bạn đọc chữ nhỏ khó.",
-    motionGroup: "Island", bubbles: "Hai bong bóng", bubblesD: "Khi có đúng hai hoạt động cùng lúc và đủ chỗ, hiện thành hai bong bóng thay vì một viên thuốc. Mặc định tắt.",
+    motionGroup: "Island", bubbles: "Hai bong bóng", bubblesD: "Khi còn việc thứ hai (nhạc, đồng hồ, dấu agent, việc khác) và đủ chỗ, tách thành hai bong bóng thay vì kéo dài một viên thuốc. Mặc định tắt.",
     saveFail: "Không lưu được cài đặt giao diện.",
   },
   en: {
     group: "Colour & text", scheme: "Colour scheme", schemeD: "Applies to Settings and the launcher. The island stays dark so it reads on any background.",
     system: "Follow Windows", dark: "Dark", light: "Light", textScale: "Text size", textScaleD: "Scales text across the app (100–200%). Use it if small text is hard to read.",
-    motionGroup: "Island", bubbles: "Two bubbles", bubblesD: "When exactly two activities run at once and there is room, show two bubbles instead of one pill. Off by default.",
+    motionGroup: "Island", bubbles: "Two bubbles", bubblesD: "When there is a second item (music, timer, agent mark, another activity) and there is room, split into two bubbles instead of one long pill. Off by default.",
     saveFail: "Could not save the appearance settings.",
   },
 });
