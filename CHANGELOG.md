@@ -6,6 +6,17 @@
 
 ## [Chưa phát hành]
 
+### Viên thuốc, nút nhạc và icon thông báo (2026-12-24)
+
+- **Nút nhạc chỉ hiện khi rê vào nhịp sóng**, cuộn ra cạnh tên bài, nút 30 px không xê dịch khi nhấn. Lúc nghỉ viên không còn khoảng trống giữa ảnh bìa và nhịp.
+- **Phản hồi nhanh hơn:** rê lên phần còn lại của viên đang có nhạc thì bung sau 300 ms đứng yên; rời island đã mở bằng rê chuột thì thu sau 350 ms (trước 600 ms), mở bằng cú bấm thì sau 450 ms.
+- **Bố cục đều hơn:** ảnh bìa và icon app 24 px đồng tâm với đầu bo của viên; ảnh bìa, tên bài và nhịp đứng liền một cụm, trạng thái khác và hộp thư về cuối.
+- **Icon thật của app gửi thông báo** (UniKey, Google Chat và ứng dụng web khác) ở thẻ thông báo, hộp thư và viên thuốc.
+- **Mục của agent hiện icon nơi đang chạy** (VS Code, app Claude, terminal); thông báo của chính Agent Island hiện logo của app thay vì "Windows".
+- **Nút nhạc bấm được cả khi bật "Bấm xuyên qua viên thuốc":** riêng ô nút nhạc nhận chuột, phần còn lại vẫn bấm xuyên xuống cửa sổ bên dưới.
+- **Ô hộp thư trên viên thuốc** là phong bì và số trên một viên nhấn nhạt, đổi màu theo mức khẩn.
+- **Hai phiên agent xin cùng một quyền** không còn bị gộp thành một mục trong hộp thư.
+
 ### Gõ phím, Kệ tạm, tiết kiệm pin và Orb (2026-12-24)
 
 - **Dán vào Kệ tạm:** nút "Dán", hoặc bấm vào khung thả rồi Ctrl+V. Nhận tệp và thư mục chép từ Explorer, ảnh chụp màn hình và đoạn chữ. Ảnh và chữ dán vào là bản duy nhất trên kệ và tự dọn như các bản sao khác.
