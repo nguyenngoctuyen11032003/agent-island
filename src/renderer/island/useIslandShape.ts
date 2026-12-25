@@ -26,6 +26,9 @@ export function useIslandShape(boxRef: RefObject<HTMLElement | null>, off: () =>
     const ro = new ResizeObserver(update);
     const mo = new MutationObserver(update);
     if (frame) { ro.observe(frame); mo.observe(frame, { attributes: true, attributeFilter: ["data-flip", "style"] }); }
+    // Đổi căn lề / lề trên: khung dời chỗ trong cửa sổ mà không đổi cỡ, không observer nào ở trên thấy. Không báo lại thì vùng cũ cắt mất island.
+    const stage = frame?.closest?.("[data-align]");
+    if (stage) mo.observe(stage, { attributes: true, attributeFilter: ["data-align", "style"] });
     window.addEventListener("resize", update);
     return () => { ro.disconnect(); mo.disconnect(); window.removeEventListener("resize", update); };
     // eslint-disable-next-line react-hooks/exhaustive-deps

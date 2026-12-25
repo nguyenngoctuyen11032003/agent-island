@@ -69,6 +69,13 @@ describe("phiên Codex đã chết", () => {
     expect(codexDeadSessions(list, { now, codexRunning: undefined, quietMs: 30 * 60_000 })).toEqual(["b"]);
   });
 
+  it("lệnh dài còn mở mà codex sống thì giữ (tối đa 4 giờ); rollout vừa ghi cũng là dấu sống; hết codex thì vẫn kết thúc", () => {
+    const x = (id: string, ago: number, over: Record<string, unknown>) => ({ ...(s(id, "running", ago) as object), ...over }) as never;
+    const list = [x("tool", 31 * 60_000, { openTool: true }), x("ghi", 31 * 60_000, { transcriptMtime: now - 1000 }), x("qua4h", 5 * 60 * 60_000, { openTool: true })];
+    expect(codexDeadSessions(list, { now, codexRunning: true, quietMs: 30 * 60_000 })).toEqual(["qua4h"]);
+    expect(codexDeadSessions(list, { now, codexRunning: false, quietMs: 30 * 60_000 })).toEqual(["tool", "qua4h"]);
+  });
+
   it("parseTasklist: CSV của tasklist → có/không có codex.exe", () => {
     expect(parseTasklist('"codex.exe","1234","Console","1","120,000 K"\r\n')).toBe(true);
     expect(parseTasklist("INFO: No tasks are running which match the specified criteria.\r\n")).toBe(false);

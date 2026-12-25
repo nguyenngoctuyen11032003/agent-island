@@ -466,7 +466,7 @@ export function App() {
   const wantExpanded = pinned || holdOpen || (hoverOpen && (wasExpanded.current || arb?.mode !== "notice"));
   // ---- ux-smart-ui: trợ lý đang nói chuyện thì KHÔNG để cây AssistantView bị gỡ (mic/TTS/barge-in chạy trong đó) ----
   const stageRef = useRef<HTMLDivElement>(null);
-  const act = useAssistantActivity(stageRef, view === "assistant", orb.view.orbMounted && (reduce || micLevelNeeded));
+  const act = useAssistantActivity(stageRef, view === "assistant", orb.view.orbMounted && (reduce || micLevelNeeded), orb.view.orbMounted || ocOpen);
   const live = act.live || isHeld(holds, "live");
   const oc = useOrbChat({
     settings: parseOrbChatSettings(snap?.settings.features?.orbchat), act, busyHold: live || isHeld(holds, "speech"), speech: isHeld(holds, "speech"), urgent: permsPending || act.proposals.length > 0 || !!cu.ask, control: reviewing ? "idle" : cu.phase,

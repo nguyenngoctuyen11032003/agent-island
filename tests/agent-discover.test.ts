@@ -148,11 +148,20 @@ describe("phiên đám mây trong kho phiên", () => {
     clock += 20_000; feed(s, [cloud({ startedAt: clock - 1000, updatedAt: clock - 1000 })]);
     expect(s.get(`cloud-${UUID}`)!.state).toBe("running");
   });
-  it("chưa từng thấy mà đang nghỉ: phiên vừa hoạt động hoặc chưa xem thì liệt kê (không báo xong), phiên cũ thì thôi", () => {
+  it("đã đọc và đang nghỉ là lịch sử, không phải agent; đang chạy hoặc chưa xem thì liệt kê", () => {
+    const s = store();
+    feed(s, [cloud({ status: "idle", updatedAt: NOW - 3600_000 })]);
+    expect(s.all()).toEqual([]);
+    feed(s, [cloud({ status: "idle", unread: true, updatedAt: NOW - 3600_000 })]);
+    expect(s.all().map((x) => x.state)).toEqual(["idle"]);
+    clock += 20_000; feed(s, [cloud({ status: "idle", updatedAt: NOW - 3600_000 })]);
+    expect(s.all().filter((x) => x.state !== "ended")).toEqual([]);
+  });
+  it("chưa từng thấy mà đang nghỉ: chưa xem thì liệt kê (không báo xong), phiên quá cũ thì thôi", () => {
     const s = store();
     feed(s, [cloud({ status: "idle", updatedAt: NOW - 30 * 3600_000 })]);
     expect(s.all()).toEqual([]);
-    feed(s, [cloud({ status: "idle", updatedAt: NOW - 3600_000 })]);
+    feed(s, [cloud({ status: "idle", unread: true, updatedAt: NOW - 3600_000 })]);
     const x = s.get(`cloud-${UUID}`)!;
     expect([x.state, x.doneAt, x.title]).toEqual(["idle", undefined, "Phiên đám mây mẫu"]);
     const t = store();
@@ -162,21 +171,21 @@ describe("phiên đám mây trong kho phiên", () => {
     for (let i = 0; i < 60; i++) { clock += 3600_000; feed(t, [cloud({ status: "idle", unread: true, updatedAt: NOW - 90 * 3600_000 })]); }
     expect(t.all().length).toBe(1);
   });
-  it("trạng thái quá cũ: về nghỉ, không báo xong", () => {
+  it("trạng thái quá cũ: rời danh sách nếu đã đọc (còn chưa xem thì về nghỉ), không báo xong", () => {
     const s = store();
     feed(s, [cloud()]);
-    clock += 20_000; feed(s, [cloud({ status: "idle", unknown: true })]);
+    clock += 20_000; feed(s, [cloud({ status: "idle", unknown: true, unread: true })]);
     const x = s.get(`cloud-${UUID}`)!;
     expect([x.state, x.doneAt]).toEqual(["idle", undefined]);
-    clock += 20_000; feed(s, [cloud({ status: "idle", unknown: true })]);
+    clock += 20_000; feed(s, [cloud({ status: "idle", unknown: true, unread: true })]);
     expect(s.get(`cloud-${UUID}`)!.state).toBe("idle");
   });
   it("chưa xem từ nhiều tuần trước thì không liệt kê; hết hạn liệt kê thì rời danh sách ngay", () => {
     const s = store();
     feed(s, [cloud({ status: "idle", unread: true, updatedAt: NOW - 90 * 24 * 3600_000 })]);
     expect(s.all()).toEqual([]);
-    feed(s, [cloud({ status: "idle", updatedAt: NOW - 3600_000 })]);
-    clock += 30 * 3600_000; feed(s, [cloud({ status: "idle", updatedAt: NOW - 3600_000 })]);
+    feed(s, [cloud({ status: "idle", unread: true, updatedAt: NOW - 3600_000 })]);
+    clock += 8 * 24 * 3600_000; feed(s, [cloud({ status: "idle", unread: true, updatedAt: NOW - 3600_000 })]);
     expect(s.all().filter((x) => x.state !== "ended")).toEqual([]);
   });
   it("không còn biết (đóng app): kết thúc êm, không báo xong; app mở lại vẫn chạy thì sống lại", () => {
@@ -277,5 +286,56 @@ describe("sổ phiên: các trường hợp dễ sai", () => {
     const res = (id: string) => line({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id }] } });
     expect(pendingToolOf(["rác", use("a"), res("a"), use("b")].join("\n"))).toEqual({ id: "b", name: "Bash" });
     expect(pendingToolOf([use("a"), res("a")].join("\n"))).toBeUndefined();
+  });
+});
+
+describe("sổ phiên sửa chỗ hook hụt", () => {
+  const live = (over: Record<string, unknown> = {}) => ({ sessionId: "A", pid: 100, cwd: "d:\\Code\\p", source: "vscode" as const, busy: false, ...over });
+  const added = new Set<string>();
+  const registered = new Map<string, number>();
+  const run = (s: SessionStore, l: ReturnType<typeof live>[]) => { for (const e of planLive(l, s.all(), added, () => true, clock, registered).events) s.apply(e); };
+  beforeEach(() => { clock = Date.now(); added.clear(); registered.clear(); });
+
+  it("mất Stop: sổ báo nghỉ đủ lâu thì thôi 'đang chạy', không báo xong; còn workflow nền thì giữ nguyên", () => {
+    const s = store();
+    const start = clock - 5000;
+    s.apply({ sessionId: "A", type: "prompt", ts: start, source: "vscode" });
+    s.apply({ sessionId: "B", type: "prompt", ts: start, source: "vscode" });
+    s.apply({ sessionId: "B", type: "turn_stop", ts: start + 1, source: "vscode", backgroundTasks: [{ id: "w1", type: "workflow", status: "running" }] });
+    s.apply({ sessionId: "B", type: "prompt", ts: start + 2, source: "vscode", synthetic: true });
+    const idleSince = clock + 1000;
+    const rows = () => [live({ idleSince }), live({ sessionId: "B", pid: 101, idleSince })];
+    clock += 30_000; run(s, rows());
+    expect(s.get("A")!.state).toBe("running");
+    clock += 30_000; run(s, rows());
+    expect([s.get("A")!.state, s.get("A")!.doneAt, s.get("B")!.state]).toEqual(["idle", undefined, "running"]);
+  });
+  it("từng có trong sổ rồi vắng hai lượt: kết thúc; chưa từng có trong sổ, từ xa, đám mây thì không đụng", () => {
+    const s = store();
+    for (const id of ["never", "cloud-x"]) s.apply({ sessionId: id, type: "prompt", ts: clock, source: "cli" });
+    s.apply({ sessionId: "remote", type: "prompt", ts: clock, source: "cli", envLabel: "ssh: máy" });
+    run(s, [live()]);
+    run(s, []);
+    expect(s.get("A")!.state).toBe("idle");
+    clock += 1000; run(s, []);
+    expect([s.get("A")!.state, s.get("A")!.endedBy]).toEqual(["ended", "probe"]);
+    expect(["never", "cloud-x", "remote"].map((id) => s.get(id)!.state)).toEqual(["running", "running", "running"]);
+  });
+  it("workflow ghi sâu trong subagents/: transcript chính đứng yên vẫn là đang chạy, kể cả sau lượt quét", () => {
+    registry(1, {});
+    const project = join(dir, "cfg", "projects", projectSlug("d:\\Code\\p1"));
+    const wf = join(project, "s-1", "subagents", "workflows", "wf_x");
+    mkdirSync(wf, { recursive: true });
+    writeFileSync(join(wf, "agent-y.jsonl"), "{}\n");
+    const old = (clock - 3600_000) / 1000;
+    for (const p of [join(project, "s-1.jsonl"), join(project, "s-1", "subagents"), join(project, "s-1", "subagents", "workflows"), wf]) utimesSync(p, old, old);
+    const s = store();
+    const list = readLiveClaudeSessions(join(dir, "cfg"), () => true);
+    for (const e of planLive(list, s.all(), added, () => true, clock).events) s.apply(e);
+    expect(s.get("s-1")!.state).toBe("running");
+    clock += 130_000;
+    utimesSync(join(wf, "agent-y.jsonl"), clock / 1000, clock / 1000);
+    s.sweep(clock);
+    expect(s.get("s-1")!.state).toBe("running");
   });
 });

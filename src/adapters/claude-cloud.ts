@@ -318,7 +318,8 @@ export function planCloud(rows: CloudSession[] | null, known: ReadonlyMap<string
     const at = (ts: number) => (s && ts <= s.lastEventAt ? Math.max(now, s.lastEventAt + 1) : Math.min(ts, now));
     if (r.status === "idle") {
       const age = now - r.updatedAt;
-      const listed = age < CLOUD_RECENT_MS || (r.unread && age < CLOUD_UNREAD_MS);
+      // Cuộc trò chuyện đã xong và đã đọc là lịch sử, không phải một agent đang mở.
+      const listed = r.unread && age < CLOUD_UNREAD_MS;
       const end = () => out.events.push({ ...base(r.id, Math.max(now, (s?.lastEventAt ?? 0) + 1)), type: "session_end", inferred: true });
       if (s && active(s) && r.unknown) {
         // Không còn biết nó chạy hay đã xong: đưa về nghỉ, không báo "xong".

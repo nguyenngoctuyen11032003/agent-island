@@ -61,6 +61,8 @@ export interface OrbWindowController {
   dragStart(): { ok: boolean };
   drop(): OrbDrop;
   reapply(): OrbRect | null;
+  /** Người dùng đổi "Màn hình hiển thị" lúc Orb đang hiện: chuyển Orb sang màn đó (giữ cạnh và vị trí dọc theo cạnh). */
+  moveTo(displayId: number): void;
   anchor(): OrbAnchor | null;
   stop(): void;
 }
@@ -87,6 +89,8 @@ export function createOrbWindowController(deps: OrbWindowDeps): OrbWindowControl
   let dragStartedAt = 0;
   let lastDrag: OrbRect | null = null;
   let chat: OrbSide | null = null;
+  /** Renderer còn giữ neo ở màn cũ: enter() đổi hộ, rồi renderer lưu neo mới nhận được. */
+  let pin: { from: number; to: number } | null = null;
 
   const win = () => { const w = deps.getWindow(); return w && !w.isDestroyed() ? w : null; };
   const stopTimer = () => { if (timer !== null) { clear(timer); timer = null; } };
@@ -113,6 +117,7 @@ export function createOrbWindowController(deps: OrbWindowDeps): OrbWindowControl
       if (!w) return { ok: false, error: "no-window" };
       const ds = displays();
       const want = parseAnchor(raw);
+      if (pin && want.display === pin.from) want.display = pin.to;
       // Neo trỏ tới màn hình đã rút → màn hình gần cửa sổ hiện tại nhất.
       const d = pickOrbDisplay(ds, want.display, orbCenter(w.getBounds()));
       if (!d) return { ok: false, error: "no-display" };
@@ -157,6 +162,7 @@ export function createOrbWindowController(deps: OrbWindowDeps): OrbWindowControl
       const w = win();
       if (!active || !w) { finishDrag(); return { ok: false }; }
       finishDrag();
+      pin = null; // người dùng tự kéo: nơi thả là nơi mới
       const from = w.getBounds();
       const ds = displays();
       const c = orbCenter(chat ? orbBoxOf(from, chat, size) : from);
@@ -196,6 +202,12 @@ export function createOrbWindowController(deps: OrbWindowDeps): OrbWindowControl
       place(w, b);
       if (cr) spot(cr);
       return b;
+    },
+    moveTo(displayId) {
+      if (!active || !cur || cur.display === displayId) return;
+      pin = { from: pin?.from ?? cur.display!, to: displayId };
+      cur = { ...cur, display: displayId };
+      api.reapply();
     },
     stop() { finishDrag(); active = false; chat = null; },
   };

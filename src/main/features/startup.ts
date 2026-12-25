@@ -7,6 +7,8 @@ import { isAutostartLaunch } from "../../core/startup-delay";
 import { driftNotice, type HookAgent, type RepairChoice } from "../../core/startup-hooks";
 import { applySettings } from "../app/settings-apply";
 import { holdModules } from "../settings";
+import { fragmentOf } from "../settings-fragments";
+import codexSettings from "../settings-fragments/codex";
 import { hookJsSource } from "../app/windows";
 import { checkHooks, repairHook, type HookPaths } from "../hooks-repair/check";
 import { createDeclineStore, runHookCheck } from "../hooks-repair/flow";
@@ -34,6 +36,12 @@ export function register(f: FeatureContext): void | Promise<void> {
   const copyHook = () => { const t = join(DATA_DIR, "hook.js"); mkdirSync(dirname(t), { recursive: true }); copyFileSync(hookJsSource(), t); };
   let safe: SafeInfo | undefined;
 
+  const wantPermission = () => {
+    const on = !!f.settings().approveFromIsland;
+    return { claude: on, codex: on && fragmentOf(f.settings(), codexSettings).permissions };
+  };
+  let wanted = JSON.stringify(wantPermission());
+
   const persistSafe = (next: SafeInfo | undefined) => {
     safe = next;
     holdModules(next?.restore);
@@ -49,7 +57,7 @@ export function register(f: FeatureContext): void | Promise<void> {
       verdict: g?.verdict ?? null,
       safe: safe ? { since: safe.since, reason: safe.reason, disabled: safe.disabled.map((id) => ({ id, label: moduleLabel(id, vi()) })) } : null,
       autostart: { delaySec: cfg.delaySec, launchedAtLogin: isAutostartLaunch(process.argv), delayedMs: g?.delayedMs ?? 0 },
-      hooks: checkHooks(hookPaths()).map((c) => ({ agent: c.agent, file: tilde(c.file), state: c.drift?.state ?? "unreadable", reasons: c.drift?.reasons ?? [], withPermission: c.drift?.withPermission ?? false })),
+      hooks: checkHooks(hookPaths(), { wantPermission: wantPermission() }).map((c) => ({ agent: c.agent, file: tilde(c.file), state: c.drift?.state ?? "unreadable", reasons: c.drift?.reasons ?? [], withPermission: c.drift?.withPermission ?? false, missingPermission: !!c.drift?.missingPermission })),
     };
   };
   const changed = () => f.broadcast("startup:changed", status());
@@ -80,6 +88,8 @@ export function register(f: FeatureContext): void | Promise<void> {
 
   // Người dùng tự bật lại module trong Cài đặt khi đang ở chế độ an toàn: cập nhật danh sách (hết danh sách = thoát chế độ an toàn).
   f.onSettings((next) => {
+    const w = JSON.stringify(wantPermission());
+    if (w !== wanted) { wanted = w; changed(); } // cảnh báo thiếu hook xin quyền theo cài đặt mới
     if (!safe) return;
     const s = syncSafeWithModules(safe, next.modules);
     if (s === safe) return;

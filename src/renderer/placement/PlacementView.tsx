@@ -42,6 +42,9 @@ export function PlacementView(p: PlacementViewProps) {
   const missing = isMissing(p.choice, p.displays);
   const set = (patch: Partial<UiPlacement>) => p.onPlacement({ ...p.placement, ...patch });
   const notchOk = notchApplies(selected, p.placement);
+  // Thanh trượt ngang chỉ trải trong miền island thật sự nhúc nhích được (tròn vào trong theo bước 4).
+  const range = p.result?.offsetXRange;
+  const oxMin = range ? Math.ceil(range.min / 4) * 4 : -OFFSET_X_MAX, oxMax = range ? Math.floor(range.max / 4) * 4 : OFFSET_X_MAX;
   return (
     <Card as="section" aria-labelledby="plc-title" className="plc">
       <h3 id="plc-title" className="plc-title">{t("title")}</h3>
@@ -67,7 +70,7 @@ export function PlacementView(p: PlacementViewProps) {
         </div>
       </Row>
       <Row id="plc-ox" title={t("offsetX")} desc={t("offsetXDesc")}>
-        <Slider value={p.placement.offsetX} min={-OFFSET_X_MAX} max={OFFSET_X_MAX} step={4} label={t("offsetX")} format={(v) => t("px", { n: v })} onChange={(v) => set({ offsetX: v })} />
+        <Slider value={Math.min(oxMax, Math.max(oxMin, p.placement.offsetX))} min={oxMin} max={oxMax} step={4} label={t("offsetX")} format={(v) => t("px", { n: v })} onChange={(v) => set({ offsetX: v })} />
       </Row>
       <Row id="plc-oy" title={t("offsetY")} desc={t("offsetYDesc")}>
         <Slider value={p.placement.offsetY} min={0} max={OFFSET_Y_MAX} step={2} label={t("offsetY")} format={(v) => t("px", { n: v })} onChange={(v) => set({ offsetY: v })} />

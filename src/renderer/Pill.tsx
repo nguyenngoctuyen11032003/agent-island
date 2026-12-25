@@ -179,7 +179,11 @@ export function Pill({ arb, compose, sessions, dnd, now, onOpen, media, saving =
   const chips = roster ? (boardModel ?? badgeModel(roster, rt)).chips.length : undefined;
   const loneAgent = !head ? quietUnits === 1
     : head.moduleId === "agents" && (head.key === "running" ? (chips === undefined ? c.length <= 1 : chips === 1) : head.key === "needs-you" && chips === 1);
-  const lead = loneAgent && !sat?.activity && !marks.length && !comp.showMoon && !hasUnread && more === 0;
+  // Số phiên đang mở (kể cả đã xong và đã xem). Đã có sẵn một con số bằng đúng tổng thì không lặp lại.
+  const total = board?.items.length ?? 0;
+  const drawnCounts = board ? [board.counts.needs, board.counts.running, board.counts.unseen, ...(head ? [] : [board.counts.idle])] : [];
+  const showTotal = total > 0 && !drawnCounts.includes(total);
+  const lead = loneAgent && !showTotal && !sat?.activity && !marks.length && !comp.showMoon && !hasUnread && more === 0;
   // Đầu phải "đang sống" chỉ khi việc đứng một mình; đã có đồng hồ số thì không thêm vòng đếm ngược cạnh thư / +k.
   const alone = !!head && !sat?.activity && !marks.length && comp.kind !== "music" && !(head.summary.countdownTo && (hasUnread || more > 0));
 
@@ -206,7 +210,7 @@ export function Pill({ arb, compose, sessions, dnd, now, onOpen, media, saving =
         </>
       ) : quietUnits === 0 ? (
         // Không có gì về agent: chỉ có tin chưa đọc thì icon app gửi (chip số ở cuối), không thì vạch mờ. Không vẽ vạch cạnh thứ khác.
-        hasUnread ? unreadIconKey && <SenderIcon iconKey={unreadIconKey} /> : !comp.showMoon && <span className="pill-empty" aria-hidden="true" />
+        hasUnread ? unreadIconKey && <SenderIcon iconKey={unreadIconKey} /> : !comp.showMoon && !showTotal && <span className="pill-empty" aria-hidden="true" />
       ) : quietModel ? (
         <RosterBadgeParts model={quietModel} />
       ) : (
@@ -220,6 +224,7 @@ export function Pill({ arb, compose, sessions, dnd, now, onOpen, media, saving =
       {/* Một vị trí duy nhất trong cây cho mọi trường hợp: ô nhạc không bị gỡ ra gắn lại giữa lúc đang bấm. */}
       {music.slot}
       {marks.length > 0 && <span className="pill-agents"><RosterBadgeView model={marksModel(markChips(boardModel ?? (roster && badgeModel(roster, rt)), marks, rt))} variant="pill" /></span>}
+      {showTotal && <span className="pill-count pill-total" title={rt("ariaSessions", { n: total })} aria-label={rt("ariaSessions", { n: total })}><Icon name="agent" size={14} /><b>{total}</b></span>}
       {more > 0 && <span className="more">+{more}</span>}
       {comp.showMoon && <Icon name="moon" size={14} />}
       {trailing}

@@ -2,7 +2,8 @@ import { app } from "electron";
 import { fragmentOf } from "../settings-fragments";
 import peeksSettings from "../settings-fragments/peeks";
 import { saveSettings, type Settings } from "../settings";
-import { positionWindow } from "../window";
+import { layoutFor, pickDisplay, positionWindow } from "../window";
+import { boundOrb } from "../placement";
 import { alive } from "../integrate";
 import { resolveLanguage, sanitizeMotion, sanitizeTabIds } from "../../core/prefs";
 import { HOTKEY_KEYS, isValidAccelerator } from "../../core/hotkey";
@@ -11,7 +12,7 @@ import { isAgentsPref } from "../../core/first-run";
 import { canRegisterAutostart, setUserAutostart } from "../autostart";
 import { broker, ctx, log, modOn, mods, settingsListeners, store } from "./context";
 import { registerHotkeys } from "./hotkeys";
-import { pushState } from "./snapshot";
+import { pushState, snapshot } from "./snapshot";
 
 export const clampInt = (v: unknown, lo: number, hi: number, d: number) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
 /** Giá trị số sai (ô trống = 0, NaN, quá lớn) không bao giờ được lưu. */
@@ -72,7 +73,13 @@ export async function applySettings(raw: Settings) {
   if (prev.autostart !== ctx.settings.autostart) { try { setUserAutostart(app, ctx.settings.autostart, canRegisterAutostart({ isPackaged: app.isPackaged, env: process.env, platform: process.platform })); } catch (e) { log(`[autostart] ${(e as Error).message}`); } }
   if (alive(ctx.island)) ctx.island.setContentProtection(ctx.settings.hideFromCapture);
   registerHotkeys();
-  if (alive(ctx.island)) { if (ctx.placement) ctx.placement.refresh(); else positionWindow(ctx.island, ctx.settings); }
+  if (prev.display !== next.display && boundOrb()?.active) boundOrb()!.moveTo(pickDisplay(next).id);
+  if (alive(ctx.island)) {
+    if (ctx.placement) ctx.placement.refresh(); else positionWindow(ctx.island, ctx.settings);
+    // Đổi căn lề: cửa sổ vừa dời, gửi ngay bố cục mới (không chờ nhịp gộp của pushState) để island không nhảy hai bước.
+    const d = pickDisplay(next);
+    if (layoutFor(d, prev).contentAlign !== layoutFor(d, next).contentAlign) ctx.island.webContents.send("state", snapshot());
+  }
   syncBackground();
   if (modulesChanged) await mods.host.sync(ctx.settings.modules);
   if (prev.powerSaver !== ctx.settings.powerSaver) mods.powerMod.refresh();

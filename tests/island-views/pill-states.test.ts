@@ -64,10 +64,15 @@ describe("viên thuốc: trạng thái agent", () => {
     expect(out).toContain("has-lead");
     expect(out).toContain("pill-lead");
   });
-  it("lượt xong đã xem không còn trên viên", () => {
+  it("lượt xong đã xem không còn vòng đã xong, chỉ còn trong số phiên đang mở", () => {
     const out = pill({ sessions: [seenDone()] });
-    expect(out).toContain("pill-empty");
+    expect(out).toMatch(/pill-total.*<b>1<\/b>/);
     expect(out).not.toContain("is-done");
+  });
+  it("số phiên đang mở: đang chạy + đã xem xong + rảnh = 3, kể cả khi có hoạt động chính", () => {
+    const sessions = [session("running", { turnStartedAt: NOW - 1000 }), seenDone(), session("idle")];
+    for (const primary of [undefined, activity("pomodoro", "timer")]) expect(pill({ sessions, ...(primary ? { primary } : {}) })).toMatch(/pill-total.*<b>3<\/b>/);
+    expect(pill({ sessions: [session("idle")] })).not.toContain("pill-total");
   });
   it("phiên đang hỏi lại (không phải hoạt động): chip cần bạn, không vẽ thành đã xong", () => {
     const out = pill({ sessions: [asked()] });

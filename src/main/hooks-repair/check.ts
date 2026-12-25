@@ -29,6 +29,8 @@ export interface HookCheck {
 
 export interface CheckDeps {
   scriptExists?: (p: string) => boolean;
+  /** Agent nào người dùng muốn duyệt quyền trên island. */
+  wantPermission?: Partial<Record<HookAgent, boolean>>;
 }
 
 /**
@@ -47,11 +49,11 @@ export function checkHooks(p: HookPaths, d: CheckDeps = {}): HookCheck[] {
   try {
     const { data } = readSettings(p.claudeSettings);
     const cmd = hookCommand(p.hookTarget);
-    out.push({ agent: "claude", file: p.claudeSettings, drift: analyzeHooks({ agent: "claude", data, expectedCommand: cmd, expectedPath: p.hookTarget, events: EVENTS, asyncEvents: BACKGROUND_EVENTS, permissionEvent: PERMISSION_EVENT, mark: CLAUDE_MARK, scriptExists, expectedStatusCommand: `${cmd} --status` }) });
+    out.push({ agent: "claude", file: p.claudeSettings, drift: analyzeHooks({ agent: "claude", data, expectedCommand: cmd, expectedPath: p.hookTarget, events: EVENTS, asyncEvents: BACKGROUND_EVENTS, permissionEvent: PERMISSION_EVENT, wantPermission: d.wantPermission?.claude, mark: CLAUDE_MARK, scriptExists, expectedStatusCommand: `${cmd} --status` }) });
   } catch (e) { out.push({ agent: "claude", file: p.claudeSettings, error: (e as Error).message }); }
   try {
     const { data } = readCodexHooks(p.codexHooks);
-    out.push({ agent: "codex", file: p.codexHooks, drift: analyzeHooks({ agent: "codex", data, expectedCommand: codexHookCommand(p.hookTarget, p.platform), expectedPath: p.hookTarget, events: CODEX_EVENTS.filter((e) => e !== CODEX_PERMISSION_EVENT), permissionEvent: CODEX_PERMISSION_EVENT, mark: CODEX_MARK, scriptExists }) });
+    out.push({ agent: "codex", file: p.codexHooks, drift: analyzeHooks({ agent: "codex", data, expectedCommand: codexHookCommand(p.hookTarget, p.platform), expectedPath: p.hookTarget, events: CODEX_EVENTS.filter((e) => e !== CODEX_PERMISSION_EVENT), permissionEvent: CODEX_PERMISSION_EVENT, wantPermission: d.wantPermission?.codex, mark: CODEX_MARK, scriptExists }) });
   } catch (e) { out.push({ agent: "codex", file: p.codexHooks, error: (e as Error).message }); }
   return out;
 }

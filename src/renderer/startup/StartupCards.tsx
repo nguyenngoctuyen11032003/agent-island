@@ -9,7 +9,7 @@ import { Group, Row } from "../settings-ui";
  */
 export interface StartupStatus {
   safe: { since: number; reason: string; disabled: Array<{ id: string; label: string }> } | null;
-  hooks: Array<{ agent: "claude" | "codex"; file: string; state: string; reasons: string[] }>;
+  hooks: Array<{ agent: "claude" | "codex"; file: string; state: string; reasons: string[]; missingPermission?: boolean }>;
 }
 
 import { defineNs } from "../i18n/define";
@@ -28,6 +28,8 @@ export const dict = defineNs({
     fix: "Cập nhật hook",
     fixed: "Đã cập nhật hook.",
     failed: "Không cập nhật được hook.",
+    permTitle: "{agent} chưa có hook xin quyền",
+    permDesc: "Đã bật Allow / Deny trên island nhưng {file} không có PermissionRequest. Sang trang Agent, bấm “Cài lại / cập nhật” ở mục {agent}.",
   },
   en: {
     group: "Startup & safety",
@@ -41,6 +43,8 @@ export const dict = defineNs({
     fix: "Update hook",
     fixed: "Hook updated.",
     failed: "Could not update the hook.",
+    permTitle: "{agent} has no permission hook",
+    permDesc: "Allow / Deny on the island is on but {file} has no PermissionRequest. Open the Agent page and press “Reinstall / update” under {agent}.",
   },
 });
 
@@ -58,7 +62,8 @@ export function StartupCards({ vi }: { vi: boolean }) {
   useEffect(() => { load(); const b = bridge(); return b ? b.on("changed", (d) => setSt(d)) : undefined; }, [load]);
   if (!st) return null;
   const drift = st.hooks.filter((h) => h.state === "drift");
-  if (!st.safe && drift.length === 0) return null;
+  const noPerm = st.hooks.filter((h) => h.missingPermission);
+  if (!st.safe && drift.length === 0 && noPerm.length === 0) return null;
   const call = async (name: string, ...a: unknown[]) => { try { return await bridge()?.invoke(name, ...a); } catch { return null; } };
   const fix = async (agent: string) => { const r = (await call("hooks-repair", agent)) as { ok?: boolean } | null; setMsg(r?.ok ? t.fixed : t.failed); load(); };
   return (
@@ -74,6 +79,10 @@ export function StartupCards({ vi }: { vi: boolean }) {
           <button type="button" className="primary" onClick={() => void fix(h.agent)}>{t.fix}</button>
         </Row>
       ))}
+      {noPerm.map((h) => {
+        const v = { agent: h.agent === "claude" ? "Claude Code" : "Codex", file: h.file };
+        return <Row key={`perm-${h.agent}`} title={fmt(t.permTitle, v)} desc={fmt(t.permDesc, v)} />;
+      })}
       {msg && <div className="sd" role="status">{msg}</div>}
     </Group>
   );

@@ -14,7 +14,7 @@ const h = vi.hoisted(() => ({
   cloud: (() => null) as () => unknown,
 }));
 vi.mock("../src/main/app/context", () => ({ get store() { return h.store; }, log: () => {} }));
-vi.mock("../src/main/app/agents-hub", () => ({ agentsSettings: () => ({ adapters: {} }) }));
+vi.mock("../src/main/app/agents-hub", () => ({ agentsSettings: () => ({ adapters: { codex: false } }) }));
 vi.mock("../src/main/features/release", () => ({ releaseLog: () => ({ write: (level: string, text: string) => h.logs.push(`${level} ${text}`) }) }));
 vi.mock("../src/adapters/claude-live", async (original) => ({ ...(await original<object>()), readLiveClaudeSessions: () => h.live() }));
 vi.mock("../src/adapters/claude-cloud", async (original) => ({ ...(await original<object>()), readCloudSessions: () => h.cloud() }));
