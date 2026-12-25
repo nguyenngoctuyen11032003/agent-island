@@ -24,19 +24,20 @@ export interface SymbiController { apply(s: SymbiSettings): void; signal(s: Symb
 /** cạnh cửa sổ ở cỡ 100%: đủ cho xúc tu vươn hết tầm */
 export const WINDOW = 300;
 /** nhịp hỏi chuột khi thú cưng đang nghỉ: đủ nhanh để cử động đầu tiên không thấy trễ */
-/** đang chạy đủ nhịp thì lớp phủ gọi beat() theo màn hình (hẹn giờ của Windows nhảy từng ~15,6 ms nên hụt khung); hẹn giờ chỉ là lưới đỡ khi nhịp đó mất */
-const BEAT_LOST = 34;
+/** đang chạy đủ nhịp thì lớp phủ gọi beat() theo màn hình (hẹn giờ của Windows nhảy từng ~15,6 ms nên hụt khung); hẹn giờ chỉ là lưới đỡ.
+ * Nhịp đó thỉnh thoảng ngừng nửa giây: mất nhịp thì hẹn thật ngắn rồi tự canh, tới khi có nhịp lại */
+const BEAT_LOST = 20, SPIN = 2, FRAME = 14;
 const REST_POLL = 48, DEEP_POLL = 110;
 
 export function createSymbiController(env: SymbiEnv): SymbiController {
   let set: SymbiSettings | null = null, brain: SymbiBrain | null = null, win: SymbiWin | null = null, size = WINDOW;
-  let timer: unknown = null, drawn = 0, at: Box | null = null, hidden = false, leaving = false;
+  let timer: unknown = null, drawn = 0, at: Box | null = null, hidden = false, leaving = false, beating = false;
 
   const scaleOf = (s: SymbiSettings) => s.size / 100;
   const options = (s: SymbiSettings) => ({ scale: scaleOf(s), sleepSec: s.sleepSec, mode: s.mode, calm: env.calm() });
   const look = (s: SymbiSettings): SymbiLook => ({ kind: s.kind, energy: s.energy, tendrils: s.tendrils, scale: scaleOf(s), sound: s.sound });
   const stop = () => { if (timer !== null) env.clearTimer(timer); timer = null; };
-  const arm = (ms: number) => { stop(); timer = env.setTimer(tick, ms); };
+  const arm = (ms: number) => { stop(); timer = env.setTimer(() => tick(), ms); };
 
   function close(): void { stop(); if (win?.alive()) win.destroy(); win = null; brain = null; at = null; hidden = false; leaving = false; }
 
@@ -60,20 +61,22 @@ export function createSymbiController(env: SymbiEnv): SymbiController {
     win!.frame({ ...f, wx: x, wy: y, live: brain!.pace() === 16 });
   }
 
-  function tick(): void {
-    timer = null;
+  function tick(byBeat = false): void {
+    timer = null; beating = byBeat;
     if (!brain || !win || !set) return;
     // trang vẽ chết (hết bộ nhớ…): mở lại từ đầu
     if (!win.alive()) { const s = set; close(); if (s.pet) { set = s; arm2(s); } return; }
     if (env.blocked() && !leaving) { if (!hidden) { hidden = true; win.hide(); } return; }
-    const t = env.now(), p = env.cursor();
+    const t = env.now();
+    if (!byBeat && at && brain.pace() === 16 && t - drawn < FRAME) { arm(SPIN); return; }
+    const p = env.cursor();
     brain.room(env.display(p)); brain.pointer(p.x, p.y, t);
     const pace = brain.pace();
     if (pace > 0 && t - drawn >= pace - 4) draw(t);
     if (leaving && brain.frame.life <= 0) { close(); return; }
     const next = brain.pace();
     // trừ thời gian đã dùng để giữ đều nhịp
-    arm(next === 0 ? DEEP_POLL : next === 16 ? BEAT_LOST : next <= 33 ? Math.max(4, next - (env.now() - t)) : Math.min(next, REST_POLL));
+    arm(next === 0 ? DEEP_POLL : next === 16 ? (beating ? BEAT_LOST : SPIN) : next <= 33 ? Math.max(4, next - (env.now() - t)) : Math.min(next, REST_POLL));
   }
   const arm2 = (s: SymbiSettings) => { if (open(s)) arm(16); };
 
@@ -101,7 +104,7 @@ export function createSymbiController(env: SymbiEnv): SymbiController {
       else return;
       if (!hidden && brain.pace() === 16) arm(0);
     },
-    beat() { if (brain && win && !hidden && timer !== null && brain.pace() === 16 && env.now() - drawn >= 11) { stop(); tick(); } },
+    beat() { if (brain && win && !hidden && timer !== null && brain.pace() === 16 && env.now() - drawn >= 11) { stop(); tick(true); } },
     refresh() {
       if (!brain || !win || !set) return;
       if (env.blocked()) { arm(0); return; }

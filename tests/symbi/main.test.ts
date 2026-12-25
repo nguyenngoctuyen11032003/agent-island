@@ -34,7 +34,7 @@ describe("vòng đời thú cưng", () => {
   it("nhịp theo lớp phủ khi đang chạy; beat dồn không vẽ dồn; mất beat vẫn chạy bằng hẹn giờ", () => {
     const k = setup(); k.c.apply(ON); k.live(1000);
     let n = k.shots.length; for (let i = 0; i < 60; i++) { k.st.cursor = { x: 900 + i * 5, y: 500 }; k.advance(16); k.c.beat(); k.c.beat(); } expect(k.shots.length - n).toBeGreaterThanOrEqual(58); expect(k.shots.length - n).toBeLessThanOrEqual(62); expect(k.shots.at(-1)!.live).toBe(true);
-    n = k.shots.length; for (let i = 0; i < 50; i++) { k.st.cursor = { x: 1200 - i * 5, y: 500 }; k.advance(20); } expect(k.shots.length - n).toBeGreaterThan(20);
+    n = k.shots.length; for (let i = 0; i < 50; i++) { k.st.cursor = { x: 1200 - i * 5, y: 500 }; k.advance(20); } expect(k.shots.length - n).toBeGreaterThan(48);
   });
   it("chuột đứng yên: vẽ thưa dần, ngủ sâu thì ngừng, beat không đánh thức", () => {
     const k = setup(); k.c.apply(ON); k.live(80_000); const n = k.shots.length; k.live(5000); expect(k.shots.length).toBe(n);
