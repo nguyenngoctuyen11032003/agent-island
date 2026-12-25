@@ -2,8 +2,8 @@ import { heldNotice, noticeTarget, stillLive } from "../core/notice-peek";
 import { MotionConfig, useReducedMotion } from "motion/react";
 import { shouldReduceMotion } from "../core/prefs";
 import { isWide, onWide, requestLive, setPinner } from "./liveBus";
-import { bubbleDismiss, bubbleSay, requestMic, setBubbleMode } from "./bubbleBus";
-import { bubbleOn, sessionNews } from "../core/bubble";
+import { bubbleDismiss, bubbleNow, bubbleSay, requestMic, setBubbleMode } from "./bubbleBus";
+import { bubbleOn, reopenView, sessionNews } from "../core/bubble";
 import { measureBubbleNatural, measurePillNatural } from "./island/pill-measure";
 import { noticeHeightFor, permMaxHeightFor, pillHeightFor, readTextScale } from "./island/text-scale-size";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -55,6 +55,7 @@ import { onActivityEnd, onHoldExpired, useGrace, useHolds, watchDrafts, watchDra
 import { watchFieldFocus } from "./keyboard";
 import { ORB_BODY, ORB_WINDOW, insideOrb } from "../core/orb-geometry";
 import { decideProposals } from "./orb/proposals";
+import { orbLeave } from "./orb/bridge";
 import { MiniBubble, OrbBubble, OrbHost, attentionOf, orbChatOpenNow, orbDragState, orbReport, overBubble, smartExpand, useAssistantActivity, useOrb, useOrbChat, useOrbChatOpen, useSmartState, type OrbChatCtl } from "./orb";
 import { VENOM_SPHERE_D, useVenomBody } from "./venom/useVenomBody";
 import { parseOrbChatSettings } from "../core/orb-chat";
@@ -156,7 +157,9 @@ export function App() {
   // Bóng nói nhỏ luôn hiện thay viên thuốc; `away` = bạn đang mở island đầy đủ.
   const talk = parseOrbChatSettings(snap?.settings.features?.orbchat);
   const [away, setAway] = useState(false);
-  const mini = bubbleOn({ loaded: !!snap, persist: talk.persist, assistant: snap?.settings.modules.assistant !== false, away, hidden: smartHidden });
+  const [miniFailed, setMiniFailed] = useState(false); // cửa sổ không thu về được: ở lại viên thuốc tới khi bật lại công tắc
+  useEffect(() => { setMiniFailed(false); }, [talk.persist]);
+  const mini = bubbleOn({ loaded: !!snap, persist: talk.persist, assistant: snap?.settings.modules.assistant !== false, away, hidden: smartHidden, failed: miniFailed });
   setBubbleMode(mini);
   const miniRef = useRef(mini);
   miniRef.current = mini;
@@ -164,6 +167,8 @@ export function App() {
   // Bong bóng phụ đề cạnh Orb cũng hiện khi Orb xuất hiện vì trợ lý đang hoạt động (bỏ ghim lúc nói chuyện, ra lệnh...), không chỉ khi mở bằng phím tắt.
   const [bubbleAuto, setBubbleAuto] = useState(false);
   const orb = useOrb(orbWanted ? "orb" : "normal", reduce, (snap?.layout.contentAlign ?? "center") === "center", ocOpen || bubbleAuto || cuHold || mini);
+  // Bóng cần cửa sổ orb thật (OrbHost không vẽ khi có bóng). orbLeave: phòng khi main đã thu cửa sổ mà lời đáp quá hạn.
+  useEffect(() => { if (mini && orb.phase === "orb" && !orb.view.windowed) { setMiniFailed(true); void orbLeave(); } }, [mini, orb.phase, orb.view.windowed]);
   const bubbleHitRef = useRef<HTMLElement | null>(null);
   const keepRef = useRef(false); // đang giữ cây trợ lý khi thu về orb (cập nhật ở phần tính chế độ, bên dưới)
   const [keepTick, setKeepTick] = useState(0);
@@ -344,10 +349,17 @@ export function App() {
     window.addEventListener("blur", blur);
     return () => { document.removeEventListener("pointerdown", down, true); window.removeEventListener("blur", blur); };
   }, [pinKind, softUnpin]);
+  // Tab đang xem trước khi thu về bóng nhỏ, để bung lại (chấm tròn, phím tắt) không bị đè bằng Trợ lý.
+  const lastTab = useRef<{ view: string; at: number } | null>(null);
+  const talkingRef = useRef(false); // trợ lý đang nói chuyện (cập nhật bên dưới)
+  const restoreTab = useCallback(() => {
+    const say = bubbleNow().say; // tin agent ("news:") không phải lời trợ lý
+    setView(reopenView(lastTab.current, Date.now(), TAB_GRACE_MS, talkingRef.current || (!!say && !say.id.startsWith("news:"))) as View);
+  }, []);
   /** Rời Orb (người dùng muốn island lại): bỏ Orb cục bộ do Live, tạm nghỉ quy tắc tự động của Island thông minh. */
   const leaveOrb = useCallback(() => { if (cuBusyRef.current) return; setAway(true); bubbleDismiss(); setCuTail(false); ocRef.current?.release(); setLiveOrb(false); setOrbOverride(true); setForceClosed(false); if (orbUi.current.active) smartExpand(); }, []);
   useEffect(() => window.island.onToggle(() => {
-    if (decideToggle(shown.current) === "collapse") requestCollapse("hotkey"); else { if (orbUi.current.active) leaveOrb(); pin("pin-hard"); }
+    if (decideToggle(shown.current) === "collapse") requestCollapse("hotkey"); else { if (miniRef.current) restoreTab(); if (orbUi.current.active) leaveOrb(); pin("pin-hard"); }
   }), []);
   // ---- ux-smart-ui: vào orb thì thu island (bỏ ghim, bỏ rê-để-bung); bung lại từ orb; đồng bộ chuột sau khi bung ----
   // Orb bắt đầu: thu island (bỏ ghim, bỏ rê-để-bung). Orb KẾT THÚC mà Live/giọng đọc còn chạy (hết game, hết toàn màn hình...): mở lại island đúng chỗ đang nói chuyện,
@@ -506,6 +518,7 @@ export function App() {
     return () => clearTimeout(t);
   }, [autoWant, bubbleAuto]);
   ocRef.current = oc;
+  talkingRef.current = act.live || act.busy || isHeld(holds, "live") || isHeld(holds, "speech") || ocOpen || act.proposals.length > 0;
   // Đang điều khiển máy cũng giữ cây trợ lý dưới Orb: trả lời thẻ bằng giọng và đọc báo cáo chạy trong đó.
   const assistantHot = view === "assistant" && (act.live || act.busy || isHeld(holds, "live") || isHeld(holds, "speech") || ocOpen || cuHold);
   // Bỏ ghim lúc trợ lý đang nói chuyện: giữ island bung thêm một chút để chờ main quyết định thu về orb (khỏi gỡ cây trợ lý rồi mới thu).
@@ -532,7 +545,12 @@ export function App() {
   wasExpanded.current = expanded;
   shown.current = { expanded, view };
   // Bóng nhỏ cần cây trợ lý (ẩn bên dưới) để mic, giọng đọc và gửi chữ chạy được.
-  useEffect(() => { if (mini && view !== "assistant") setView("assistant"); }, [mini, view]);
+  const wasMini = useRef(false);
+  useEffect(() => {
+    if (mini && !wasMini.current) lastTab.current = { view, at: Date.now() };
+    wasMini.current = mini;
+    if (mini && view !== "assistant") setView("assistant");
+  }, [mini, view]);
   // Viên thuốc không còn: bóng nhỏ tự báo phiên agent vừa xong hoặc cần bạn.
   const seenStates = useRef<Map<string, string>>(undefined);
   useEffect(() => {
@@ -607,7 +625,12 @@ export function App() {
   });
   const focusPinned = useRef(false);
   const focus = useFocusMode((on) => {
-    if (on) { focusPinned.current = !pinnedRef.current; pin("pin-hard"); }
+    if (on) {
+      if (cuBusyRef.current) return; // đang điều khiển máy: không bung island, không để lại ghim treo
+      if (miniRef.current) restoreTab();
+      if (orbUi.current.active) leaveOrb(); // đang ở bóng/Orb: ghim suông thì không có gì hiện ra
+      focusPinned.current = !pinnedRef.current; pin("pin-hard");
+    }
     else if (focusPinned.current) { focusPinned.current = false; requestCollapse("idle-collapse"); }
   });
   // Chỉ nhận phần tử thật: nội dung cũ đang mờ đi (ViewSwitch) gỡ ref sau khi nội dung mới đã gắn, không được xóa nhầm.
@@ -818,8 +841,9 @@ export function App() {
           <MiniBubble oc={oc} spot={orb.spot} perms={cu.phase === "idle" ? snap.permissions : [...snap.permissions].sort((a, b) => Number(reviewable(b)) - Number(reviewable(a)))} ask={cu.ask} hitRef={bubbleHitRef}
             proposals={act.proposals} recording={recording} onAnchor={orb.setAnchor}
             note={toast ? { text: toast } : mode === "notice" && primary ? { text: primary.summary.sub ? `${primary.summary.text}\n${primary.summary.sub}` : primary.summary.text, onOpen: () => { expandFromOrb("click"); openActivity(primary); } } : null}
-            onExpand={() => expandFromOrb("click")}
-            onReview={() => { if (cuBusy) { const p = snap.permissions.find(reviewable); if (!p) return; setReviewId(p.id); } expandFromOrb("review"); }}
+            onExpand={() => { if (!cuBusy) restoreTab(); expandFromOrb("click"); }}
+            // Có thẻ quyền: mở thẳng tab Agent (nơi có thẻ duyệt); không có thì là đề xuất của trợ lý, ở lại Trợ lý.
+            onReview={() => { if (cuBusy) { const p = snap.permissions.find(reviewable); if (!p) return; setReviewId(p.id); } if (snap.permissions.length) setView("agents"); expandFromOrb("review"); }}
             onProposal={(d) => { if (decideProposals(stageRef.current, d) === 0) expandFromOrb(); }}
             onDecide={(id, decision) => void window.island.invoke("perm:decide", id, decision)} />
         )}

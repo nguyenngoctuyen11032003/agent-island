@@ -6,7 +6,7 @@ import { opaqueColor, sameVenomReport, venomEligible, venomKind, type VenomGate,
 
 /** Đường kính quả cầu thấy được của VoiceSphere trong hộp 90 px (bán kính ≈ 0,58 × 0,86 × 45 px, xem orb-draw.ts). */
 export const VENOM_SPHERE_D = 46;
-const ORB_BODY = 60, AVOID_PAD = 6, SETTLE_MS = 120;
+const ORB_BODY = 60, AVOID_PAD = 6, SETTLE_MS = 120, THEME_MS = 320;
 
 export interface VenomBodyInput {
   on: boolean; mode: "pill" | "notice" | "expanded"; bubbles: boolean; radius: number; orbPhase: string; orbReason: VenomGate["orbReason"];
@@ -28,6 +28,7 @@ export function useVenomBody(refs: Refs, i: VenomBodyInput): void {
     if (!i.ready) return;
     const forced = window.matchMedia("(forced-colors: active)");
     let settle: number | null = null;
+    let late: number | null = null;
     let prevBubbles = "";
     const watched = new WeakSet<Element>();
     const orbRoot = () => refs.orb.current?.closest<HTMLElement>(".sorb-root") ?? null;
@@ -85,7 +86,10 @@ export function useVenomBody(refs: Refs, i: VenomBodyInput): void {
 
     function update() {
       // observe() lại một phần tử đã theo dõi là kích thêm một lần đo: thành vòng lặp theo khung hình.
-      for (const el of miniRoot()?.querySelectorAll(".mb-pill, .mb-card, .mb-say") ?? []) if (!watched.has(el)) { watched.add(el); ro.observe(el); }
+      // Bong bóng và thẻ có thể bị thay bằng phần tử mới, nên dò lại mỗi lần đo.
+      for (const el of [...bubbleEls(), ...(miniRoot()?.querySelectorAll(".mb-pill, .mb-card, .mb-say") ?? [])]) if (!watched.has(el)) { watched.add(el); ro.observe(el); }
+      // cờ kéo bóng nhỏ là biến thường, không ai báo khi nó tắt: tự đo lại cho tới khi thả
+      if (i.mini && orbDragState.active && settle === null) settle = window.setTimeout(() => { settle = null; update(); }, SETTLE_MS);
       const next = measure();
       if (!next || sameVenomReport(last.current, next)) return;
       last.current = next;
@@ -96,7 +100,14 @@ export function useVenomBody(refs: Refs, i: VenomBodyInput): void {
     const mo = new MutationObserver(update);
     const frame = refs.box.current?.parentElement;
     if (frame) { ro.observe(frame); mo.observe(frame, { attributes: true, attributeFilter: ["data-flip", "style"] }); }
-    for (const el of bubbleEls()) ro.observe(el);
+    if (i.bubbles && refs.box.current) mo.observe(refs.box.current, { childList: true, subtree: true });
+    // Đổi giao diện chỉ đổi style/class của .stage; nền kính còn chuyển màu 0,25 s nên đo thêm một lần sau đó.
+    const theme = new MutationObserver(() => {
+      update();
+      if (late !== null) window.clearTimeout(late);
+      late = window.setTimeout(() => { late = null; update(); }, THEME_MS);
+    });
+    if (refs.stage.current) theme.observe(refs.stage.current, { attributes: true, attributeFilter: ["style", "class"] });
     const root = orbRoot();
     if (root) mo.observe(root, { attributes: true, attributeFilter: ["data-drag", "data-sphere", "data-chat", "data-side"] });
     if (refs.bubble.current) mo.observe(refs.bubble.current, { attributes: true, attributeFilter: ["data-shown"] });
@@ -108,7 +119,8 @@ export function useVenomBody(refs: Refs, i: VenomBodyInput): void {
     const offAsk = window.island?.venom?.on("ask", () => { last.current = null; update(); });
     update();
     return () => {
-      ro.disconnect(); mo.disconnect();
+      ro.disconnect(); mo.disconnect(); theme.disconnect();
+      if (late !== null) window.clearTimeout(late);
       window.removeEventListener("resize", update);
       document.removeEventListener("visibilitychange", update);
       forced.removeEventListener("change", update);

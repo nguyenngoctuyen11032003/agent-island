@@ -46,6 +46,13 @@ describe("đảo báo thân", () => {
   it("không observe() lại phần tử đang theo dõi (tránh vòng lặp ResizeObserver)", () => {
     expect(read("src/renderer/venom/useVenomBody.ts")).toMatch(/if \(!watched\.has\(el\)\) \{ watched\.add\(el\); ro\.observe\(el\); \}/);
   });
+  it("bong bóng bị thay được theo dõi lại; đổi giao diện thì đo lại màu; đang kéo bóng nhỏ thì tự đo lại", () => {
+    const h = read("src/renderer/venom/useVenomBody.ts");
+    expect(h).toMatch(/for \(const el of \[\.\.\.bubbleEls\(\),/); expect(h.match(/ro\.observe\(el\)/g)).toHaveLength(1);
+    expect(h).toMatch(/mo\.observe\(refs\.box\.current, \{ childList: true, subtree: true \}\)/);
+    expect(h).toMatch(/theme\.observe\(refs\.stage\.current, \{ attributes: true, attributeFilter: \["style", "class"\] \}\)/);
+    expect(h).toMatch(/if \(i\.mini && orbDragState\.active && settle === null\)/);
+  });
   it("bóng nói nhỏ: sợi mọc từ viên .mb-pill, tránh thẻ và câu trả lời", () => {
     const h = read("src/renderer/venom/useVenomBody.ts");
     for (const c of [".mb-pill", ".mb-card", ".mb-say"]) expect(h).toContain(c);

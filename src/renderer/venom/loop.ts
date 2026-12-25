@@ -60,9 +60,17 @@ export function createVenomLoop(host: LoopHost): VenomLoop {
     frame = host.raf(tick);
   }
 
+  /** Không còn thân (đảo ẩn, máy khóa): bỏ luôn sợi và gai đang tan. */
+  function reset() {
+    if (frame !== null) host.cancel(frame);
+    frame = null; last = null;
+    erase();
+    sim = createVenom(kind === "orb" ? VENOM_ORB : VENOM_PILL, () => host.rand());
+  }
+
   return {
     get running() { return frame !== null; },
-    scene(s) { scene = s; still = 0; wake(); },
+    scene(s) { scene = s; still = 0; if (!s.bodies.length) reset(); else wake(); },
     cursor(p) {
       const moved = !p || !cursor || Math.abs(p.x - cursor.x) >= 1 || Math.abs(p.y - cursor.y) >= 1;
       cursor = p;

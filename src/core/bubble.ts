@@ -6,8 +6,17 @@ import { waitingBackground } from "./agent-roster";
 import type { PermissionView, Session } from "./types";
 import { judgeApproval, permAsk } from "./voice-approval";
 
-export function bubbleOn(s: { loaded: boolean; persist: boolean; assistant: boolean; /** Người dùng đang mở island. */ away: boolean; /** Island thông minh đang ẩn hẳn. */ hidden: boolean }): boolean {
-  return s.loaded && s.persist && s.assistant && !s.away && !s.hidden;
+export function bubbleOn(s: { loaded: boolean; persist: boolean; assistant: boolean; /** Người dùng đang mở island. */ away: boolean; /** Island thông minh đang ẩn hẳn. */ hidden: boolean; /** Cửa sổ không thu được về cỡ bóng: giữ viên thuốc, kẻo không còn gì trên màn hình. */ failed?: boolean }): boolean {
+  return s.loaded && s.persist && s.assistant && !s.away && !s.hidden && !s.failed;
+}
+
+/**
+ * Trang mở ra khi bung island từ bóng nhỏ (bóng ép `view` về Trợ lý để giữ mic). Trợ lý đang nói chuyện hay còn câu chưa xem: Trợ lý.
+ * Còn lại như viên thuốc: tab đang xem trước khi thu về bóng nếu còn trong ân hạn, quá hạn thì trang chủ.
+ */
+export function reopenView(last: { view: string; at: number } | null, now: number, graceMs: number, talking: boolean): string {
+  if (talking) return "assistant";
+  return last && now - last.at < graceMs ? last.view : "home";
 }
 
 export type BubblePhaseName = "idle" | "opening" | "listening" | "open" | "thinking" | "speaking" | "working" | "controlling" | "paused" | "error";

@@ -1,5 +1,6 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { bubbleOn, bubblePhase, sessionNews, typedDecision } from "../../src/core/bubble";
+import { bubbleOn, bubblePhase, reopenView, sessionNews, typedDecision } from "../../src/core/bubble";
 import { DEFAULT_ORB_CHAT, parseOrbChatSettings } from "../../src/core/orb-chat";
 import { setDoneSilence, silenceFor } from "../../src/core/stt-turn";
 
@@ -83,5 +84,43 @@ describe("bóng nhỏ: báo phiên agent vừa xong hoặc cần bạn", () => {
     expect(sessionNews(run.seen, [s("a", "waiting")], false).news).toBe("web: needs you");
     expect(sessionNews(run.seen, [s("a", "done", { hidden: true })], true).news).toBeNull();
     expect(sessionNews(run.seen, [s("a", "done", { background: [{ id: "x", type: "shell", since: 1 }] })], true).news).toBeNull();
+  });
+});
+
+describe("bóng nhỏ: cửa sổ không thu về được", () => {
+  it("bỏ bóng, giữ viên thuốc", () => {
+    expect(bubbleOn({ ...on, failed: true })).toBe(false);
+  });
+});
+
+describe("bóng nhỏ: trang mở ra khi bung island", () => {
+  const last = { view: "system", at: 1000 };
+  it("về đúng tab đã chọn trong ân hạn, quá hạn hoặc chưa có thì trang chủ", () => {
+    expect(reopenView(last, 2000, 15_000, false)).toBe("system");
+    expect(reopenView(last, 20_000, 15_000, false)).toBe("home");
+    expect(reopenView(null, 2000, 15_000, false)).toBe("home");
+  });
+  it("trợ lý đang nói chuyện hay còn câu chưa xem thì mở Trợ lý", () => {
+    expect(reopenView(last, 2000, 15_000, true)).toBe("assistant");
+  });
+});
+
+describe("bóng nhỏ: nối dây trong App", () => {
+  const app = readFileSync("src/renderer/App.tsx", "utf8");
+  it("cửa sổ không thu về được thì đánh dấu hỏng", () => {
+    expect(app).toMatch(/orb\.phase === "orb" && !orb\.view\.windowed\) \{ setMiniFailed\(true\)/);
+    expect(app).toContain("failed: miniFailed");
+  });
+  it("nút Xem thẻ quyền mở tab Agent", () => {
+    expect(app).toMatch(/if \(snap\.permissions\.length\) setView\("agents"\); expandFromOrb\("review"\)/);
+  });
+  it("chấm tròn và phím tắt bung/thu khôi phục tab", () => {
+    expect(app).toContain('restoreTab(); expandFromOrb("click")');
+    expect(app).toContain("if (miniRef.current) restoreTab(); if (orbUi.current.active) leaveOrb(); pin(");
+  });
+  it("phím tắt tập trung rời bóng trước khi ghim", () => {
+    const body = app.slice(app.indexOf("useFocusMode((on)"), app.indexOf("const setContent"));
+    expect(body.indexOf("leaveOrb()")).toBeGreaterThan(-1);
+    expect(body.indexOf("leaveOrb()")).toBeLessThan(body.indexOf('pin("pin-hard")'));
   });
 });

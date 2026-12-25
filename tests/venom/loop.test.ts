@@ -32,6 +32,13 @@ describe("vòng vẽ lớp phủ", () => {
     k.loop.scene({ ...SCENE, active: false }); k.spin(900);
     expect(k.log.slice(n)).not.toContain("paint snap"); expect(k.loop.running).toBe(false);
   });
+  it("cảnh không còn thân (đảo ẩn, máy khóa) giữa lúc đứt: xóa ngay, không vẽ tiếp, gai cũ không sống lại", () => {
+    const k = setup(); k.loop.scene(SCENE); k.loop.cursor({ x: 226, y: 140 }); k.spin(800); k.loop.cursor({ x: 226, y: 90 }); k.spin(700); k.loop.cursor({ x: 420, y: 200 }); k.spin(100);
+    expect(k.log.at(-1)).toBe("paint snap");
+    k.loop.scene({ ...SCENE, active: false, bodies: [] });
+    expect(k.loop.running).toBe(false); expect(k.queued()).toBe(0); expect(k.log.at(-1)).toBe("clear");
+    const n = k.log.length; k.loop.cursor(null); k.loop.scene(SCENE); k.spin(500); expect(k.log).toHaveLength(n);
+  });
   it("dispose hủy khung đang chờ", () => { const k = setup(); k.loop.scene(SCENE); k.loop.cursor({ x: 226, y: 140 }); k.loop.dispose(); expect(k.queued()).toBe(0); });
   it("chuột đứng yên 4 giây cạnh đảo thì ngừng vẽ, giữ nguyên hình; chuột động thì chạy lại", () => {
     const k = setup(); k.loop.scene(SCENE); k.loop.cursor({ x: 226, y: 140 }); k.spin(600); k.loop.cursor({ x: 226, y: 90 }); k.spin(5000);
