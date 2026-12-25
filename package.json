@@ -27,6 +27,7 @@
     "uninstall-hooks": "node dist/main/cli/index.js uninstall-hooks",
     "simulate": "node dist/main/cli/index.js simulate",
     "dist": "npm run build && electron-builder",
+    "dist:all": "node scripts/dist-all.mjs",
     "dist:portable": "npm run build && electron-builder --win zip --config packaging/portable/electron-builder.portable.yml",
     "size": "node scripts/size-report.mjs release/win-unpacked",
     "check:packaging": "node scripts/release-check.mjs --packaging",
@@ -53,6 +54,7 @@
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
+    "@electron/get": "^5.1.0",
     "@types/node": "^24.19.5",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
