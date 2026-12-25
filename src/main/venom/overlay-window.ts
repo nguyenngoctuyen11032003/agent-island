@@ -9,7 +9,7 @@ import { keepTransparent } from "../transparent-window";
 import type { VenomWin } from "./controller";
 
 export function createVenomWindow(o: { url: string; preload: string; below: () => BrowserWindow | null; stack: "below" | "above" }): VenomWin | null {
-  let loaded = false, last: VenomScene | null = null;
+  let loaded = false, last: VenomScene | null = null, at: { x: number; y: number } | null = null;
   const w = new BrowserWindow({
     width: 8, height: 8, show: false, frame: false, transparent: true, resizable: false, movable: false, minimizable: false, maximizable: false, skipTaskbar: true, alwaysOnTop: true, fullscreenable: false,
     hasShadow: false, focusable: false, backgroundColor: "#00000000", title: "Agent Island — Venom overlay", webPreferences: secureWebPreferences({ preload: o.preload, backgroundThrottling: false }),
@@ -18,7 +18,8 @@ export function createVenomWindow(o: { url: string; preload: string; below: () =
   w.setIgnoreMouseEvents(true);
   keepTransparent(w);
   const push = (): void => { if (loaded && last && !w.isDestroyed()) w.webContents.send("venom:scene", last); };
-  w.webContents.on("did-finish-load", () => { loaded = true; push(); });
+  // chuột đứng yên chỉ được gửi một lần: giữ lại để gửi nốt khi trang tải xong
+  w.webContents.on("did-finish-load", () => { loaded = true; push(); if (at && !w.isDestroyed()) w.webContents.send("venom:cursor", at); });
   w.webContents.on("render-process-gone", () => { if (!w.isDestroyed()) w.destroy(); });
   void w.loadURL(o.url).catch(() => { /* cửa sổ bị hủy giữa chừng */ });
   return {
@@ -33,6 +34,6 @@ export function createVenomWindow(o: { url: string; preload: string; below: () =
       if (o.stack === "below") o.below()?.moveTop();
     },
     scene: (s) => { last = s; push(); },
-    cursor: (p) => { if (loaded && !w.isDestroyed()) w.webContents.send("venom:cursor", p); },
+    cursor: (p) => { at = p; if (loaded && !w.isDestroyed()) w.webContents.send("venom:cursor", p); },
   };
 }

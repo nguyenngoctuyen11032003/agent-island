@@ -17,7 +17,7 @@ describe("phím tắt mặc định", () => {
     expect(isValidAccelerator(ORB_CHAT_HOTKEY)).toBe(true);
     for (const v of Object.values(DEFAULT_HOTKEYS)) expect(sameAccelerator(v, ORB_CHAT_HOTKEY)).toBe(false);
     expect(hotkeyWarning(ORB_CHAT_HOTKEY)).toBeNull();
-    expect(DEFAULT_ORB_CHAT).toEqual({ enabled: true, hotkey: ORB_CHAT_HOTKEY, listen: true, persist: true, quickEnd: true, rate: 115 });
+    expect(DEFAULT_ORB_CHAT).toEqual({ enabled: true, hotkey: ORB_CHAT_HOTKEY, listen: true, quickEnd: true, rate: 115 });
   });
   it("Ctrl+Alt+Space đã thuộc Launcher nên KHÔNG dùng làm mặc định", () => {
     expect(sameAccelerator(DEFAULT_HOTKEYS.launcherHotkey, "CommandOrControl+Alt+Space")).toBe(true);

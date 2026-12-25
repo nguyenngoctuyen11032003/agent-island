@@ -28,7 +28,6 @@ import { useNow } from "../useSnapshot";
 import { useT, type Lang } from "../i18n";
 import { AppLogo, Icon } from "../icons";
 import { isWide, onEndLiveRequest, onInterruptRequest, onLiveRequest, onOrbText, onWide, pinIsland, setWide } from "../liveBus";
-import { bubbleModeNow, bubbleSay, onMicRequest, publishBubble, type MicCommand } from "../bubbleBus";
 import { setDoneSilence } from "../../core/stt-turn";
 import { Speaker } from "../speaker";
 import { flushTrace, initTrace, traceBegin, traceBind, traceMark } from "./voice-trace";
@@ -123,14 +122,14 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
   const chatRun = wk.run && (wk.run.computer || wk.run.chat) ? wk.run : null;
   const workOk = workOn || !!chatRun;
   const computerRunId = chatRun?.computer ? chatRun.id : undefined;
-  useEffect(() => { if (computerRunId && !bubbleModeNow()) setWork(true); }, [computerRunId]);
+  useEffect(() => { if (computerRunId) setWork(true); }, [computerRunId]);
   // Làm việc thật: mở khung tiến độ khi agent đang làm (trừ lúc nói chuyện trực tiếp: Live giữ nguyên, thẻ duyệt hiện trên Live);
   // xong lượt thì về lại chat, nơi báo cáo vừa được thêm thành tin trả lời.
   const chatWorkBusy = !!chatRun?.chat && (chatRun.state === "starting" || chatRun.state === "running" || chatRun.state === "waiting");
   const chatWorkId = chatRun?.chat ? chatRun.id : undefined;
   const wasChatWork = useRef(false);
   useEffect(() => {
-    if (chatWorkBusy && !live && !bubbleModeNow()) { wasChatWork.current = true; setWork(true); }
+    if (chatWorkBusy && !live) { wasChatWork.current = true; setWork(true); }
     else if (!chatWorkBusy && wasChatWork.current) { wasChatWork.current = false; setWork(false); }
   }, [chatWorkBusy, chatWorkId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void wk.refresh(); }, [focusSignal]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -191,10 +190,6 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
   const talk = parseOrbChatSettings(snap.settings.features?.orbchat);
   speaker.current.rate = talk.rate / 100;
   setDoneSilence(talk.quickEnd);
-  /** Tin trả lời nhận được trong LẦN CHẠY NÀY (không phải lịch sử nạp lại): bóng nhỏ chỉ hiện và cho duyệt những tin này. */
-  const seenSay = useRef(new Set<string>());
-  /** Mic liên tục đã im quá lâu: câu kế tiếp coi là chưa chắc của bạn (tivi, người khác), hiện thẻ thay vì tự làm. */
-  const longQuiet = useRef(false);
   // Đổi ngôn ngữ giọng trong Cài đặt: dừng giọng cũ, dùng giọng mới ngay (trước đây phải mở lại app).
   const [, voicesLoaded] = useReducer((n: number) => n + 1, 0);
   const spLang = useRef(voiceLang);
@@ -216,13 +211,11 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
   /* ---------- trả lời thẻ bằng giọng nói (voice-answer.ts) ---------- */
   const cuPrompt = useCuPrompt();
   // Thẻ quyền chỉ tính khi khung tiến độ đang hiện: không duyệt bằng giọng thứ người dùng không nhìn thấy.
-  // Bóng nhỏ: chỉ khi đúng MỘT thẻ đang hiện trên bóng, và chỉ thẻ đó.
-  const bubblePerm = bubbleModeNow() && snap.permissions.length === 1 ? snap.permissions[0]!.id : 0;
-  const permItems = (work && workOk) || bubblePerm ? (wk.run?.items ?? []).flatMap((i) => (i.k === "perm" && i.state === "pending" && i.permId > 0 && ((work && workOk) || i.permId === bubblePerm) ? [{ permId: i.permId, tool: i.tool, summary: i.summary, danger: i.danger }] : [])) : [];
+  const permItems = work && workOk ? (wk.run?.items ?? []).flatMap((i) => (i.k === "perm" && i.state === "pending" && i.permId > 0 ? [{ permId: i.permId, tool: i.tool, summary: i.summary, danger: i.danger }] : [])) : [];
   const tailMsg = st.msgs.at(-1) as UiMessage | undefined;
   const chatPending = (tailMsg?.actions ?? []).flatMap((a, i) => (a.state === "pending" ? [i] : []));
   const va = useVoiceAsk(
-    { cu: cuPrompt, perms: permItems, chat: tailMsg && chatPending.length && (!bubbleModeNow() || seenSay.current.has(tailMsg.id)) ? { msgId: tailMsg.id, indices: chatPending, types: chatPending.map((i) => tailMsg.actions![i]!.action.type) } : null, appAskedAt },
+    { cu: cuPrompt, perms: permItems, chat: tailMsg && chatPending.length ? { msgId: tailMsg.id, indices: chatPending, types: chatPending.map((i) => tailMsg.actions![i]!.action.type) } : null, appAskedAt },
     speaking,
     { ttsBusy: () => speaker.current.busy, capturing: () => micMode.current !== null && micRef.current?.state !== "transcribing" },
   );
@@ -296,7 +289,6 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
         // Màn nói trực tiếp chỉ hiện phụ đề: đưa chữ lên đó (đường đọc to, nơi thường đặt phụ đề, bỏ qua tin này).
         if (p.t === "done" && p.convId === live$.current.convId && live$.current.live) setCaption({ you: lastUser(live$.current.msgs)?.content ?? "", ai: plainForSpeech(visibleText(p.text), voiceLangRef.current) });
       } else if (p.t === "start" && p.convId === live$.current.convId) fresh.current.add(p.msgId);
-      seenSay.current.add(p.msgId);
       push({ type: "stream", p });
       if (p.t === "done" || p.t === "error") scheduleRefresh();
     });
@@ -312,11 +304,8 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
   useEffect(() => onOrbText((q) => {
     const r = decideByTextRef.current(q);
     if (r) { setToast(r); return true; }
-    noteTypedRequest();
-    // Đang trả lời mà gõ thêm: đi đường "lời nói" (main để câu dở xong hoặc ngắt nó); đường gõ thường từ chối lúc bận.
-    const s = sendRef.current(q, bubbleModeNow() && live$.current.busy ? "voice" : "text");
-    if (s === "confirm") { bubbleSay(`c:${q}`, "Mở island (bấm chấm tròn) để chọn nhà cung cấp AI."); return false; }
-    return s;
+    const s = sendRef.current(q, "text");
+    return s === "confirm" ? false : s;
   }), [setToast]);
 
   // Hội thoại mới vừa có id: nhớ model đã chọn cho nó.
@@ -388,13 +377,6 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
     if (live) setCaption((c) => ({ ...c, ai: plainForSpeech(vis, voiceLang) }));
     if (!m.streaming) { say(sp.chunker.flush()); sp.id = null; liveErrs.current = 0; }
   }, [st.msgs, st.activeId]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    const m = st.msgs.at(-1) as UiMessage | undefined;
-    const fresh = !!m && m.role === "assistant" && seenSay.current.has(m.id);
-    if (fresh) { const text = plainForSpeech(visibleText(m.content), voiceLang).trim(); bubbleSay(m.id, text, !!m.error); }
-    publishBubble({ freshAsk: fresh && !!m.actions?.some((a) => a.state === "pending") });
-  }, [st.msgs]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ---------- thông báo cho trình đọc màn hình: theo câu/đoạn (không đọc từng ký tự), lỗi thì khẩn ---------- */
   const announcer = useRef(new StreamAnnouncer());
@@ -561,7 +543,6 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
   /* ---------- micro ---------- */
   const openApp = (label: string, you: string, mode: MicMode) => void window.island.invoke<{ ok: boolean }>("voice:open-app-run", label).catch(() => ({ ok: false })).then((r) => {
     const ai = fmt(t(r.ok ? "assistant.openAppDone" : "assistant.openAppFail"), { app: label });
-    bubbleSay(`app:${label}:${ai}`, ai);
     setCaption({ you, ai });
     if (mode === "live" || mode === "oneshot") say([ai]);
   });
@@ -570,7 +551,7 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
   const answerCard = (j: Exclude<Judgement, { kind: "none" }>, s: string, mode: MicMode) => {
     const { ask, cu, perms } = va.state.current;
     if (!ask) return;
-    const show = (ai: string, aloud = true) => { bubbleSay(`card:${performance.now()}`, ai); setCaption({ you: s, ai }); if (!live$.current.live) setToast(ai); if (aloud) say([ai]); };
+    const show = (ai: string, aloud = true) => { setCaption({ you: s, ai }); if (!live$.current.live) setToast(ai); if (aloud) say([ai]); };
     if (j.kind === "refused") {
       if (j.why === "button") { show(t("assistant.voiceCardButton")); return; }
       // Câu có chứa lời duyệt nên chỉ HIỆN, không đọc to (mic mở lại sẽ nghe đúng nó).
@@ -620,8 +601,7 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
       if (turn?.auto && !va.state.current.ask && cardReply(s)) return;
     }
     // Nghe không chắc, hoặc lượt app tự mở mà câu nói không phải câu trả lời (tiếng quanh phòng): không được tự làm ngay.
-    const doubt = unsure || !!turn?.auto || longQuiet.current;
-    longQuiet.current = false;
+    const doubt = unsure || !!turn?.auto;
     // Ậm ừ trong lúc trợ lý đang trả lời không phải là một lượt nói.
     if (mode === "live" && live$.current.busy && isFiller(s)) { if (waiting) say(waiting); return; }
     const route = routeTranscript(mode, null); // thẻ đang chờ đã được xét ở trên
@@ -629,7 +609,7 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
     if (route === "dictate") { setDictating(false); setText((x) => appendDictation(x, s)); setTimeout(() => composerRef.current?.focus(true), 50); return; }
     noSpeech.current = 0;
     engaged.current = performance.now();
-    const reply$ = (r: string) => { bubbleSay(`r:${performance.now()}`, r); setCaption({ you: s, ai: r }); if (mode === "live" || mode === "oneshot") say([r]); };
+    const reply$ = (r: string) => { setCaption({ you: s, ai: r }); if (mode === "live" || mode === "oneshot") say([r]); };
     // Đang hỏi "Mở X nhé?" mà nói câu khác: bỏ câu hỏi và xử lý như thường.
     pendingApp.current = null; setAppAskedAt(0);
     // Lệnh rõ ràng cho việc đang chạy ("dừng vẽ", "vẽ thêm con gà") hoặc mở trang/video: main làm ngay, không hỏi lại.
@@ -642,7 +622,6 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
         const R = endReplies(voiceLang);
         const ai = step === "end" ? R.farewell : step === "ask" ? R.ask : R.stay;
         if (step === "ask") endAsk.current = performance.now();
-        bubbleSay(`end:${performance.now()}`, ai);
         setCaption({ you: s, ai });
         if (step === "end") setEnding(true);
         say([ai]);
@@ -656,7 +635,6 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
         else if (r?.ok && r.label) {
           pendingApp.current = { label: r.label, at: performance.now() }; setAppAskedAt(pendingApp.current.at);
           // Chữ trên màn hình có hướng dẫn; câu đọc to thì không chứa lời duyệt.
-          bubbleSay(`ask:${performance.now()}`, fmt(t("assistant.openAppAsk"), { app: r.label }));
           setCaption({ you: s, ai: fmt(t("assistant.openAppAsk"), { app: r.label }) });
           if (mode === "live" || mode === "oneshot") say([fmt(t("assistant.openAppAskSay"), { app: r.label })]);
         } else if (r?.blocked && r.label) reply$(fmt(t("assistant.openAppShell"), { app: r.label }));
@@ -824,8 +802,6 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
       const now = performance.now();
       if (L.busy || L.speaking || m.state === "transcribing" || (m.state === "listening" && m.heard())) engaged.current = now;
       const r = liveIdle(now - engaged.current);
-      // Bóng nhỏ: mic liên tục không tự tắt (người dùng bật tắt bằng nút); câu đầu sau quãng im dài thì phải hỏi lại.
-      if (bubbleModeNow()) { if (r.phase === "end") longQuiet.current = true; return; }
       if (r.phase === "end") { clearInterval(id); setLive(false); setIdleLeft(null); setToast(t("assistant.idleStop")); announceActivityEnd(t("assistant.idleStop")); return; }
       setIdleLeft((p) => { const n = r.phase === "warn" ? r.secondsLeft : null; return p === n ? p : n; });
     }, 1000);
@@ -844,29 +820,6 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
     } else return;
     setOver(true);
   });
-  const micCmd = useRef<(c: MicCommand) => void>(() => undefined);
-  micCmd.current = (c) => {
-    if (c === "off") {
-      noteTypedRequest(); // đã tắt mic thì thẻ mới không được tự mở mic lại
-      if (live) setLive(false);
-      else if (micMode.current === "oneshot") { micMode.current = null; va.turn.current = null; mic.cancel(); }
-      return;
-    }
-    if (c === "done") {
-      if (mic.state === "listening" && mic.heard()) mic.stop();
-      else if (!live && mic.state === "listening") { micMode.current = null; mic.cancel(); }
-      return;
-    }
-    if (!voice?.ready) { void window.island.invoke("voice:ensure").catch(() => undefined); setToast("Giọng nói chưa sẵn sàng, đang chuẩn bị. Bạn có thể gõ vào chữ trên bóng."); return; }
-    engaged.current = performance.now();
-    if (c === "live") { setLive(true); return; }
-    if (!live && mic.state === "idle") { silence(); listen("oneshot"); }
-  };
-  useEffect(() => onMicRequest((c) => micCmd.current(c)), []);
-  useEffect(() => {
-    publishBubble({ mic: live && liveMicState === "opening" ? "opening" : mic.state, live, busy, speaking, task: !!task });
-  }, [live, liveMicState, mic.state, busy, speaking, !!task]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => () => publishBubble({ mic: "idle", live: false, busy: false, speaking: false, task: false, freshAsk: false }), []);
   const orbTap = () => {
     engaged.current = performance.now();
     const a = orbAction(phase, mic.heard(), busy);

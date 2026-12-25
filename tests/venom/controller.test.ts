@@ -16,6 +16,11 @@ function setup(over: Partial<{ keepShown: boolean }> = {}) {
 }
 
 describe("bộ điều khiển venom", () => {
+  it("dời đảo nhiều lần vẫn chỉ còn một hẹn giờ, tắt thì hết", () => {
+    const k = setup(); k.c.setEnabled(true); k.c.report(REP);
+    for (let i = 1; i <= 5; i++) { k.st.island = { x: 630 + i * 20, y: 0, width: 660, height: 820 }; k.c.refresh(); expect(k.pending()).toBe(1); k.advance(1000); expect(k.pending()).toBe(1); }
+    k.c.report({ ...REP, eligible: false }); expect(k.pending()).toBe(0);
+  });
   it("tắt: không cửa sổ, không hẹn giờ, kể cả khi có báo cáo", () => {
     const k = setup(); k.c.report(REP); k.advance(1000);
     expect(k.st.opened).toBe(0); expect(k.pending()).toBe(0); expect(k.c.tier).toBe("off");
@@ -29,7 +34,8 @@ describe("bộ điều khiển venom", () => {
   it("chuột vào trong 400 px: lên mức gần, gửi vị trí theo toạ độ cửa sổ phủ mỗi 16 ms; ra ngoài 460 px: về xa và gửi null một lần", () => {
     const k = setup(); k.c.setEnabled(true); k.c.report(REP);
     k.st.cursor = { x: 960, y: 244 }; k.advance(100); expect(k.c.tier).toBe("near");
-    const n = k.log.length; k.advance(160);
+    const n = k.log.length;
+    for (let i = 0; i < 10; i++) { k.advance(16); k.st.cursor = { x: 960 + ((i + 1) % 2), y: 244 }; }
     const sent = k.log.slice(n).filter((l) => l.startsWith("cursor")); expect(sent).toHaveLength(10); expect(sent[0]).toBe("cursor 226,244");
     k.st.cursor = { x: 960, y: 470 }; k.advance(32); expect(k.c.tier).toBe("near"); // 426 px: còn trong vùng trễ
     k.st.cursor = { x: 960, y: 520 }; k.advance(32); expect(k.c.tier).toBe("far");
@@ -64,6 +70,41 @@ describe("bộ điều khiển venom", () => {
     const k = setup({ keepShown: false }); k.c.setEnabled(true); k.c.report(REP); expect(k.log).not.toContain("show");
     k.st.cursor = { x: 960, y: 244 }; k.advance(100); expect(k.log).toContain("show");
     k.st.cursor = { x: 960, y: 900 }; k.advance(100); expect(k.log).not.toContain("hide"); k.advance(600); expect(k.log).toContain("hide");
+  });
+  it("đảo dời liên tục (kéo bóng): refresh() không đặt lại cửa sổ phủ từng khung, chỉ đặt một lần khi đứng yên", () => {
+    const k = setup(); k.c.setEnabled(true); k.c.report(REP); const n = k.log.length;
+    for (let i = 1; i <= 30; i++) { k.st.island = { x: 630 + i * 4, y: 0, width: 660, height: 820 }; k.c.refresh(); k.advance(16); }
+    expect(k.log.slice(n).filter((l) => l.startsWith("bounds"))).toHaveLength(0);
+    expect(k.log.slice(n).filter((l) => l.startsWith("scene"))).toEqual(["scene off 170,8"]);
+    k.advance(500);
+    expect(k.log.slice(n).filter((l) => l.startsWith("bounds"))).toEqual(["bounds 854,0,452,214"]);
+    expect(k.log.at(-1)).toMatch(/^scene on/);
+  });
+  it("đảo dời rồi quay về đúng chỗ cũ trước khi đứng yên: cảnh được bật lại", () => {
+    const k = setup(); k.c.setEnabled(true); k.c.report(REP); const home = k.st.island!;
+    k.st.island = { ...home, x: 700 }; k.c.refresh(); k.st.island = home; k.advance(100);
+    expect(k.log.at(-1)).toMatch(/^scene on/);
+  });
+  it("viên thuốc bung ra khi đang có sợi: rút về thân đủ điều kiện cuối, không theo khung đang phình", () => {
+    const k = setup(); k.c.setEnabled(true); k.c.report(REP);
+    k.c.report({ ...REP, eligible: false, bodies: [{ x: 120, y: 8, w: 420, h: 300, r: 32 }] });
+    expect(k.log.filter((l) => l.startsWith("scene")).at(-1)).toBe("scene off 170,8");
+  });
+  it("chuột đỗ yên trong vùng gần: chỉ gửi một lần, hỏi thưa lại, động đậy thì gửi ngay trong 50 ms", () => {
+    const k = setup(); k.c.setEnabled(true); k.c.report(REP);
+    let asked = 0; const at = { x: 960, y: 244 }; k.env.cursor = () => { asked++; return k.st.cursor; }; k.st.cursor = at;
+    k.advance(2000); expect(k.log.filter((l) => l.startsWith("cursor"))).toHaveLength(1);
+    const a = asked; k.advance(1000); expect(asked - a).toBeLessThanOrEqual(21);
+    const n = k.log.length; k.st.cursor = { x: 970, y: 244 }; k.advance(50); expect(k.log.slice(n)).toEqual(["cursor 236,244"]);
+    const b = asked; k.advance(160); expect(asked - b).toBeGreaterThanOrEqual(9);
+  });
+  it("đảo ẩn hoặc máy khóa ngay sau cú đứt: gửi cảnh không còn thân, kể cả khi đã báo không đủ điều kiện", () => {
+    for (const gone of ["island", "locked"] as const) {
+      const k = setup(); k.c.setEnabled(true); k.c.report(REP); k.c.report({ ...REP, eligible: false });
+      if (gone === "island") k.st.island = null; else k.st.locked = true;
+      k.c.refresh();
+      expect(k.log.filter((l) => l.startsWith("scene")).at(-1)).toBe("scene off -,-");
+    }
   });
   it("open() trả null: không ném lỗi, không hẹn giờ", () => {
     const k = setup(); k.env.open = () => null; const c = createVenomController(k.env); c.setEnabled(true); c.report(REP);

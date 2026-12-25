@@ -1,7 +1,7 @@
 // Giao thức đảo → main → lớp phủ của hiệu ứng Venom, điều kiện bật và phép tính vùng phủ. Thuần.
 import { nearest, type VenomBody, type VenomPoint, type VenomRect } from "./venom-geometry";
 
-export const VENOM = { sense: 150, reach: 70, release: 110, seekExit: 170, halo: 170, nearIn: 400, nearOut: 460, farMs: 100, nearMs: 16, settleMs: 250, frameMs: 30, stillMs: 4000 } as const;
+export const VENOM = { sense: 150, reach: 70, release: 110, seekExit: 170, halo: 170, nearIn: 400, nearOut: 460, farMs: 100, nearMs: 16, settleMs: 250, frameMs: 30, stillMs: 4000, parkMs: 500, restMs: 50 } as const;
 export type VenomKind = "pill" | "orb";
 /** Đảo gửi lên main. Toạ độ là px trong vùng nội dung của cửa sổ đảo. */
 export interface VenomReport { kind: VenomKind; bodies: VenomBody[]; color: string; avoid: VenomRect[]; eligible: boolean }
@@ -76,16 +76,13 @@ export function opaqueColor(css: string): string | null {
 
 export interface VenomGate {
   on: boolean; mode: "pill" | "notice" | "expanded"; orbPhase: string;
-  orbReason: "none" | "live" | "chat" | "assistant-unpinned" | "user" | "game" | "fullscreen" | "cu";
-  flipping: boolean; dragging: boolean; reduced: boolean; saving: boolean; forcedColors: boolean; ghost: boolean; hidden: boolean; cuBusy: boolean;
+  flipping: boolean; reduced: boolean; saving: boolean; forcedColors: boolean; ghost: boolean; hidden: boolean; cuBusy: boolean;
 }
 
-export const venomKind = (g: Pick<VenomGate, "orbPhase">): VenomKind => (g.orbPhase === "off" ? "pill" : "orb");
-
 export function venomEligible(g: VenomGate): boolean {
-  if (!g.on || g.flipping || g.dragging || g.reduced || g.saving || g.forcedColors || g.ghost || g.hidden || g.cuBusy) return false;
-  if (g.orbPhase === "off") return g.mode === "pill";
-  return g.orbPhase === "orb" && g.orbReason !== "game" && g.orbReason !== "fullscreen" && g.orbReason !== "cu";
+  if (!g.on || g.flipping || g.reduced || g.saving || g.forcedColors || g.ghost || g.hidden || g.cuBusy) return false;
+  // chỉ đảo thu nhỏ: bóng trợ lý không có hiệu ứng (chủ máy bỏ vì giật)
+  return g.orbPhase === "off" && g.mode === "pill";
 }
 
 /** Hình bao các thân (toạ độ màn hình) nới `halo`, cắt gọn trong `display`. null nếu không có thân. */

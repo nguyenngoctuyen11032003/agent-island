@@ -37,6 +37,11 @@ export function createVenomController(env: VenomEnv): VenomController {
   let placedFor: Rect | null = null;
   let origin = { x: 0, y: 0 };
   let moving: { at: Rect; still: number } | null = null;
+  /** báo cáo đủ điều kiện gần nhất đã lên lớp phủ: sợi rút về đúng thân này, không theo khung đang phình */
+  let shown: VenomReport | null = null;
+  /** vị trí chuột đã gửi gần nhất, số ms nó đứng yên, và nhịp hẹn giờ đang chờ */
+  let sent: { x: number; y: number } | null = null;
+  let parked = 0, armed = 0;
 
   const stopTimer = () => { if (timer !== null) env.clearTimer(timer); timer = null; };
   const stopHide = () => { if (hideTimer !== null) env.clearTimer(hideTimer); hideTimer = null; };
@@ -48,18 +53,32 @@ export function createVenomController(env: VenomEnv): VenomController {
     return { kind: r.kind, color: r.color, active, bodies: r.bodies.map((b) => shift(b, dx, dy)), avoid: r.avoid.map((a) => shift(a, dx, dy)) };
   };
 
+  const forget = () => { sent = null; parked = 0; };
+  const dropCursor = (w: VenomWin) => { w.cursor(null); forget(); };
+
   function destroy() {
     stopTimer(); stopHide();
     live()?.destroy();
-    win = null; placedFor = null; moving = null; tier = "off";
+    win = null; placedFor = null; moving = null; shown = null; tier = "off"; forget();
   }
 
   function idle() {
     stopTimer();
     const w = live();
-    if (w && tier !== "off" && rep) { w.scene(sceneOf(rep, false)); w.cursor(null); if (!env.keepShown) w.hide(); }
+    if (w && tier !== "off" && shown) { w.scene(sceneOf(shown, false)); dropCursor(w); if (!env.keepShown) w.hide(); }
     tier = "off"; moving = null;
   }
+
+  /** Đảo ẩn hoặc máy khóa: không còn thân để bám, xóa ngay cả khi sợi đang tan dở. */
+  function clear() {
+    stopTimer(); stopHide();
+    const w = live();
+    if (w && shown) { w.scene({ ...sceneOf(shown, false), bodies: [] }); dropCursor(w); if (!env.keepShown) w.hide(); }
+    shown = null; tier = "off"; moving = null;
+  }
+
+  /** Vẽ thân mới lên lớp phủ. */
+  function draw(w: VenomWin, r: VenomReport) { shown = r; w.scene(sceneOf(r, true)); }
 
   /** Đặt cửa sổ phủ theo thân hiện tại. Trả false nếu không đặt được. */
   function place(r: VenomReport, island: Rect): boolean {
@@ -76,35 +95,41 @@ export function createVenomController(env: VenomEnv): VenomController {
 
   function arm() {
     stopTimer();
-    timer = env.setTimer(tick, tier === "near" ? VENOM.nearMs : VENOM.farMs);
+    // chuột đỗ yên cạnh đảo: hỏi thưa lại, vẫn đủ nhanh để cử động đầu tiên không thấy trễ
+    armed = tier !== "near" ? VENOM.farMs : parked >= VENOM.parkMs ? VENOM.restMs : VENOM.nearMs;
+    timer = env.setTimer(tick, armed);
   }
 
   function tick() {
-    timer = null;
+    // refresh() gọi tick() khi hẹn giờ cũ còn chờ: phải hủy nó, không thì mỗi lần đảo dời lại thêm một chuỗi không bao giờ dừng
+    stopTimer();
     const r = rep, w = live(), island = env.island();
-    if (!r || !w || !island || env.locked()) { idle(); return; }
+    if (!island || env.locked()) { clear(); return; }
+    if (!r || !w) { idle(); return; }
     if (!same(island, placedFor)) {
-      const step = tier === "near" ? VENOM.nearMs : VENOM.farMs;
       if (!moving || !same(moving.at, island)) {
-        if (!moving) { w.scene(sceneOf(r, false)); w.cursor(null); }
+        if (!moving) { w.scene(sceneOf(r, false)); dropCursor(w); }
         moving = { at: island, still: 0 };
-      } else if ((moving.still += step) >= VENOM.settleMs) {
+      } else if ((moving.still += armed) >= VENOM.settleMs) {
         moving = null;
-        if (place(r, island)) w.scene(sceneOf(r, true));
+        if (place(r, island)) draw(w, r);
       }
       arm();
       return;
     }
-    moving = null;
+    // đảo quay về đúng chỗ cũ trước khi đứng yên đủ lâu: bật lại cảnh đã tắt
+    if (moving) { moving = null; draw(w, r); }
     const p = env.cursor(), dist = distToBodies(r.bodies, { x: p.x - island.x, y: p.y - island.y });
     if (tier === "far" && dist < VENOM.nearIn) {
-      tier = "near"; stopHide();
+      tier = "near"; stopHide(); forget();
       if (!env.keepShown) w.show();
     } else if (tier === "near" && dist > VENOM.nearOut) {
-      tier = "far"; w.cursor(null);
+      tier = "far"; dropCursor(w);
       if (!env.keepShown) { stopHide(); hideTimer = env.setTimer(() => { hideTimer = null; live()?.hide(); }, HIDE_DELAY); }
     } else if (tier === "near") {
-      w.cursor({ x: p.x - origin.x, y: p.y - origin.y });
+      const at = { x: p.x - origin.x, y: p.y - origin.y };
+      if (sent && sent.x === at.x && sent.y === at.y) parked += armed;
+      else { sent = at; parked = 0; w.cursor(at); }
     }
     arm();
   }
@@ -112,15 +137,16 @@ export function createVenomController(env: VenomEnv): VenomController {
   function apply() {
     const r = rep, island = env.island();
     if (!enabled) { destroy(); return; }
-    if (!r || !r.eligible || !island || env.locked()) { idle(); return; }
+    if (!island || env.locked()) { clear(); return; }
+    if (!r || !r.eligible) { idle(); return; }
     if (!live()) {
       win = env.open();
       if (!win) { tier = "off"; return; }
-      placedFor = null;
+      placedFor = null; forget();
       if (env.keepShown) win.show();
     }
     if (!place(r, island)) { idle(); return; }
-    live()?.scene(sceneOf(r, true));
+    draw(live()!, r);
     moving = null;
     if (tier === "off") { tier = "far"; arm(); }
   }
@@ -134,7 +160,13 @@ export function createVenomController(env: VenomEnv): VenomController {
       rep = r;
       if (enabled) apply();
     },
-    refresh() { if (enabled) apply(); },
+    refresh() {
+      if (!enabled) return;
+      const island = env.island();
+      // đảo đang dời (kéo bóng: "move" mỗi khung): đi đường chờ đứng yên, không đặt lại cửa sổ phủ từng khung
+      if (tier !== "off" && island && !env.locked() && (moving || !same(island, placedFor))) { if (!moving) tick(); return; }
+      apply();
+    },
     dispose() { enabled = false; destroy(); },
   };
 }

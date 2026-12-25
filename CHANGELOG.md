@@ -6,6 +6,15 @@
 
 ## [Chưa phát hành]
 
+### Bỏ bóng nói nhỏ, sửa lỗi Venom (2026-12-25)
+
+Theo yêu cầu của chủ máy. Kiểm bằng test tự động và trên app đã build.
+
+- **Bỏ bóng nói nhỏ và công tắc "Luôn hiện bóng nhỏ".** Thu gọn lại là viên thuốc Dynamic Island; nói chuyện với trợ lý hiện quả cầu kèm viên trạng thái và bong bóng trả lời như trước. Cấu hình cũ còn mục này vẫn nạp được.
+- **Công tắc "Hiệu ứng Venom"** nằm ở Cài đặt › Giao diện › Khi thu gọn.
+- **Venom chỉ còn ở đảo thu nhỏ:** quả cầu trợ lý không còn sợi.
+- **Venom:** dời đảo không còn đặt lại lớp phủ từng khung; chuột đỗ yên thì hỏi thưa lại; đảo ẩn hay khóa máy thì xóa sợi ngay; đổi giao diện thì sợi đổi màu theo.
+
 ### Hiệu ứng Venom cho đảo thu nhỏ và bóng trợ lý (2026-12-25)
 
 Kiểm bằng test tự động và bản thử đo; **chưa kiểm đủ trên máy thật**.

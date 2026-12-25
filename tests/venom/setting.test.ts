@@ -19,8 +19,8 @@ describe("công tắc venom", () => {
   it("được xuất, nhập", () => expect(FEATURE_EXPORT.ui).toContain("venom"));
   it("chữ hiển thị đúng như spec, đủ hai ngôn ngữ", () => {
     expect(dict.vi.venom).toBe("Hiệu ứng Venom");
-    expect(dict.vi.venomD).toBe("Sợi nhớt vươn theo con trỏ khi chuột lại gần đảo thu nhỏ hoặc bóng trợ lý. Mặc định tắt.");
+    expect(dict.vi.venomD).toBe("Sợi nhớt vươn theo con trỏ khi chuột lại gần đảo thu nhỏ. Mặc định tắt.");
     expect(dict.en.venom).toBe("Venom effect");
-    expect(dict.en.venomD).toBe("Gooey strands reach for the pointer when it comes near the collapsed island or the assistant orb. Off by default.");
+    expect(dict.en.venomD).toBe("Gooey strands reach for the pointer when it comes near the collapsed island. Off by default.");
   });
 });

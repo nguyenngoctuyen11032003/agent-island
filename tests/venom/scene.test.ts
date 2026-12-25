@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { VENOM, distToBodies, opaqueColor, overlayBounds, parseVenomReport, sameVenomReport, venomEligible, venomKind, type VenomGate } from "../../src/core/venom-scene";
+import { VENOM, distToBodies, opaqueColor, overlayBounds, parseVenomReport, sameVenomReport, venomEligible, type VenomGate } from "../../src/core/venom-scene";
 
-const OK: VenomGate = { on: true, mode: "pill", orbPhase: "off", orbReason: "none", flipping: false, dragging: false, reduced: false, saving: false, forcedColors: false, ghost: false, hidden: false, cuBusy: false };
+const OK: VenomGate = { on: true, mode: "pill", orbPhase: "off", flipping: false, reduced: false, saving: false, forcedColors: false, ghost: false, hidden: false, cuBusy: false };
 const R = { kind: "pill", bodies: [{ x: 274, y: 8, w: 112, h: 36, r: 18 }], color: "rgb(0 0 0)", avoid: [], eligible: true };
 
 describe("ngưỡng", () => {
@@ -48,18 +48,13 @@ describe("opaqueColor", () => {
 describe("venomEligible", () => {
   it("viên thuốc đứng yên, công tắc bật: đủ điều kiện", () => expect(venomEligible(OK)).toBe(true));
   it("mỗi điều kiện chặn đều tắt được", () => {
-    for (const k of ["flipping", "dragging", "reduced", "saving", "forcedColors", "ghost", "hidden", "cuBusy"] as const) expect(venomEligible({ ...OK, [k]: true }), k).toBe(false);
+    for (const k of ["flipping", "reduced", "saving", "forcedColors", "ghost", "hidden", "cuBusy"] as const) expect(venomEligible({ ...OK, [k]: true }), k).toBe(false);
     expect(venomEligible({ ...OK, on: false })).toBe(false);
     expect(venomEligible({ ...OK, mode: "notice" })).toBe(false);
     expect(venomEligible({ ...OK, mode: "expanded" })).toBe(false);
   });
-  it("bóng: chỉ pha 'orb'; bóng vì trò chơi, toàn màn hình hay điều khiển máy thì không", () => {
-    const orb = { ...OK, orbPhase: "orb", orbReason: "chat" as const };
-    expect(venomEligible(orb)).toBe(true);
-    expect(venomKind(orb)).toBe("orb");
-    for (const p of ["shrink", "fadeout", "entering", "leaving", "restoring", "grow"]) expect(venomEligible({ ...orb, orbPhase: p }), p).toBe(false);
-    for (const r of ["game", "fullscreen", "cu"] as const) expect(venomEligible({ ...orb, orbReason: r }), r).toBe(false);
-    for (const r of ["live", "assistant-unpinned", "user"] as const) expect(venomEligible({ ...orb, orbReason: r }), r).toBe(true);
+  it("bóng trợ lý không có hiệu ứng ở bất kỳ pha nào", () => {
+    for (const p of ["shrink", "fadeout", "entering", "orb", "leaving", "restoring", "grow"]) expect(venomEligible({ ...OK, orbPhase: p }), p).toBe(false);
   });
 });
 describe("overlayBounds", () => {
