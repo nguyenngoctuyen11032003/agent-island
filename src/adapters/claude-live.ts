@@ -141,27 +141,27 @@ export interface StoredSession {
 
 /** Sổ báo nghỉ lâu hơn mức này (sau sự kiện cuối) mà phiên còn "đang chạy" = Stop đã bị mất. */
 export const IDLE_GRACE_MS = 45_000;
-/** Vắng mặt trong sổ bấy nhiêu lượt liền (một lượt có thể trúng lúc tệp đang ghi) = tab đã đóng. */
-const GONE_SWEEPS = 2;
+/** Vắng mặt trong sổ lâu chừng này mà tiến trình còn sống (một lần đọc có thể trúng lúc tệp đang ghi) = tab đã đóng. */
+export const GONE_MS = 1000;
 
 /**
  * Sự kiện cho các phiên đang sống mà island chưa biết, hoặc biết sai (bị coi là đã kết thúc, PID cũ đã chết).
- * `added` (giữ giữa các lượt) để phiên bạn đã xóa không tự hiện lại. `registered` (giữ giữa các lượt): phiên đã từng có trong sổ → số lượt vắng.
+ * `added` (giữ giữa các lượt) để phiên bạn đã xóa không tự hiện lại. `registered` (giữ giữa các lượt): phiên đã từng có trong sổ → lúc bắt đầu vắng (0 = đang có).
  */
 export function planLive(list: readonly LiveClaudeSession[], stored: readonly StoredSession[], added: Set<string>, alive: (pid: number) => boolean, now: number, registered: Map<string, number> = new Map()): { events: AgentEvent[]; titles: { id: string; title: string }[] } {
   const events: AgentEvent[] = [];
   const titles: { id: string; title: string }[] = [];
   const byId = new Map(stored.map((s) => [s.id, s]));
   const listed = new Set(list.map((s) => s.sessionId));
-  for (const [id, misses] of registered) {
+  for (const [id, since] of registered) {
     if (listed.has(id)) continue;
     const cur = byId.get(id);
     if (!cur || cur.state === "ended" || cur.envLabel) registered.delete(id);
-    else if (misses + 1 < GONE_SWEEPS) registered.set(id, misses + 1);
-    else {
+    // Rời sổ VÀ tiến trình đã thoát thì chắc chắn; còn sống thì chờ GONE_MS rồi mới kết luận.
+    else if ((cur.pid !== undefined && !alive(cur.pid)) || (since && now - since >= GONE_MS)) {
       registered.delete(id);
       events.push({ sessionId: id, type: "session_end", source: cur.source, ts: now, inferred: true });
-    }
+    } else if (!since) registered.set(id, now);
   }
   for (const s of list) {
     registered.set(s.sessionId, 0);

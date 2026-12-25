@@ -40,7 +40,7 @@ await S.run(async () => {
   S.ok("cửa sổ rộng ra chứa bong bóng nhưng KHÔNG phải cả island lớn", wChat > 200 && wChat < w0, `${w0} → ${wChat}`);
   S.ok("island không bung cồng kềnh", !(await has(".island.expanded .dock")) && (await c.eval("document.querySelector('.island')?.getBoundingClientRect().height ?? 0")) <= 140 || (await has(".island.sorb-disc")));
   S.ok("bong bóng hiện kèm ô nhập gọn (không có giọng)", await waitFor(bubbleShown, 4000) && await has(".ocb-input"));
-  S.ok("trạng thái rõ ràng cho trình đọc màn hình (role=status)", await has('.ocb-head[role="status"] .ocb-state'));
+  S.ok("trạng thái rõ ràng cho trình đọc màn hình (role=status)", await has('.ocb-bar [role="status"]'));
   S.ok("phiên MỚI: khung hội thoại trống, không kéo ngữ cảnh cũ", (await c.eval("document.querySelectorAll('.aix-row').length")) === 0);
   S.ok("Orb có tooltip kèm phím tắt", /Ctrl \+ Alt \+ Shift \+ O/.test(await c.eval("document.querySelector('.sorb')?.title ?? ''")), await c.eval("document.querySelector('.sorb')?.title ?? ''"));
   await sleep(500);

@@ -104,6 +104,27 @@ export function readCodexRollout(path: string): CodexRollout | null {
   } catch { return null; }
 }
 
+const TURN_MARK = /"(task_started|task_complete|turn_aborted)"/;
+
+/**
+ * Phần ghi thêm kể từ lần hỏi trước có bản ghi đổi lượt không (rẻ: chỉ đọc phần mới, không phân tích JSON). `seen` (giữ giữa các lần)
+ * chỉ tiến tới hết dòng trọn cuối cùng nên dòng đang ghi dở được đọc lại. Lần đầu, tệp bị ghi lại hay phần mới quá lớn: coi là có.
+ */
+export function turnMarked(path: string, seen: Map<string, number>): boolean {
+  try {
+    const size = statSync(path).size;
+    const from = seen.get(path);
+    if (from === undefined || size < from || size - from > TAIL_BYTES) {
+      seen.set(path, size);
+      return true;
+    }
+    const text = slice(path, from, size - from);
+    const end = text.lastIndexOf("\n") + 1;
+    seen.set(path, from + Buffer.byteLength(text.slice(0, end)));
+    return TURN_MARK.test(text.slice(0, end));
+  } catch { return false; }
+}
+
 /** Rollout sửa từ `since` trở lại đây. */
 export function recentRollouts(sessionsDir: string, since: number): CodexRollout[] {
   const out: CodexRollout[] = [];
@@ -150,6 +171,8 @@ export interface CodexPlanOptions {
 export function planCodex(rollouts: readonly CodexRollout[], stored: readonly CodexStored[], added: Set<string>, o: CodexPlanOptions): AgentEvent[] {
   const events: AgentEvent[] = [];
   const byId = new Map(stored.map((s) => [s.id, s]));
+  // Phiên đã ở trong kho (kể cả do hook thêm) rồi bị bạn xóa khỏi lịch sử: lượt quét sau không được thêm lại.
+  for (const s of stored) added.add(s.id);
   // Một mã phiên có nhiều rollout (mở lại): chỉ tin tệp mới nhất.
   const newest = new Map<string, CodexRollout>();
   for (const r of rollouts) if ((newest.get(r.sessionId)?.mtime ?? -1) < r.mtime) newest.set(r.sessionId, r);

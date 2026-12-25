@@ -139,11 +139,11 @@ export class SessionStore {
   }
 
   /** Bổ sung thông tin từ adapter khác (desktop) mà không tạo sự kiện. */
-  patch(id: string, p: { source?: AgentSource; title?: string; cloudTurnAt?: number }) {
+  patch(id: string, p: { source?: AgentSource; title?: string; cloudTurnAt?: number; cloudSettledAt?: number; cloudPending?: boolean }) {
     const s = this.sessions.get(id);
     if (!s) return;
     const before = new Map(this.sessions);
-    this.sessions.set(id, { ...s, ...(p.source ? { source: p.source } : {}), ...(p.title ? { title: p.title } : {}), ...(p.cloudTurnAt ? { cloudTurnAt: p.cloudTurnAt } : {}) });
+    this.sessions.set(id, { ...s, ...(p.source ? { source: p.source } : {}), ...(p.title ? { title: p.title } : {}), ...(p.cloudTurnAt ? { cloudTurnAt: p.cloudTurnAt } : {}), ...(p.cloudSettledAt ? { cloudSettledAt: p.cloudSettledAt } : {}), ...(p.cloudPending !== undefined ? { cloudPending: p.cloudPending } : {}) });
     this.changed(before);
   }
 

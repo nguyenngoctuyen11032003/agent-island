@@ -29,6 +29,8 @@ export function createVenomLoop(host: LoopHost, o: { lowEnd?: boolean } = {}): V
   /** ms chuột đã đứng yên, tính theo thời gian khung hình */
   let still = 0;
   let movedAt = 0, fastAt = -Infinity, probedAt = -Infinity;
+  /** khoảng chờ của khung đang hẹn */
+  let wait = 0;
 
   const usable = () => !!scene?.active && !!cursor && !inRects(scene.avoid, cursor);
   const erase = () => { if (drawn) host.clear(drawn); drawn = null; };
@@ -62,7 +64,8 @@ export function createVenomLoop(host: LoopHost, o: { lowEnd?: boolean } = {}): V
     const phase = sim.phase;
     // chuột đứng yên lâu: giữ nguyên hình, ngừng vẽ cho tới khi chuột động đậy
     if (still >= VENOM.stillMs && (phase === "grab" || phase === "seek")) { last = null; return; }
-    frame = host.raf(tick, sim.urgent || ms - fastAt < 150 ? fastMs : holdMs);
+    wait = sim.urgent || ms - fastAt < 150 ? fastMs : holdMs;
+    frame = host.raf(tick, wait);
   }
   const input = {} as VenomStep;
 
@@ -96,6 +99,8 @@ export function createVenomLoop(host: LoopHost, o: { lowEnd?: boolean } = {}): V
       if (step * 1000 > VENOM.fastPx * Math.min(VENOM.restMs, Math.max(VENOM.nearMs, now - movedAt))) fastAt = now;
       movedAt = now;
       still = 0;
+      // chuột vừa nhanh lên mà khung đang hẹn theo nhịp thưa: kéo lại ngay (tick vẫn giữ trần MIN_GAP)
+      if (fastAt === now && frame !== null && wait > fastMs) { host.cancel(frame); wait = 0; frame = host.raf(tick, 0); }
       maybeProbe();
       wake();
     },

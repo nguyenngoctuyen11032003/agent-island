@@ -69,3 +69,11 @@ describe("vòng vẽ lớp phủ", () => {
     k.loop.cursor({ x: 240, y: 92 }); expect(k.loop.running).toBe(true);
   });
 });
+describe("kéo lại khung thưa", () => {
+  it("chuột lia nhanh khi đang chờ khung nhịp thưa: vẽ ngay, không chờ hết nhịp", () => {
+    const k = setup(); hold(k); k.spin(600);
+    const n = k.paints();
+    k.loop.cursor({ x: 270, y: 90 }); k.spin(15);
+    expect(k.paints()).toBe(n + 1);
+  });
+});

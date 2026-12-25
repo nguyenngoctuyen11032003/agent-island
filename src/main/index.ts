@@ -1,12 +1,13 @@
 import "./app/compile-cache";
 import { app, BrowserWindow, globalShortcut, ipcMain, Notification, powerMonitor, screen, session, Tray } from "electron";
 import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { detectSource } from "../adapters/hooks";
 import { adapterFor } from "../adapters/registry";
 import { claudeUsage, contextOf } from "../core/usage";
 import { stopFocus } from "../platform";
-import { DATA_DIR } from "./paths";
+import { DATA_DIR, SPOOL_FILE } from "./paths";
+import { watchDirs } from "../adapters/dir-watch";
 import { ensureToken, saveSettings } from "./settings";
 import { fragmentOf } from "./settings-fragments";
 import peeksSettings from "./settings-fragments/peeks";
@@ -54,7 +55,7 @@ import { DEV_UI, hookJsSource, openSettings, rendererUrl } from "./app/windows";
 import { registerHotkeys } from "./app/hotkeys";
 import { applySettings, sanitize, syncBackground } from "./app/settings-apply";
 import { endDeadCodexSessions, enrich } from "./app/enrich";
-import { discoverSessions } from "./app/discover";
+import { discoverSessions, watchCloudSessions, watchLocalSessions } from "./app/discover";
 import { registerCoreIpc } from "./app/ipc-core";
 import { markAgentsAutoReady, wireAgentsAutoEnable } from "./app/agents-auto";
 import { registerAssistantIpc } from "./app/ipc-assistant";
@@ -333,8 +334,13 @@ async function boot() {
 
   // Quét định kỳ gom vào một bộ lập lịch (app/schedule.ts): PID, stale, transcript, app desktop; hết hạn DND; phiên Codex chết.
   // Máy ngủ thì dừng hẳn, dậy thì chạy bù một lần; tiết kiệm pin thì quét thưa (60 s thay vì 20 s).
+  const cloudWatch = watchCloudSessions(() => modOn("agents"));
+  const localWatch = watchLocalSessions(() => modOn("agents"), () => { void enrich(); });
+  // Hook ghi spool lúc app bận: đọc ngay, không chờ lượt quét.
+  const spoolWatch = watchDirs(() => [dirname(SPOOL_FILE)], () => { if (modOn("agents")) drainSpoolInto(applyEnvelope); }, { gapMs: 500, match: (f) => f === basename(SPOOL_FILE) });
   const sweep = async () => {
     if (modOn("agents")) {
+      cloudWatch.refresh(); localWatch.refresh(); spoolWatch.refresh();
       drainSpoolInto(applyEnvelope); // sự kiện hook bị spool lúc app bận (timeout 500 ms) được đọc lại, không chờ tới lần mở sau
       await discoverSessions(); // phiên mở sẵn, phiên đám mây của app Claude, phiên Codex: hook không báo
       store.sweep(); await enrich(); hub.agentx?.tick();
@@ -349,7 +355,7 @@ async function boot() {
     codexSweep: () => endDeadCodexSessions(),
   });
   startup.add("sweep", "scheduling", () => scheduling.start()); // lượt quét đầu spawn tiến trình (tasklist…): chờ island hiện xong
-  app.once("will-quit", () => { scheduling.stop(); ctx.pointerWatch?.stop(); });
+  app.once("will-quit", () => { cloudWatch.close(); localWatch.close(); spoolWatch.close(); scheduling.stop(); ctx.pointerWatch?.stop(); });
 
   registerCoreIpc();
   assistantStop = registerAssistantIpc().stop;
