@@ -741,7 +741,7 @@ Chép `src/main/cu/pointer-window.ts:20-37`, bỏ `setContentProtection`/`isCont
 - `env.island`: đảo còn sống **và** `isVisible()` thì `getContentBounds()`, ngược lại null.
 - `env.display`: `screen.getDisplayMatching(r).bounds`. `env.cursor`: `screen.getCursorScreenPoint()`.
 - `env.locked`: cờ cục bộ, đổi bởi `powerMonitor` `lock-screen`/`suspend` (true) và `unlock-screen`/`resume` (false), mỗi lần đổi gọi `controller.refresh()`.
-- `ctx.handle("venom:body", (_e, raw) => …)`: `raw === null` thì `controller.report(null)`; ngược lại `parseVenomReport`, sai trả `{ ok: false, error: "bad-args" }`. Trước khi `report`, cộng gốc `getContentBounds()` của đảo vào `bodies` và `avoid` để ra toạ độ màn hình. Nếu đảo đang ẩn hoặc chết thì `report(null)`.
+- `ctx.handle("venom:body", (_e, raw) => …)`: `raw === null` thì `controller.report(null)`; ngược lại `parseVenomReport`, sai trả `{ ok: false, error: "bad-args" }`. Chuyển báo cáo nguyên văn (toạ độ trong cửa sổ đảo) cho `report`; bộ điều khiển tự cộng gốc đảo.
 - Gắn `show`/`hide`/`move`/`resize` của cửa sổ đảo vào `controller.refresh()`.
 - `ctx.onSettings((next, prev) => …)`: khi `venom` đổi thì `controller.setEnabled(...)`; khi vừa bật thì `ctx.send("venom:ask")`.
 - Cuối `register`: `controller.setEnabled(enabled())`, rồi `ctx.send("venom:ask")` nếu đang bật.
