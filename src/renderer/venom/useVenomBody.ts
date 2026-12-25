@@ -7,7 +7,7 @@ const AVOID_PAD = 6, SETTLE_MS = 120, THEME_MS = 320;
 
 export interface VenomBodyInput {
   on: boolean; mode: "pill" | "notice" | "expanded"; bubbles: boolean; radius: number; orbPhase: string;
-  reduced: boolean; saving: boolean; ghost: boolean; hidden: boolean; cuBusy: boolean; ready: boolean;
+  reduced: boolean; ghost: boolean; hidden: boolean; cuBusy: boolean; ready: boolean;
 }
 type Refs = { box: RefObject<HTMLElement | null>; bubble: RefObject<HTMLElement | null>; stage: RefObject<HTMLElement | null> };
 
@@ -56,7 +56,7 @@ export function useVenomBody(refs: Refs, i: VenomBodyInput): void {
       const eligible = !unsettled && color !== null && bodies.length > 0 && venomEligible({
         on: i.on, mode: i.mode, orbPhase: i.orbPhase,
         flipping: !!box.parentElement?.hasAttribute("data-flip"),
-        reduced: i.reduced, saving: i.saving, forcedColors: forced.matches, ghost: i.ghost, hidden: i.hidden || document.hidden, cuBusy: i.cuBusy,
+        reduced: i.reduced, forcedColors: forced.matches, ghost: i.ghost, hidden: i.hidden || document.hidden, cuBusy: i.cuBusy,
       });
       return { bodies, color: color ?? "", avoid, eligible };
     }
@@ -101,5 +101,5 @@ export function useVenomBody(refs: Refs, i: VenomBodyInput): void {
       if (settle !== null) window.clearTimeout(settle);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [i.on, i.ready, i.mode, i.bubbles, i.radius, i.orbPhase, i.reduced, i.saving, i.ghost, i.hidden, i.cuBusy]);
+  }, [i.on, i.ready, i.mode, i.bubbles, i.radius, i.orbPhase, i.reduced, i.ghost, i.hidden, i.cuBusy]);
 }

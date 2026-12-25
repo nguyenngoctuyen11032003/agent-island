@@ -708,7 +708,7 @@ export function App() {
     linger.resize(r, insideRef.current && m ? { x: m.sx - window.screenX, y: m.sy - window.screenY } : null);
   }, [cmode, size.w, size.h]);
   useHitRetest(cmode, size.w, size.h, oc.on); // đổi chế độ/cỡ dưới con trỏ đứng yên: xét lại vùng hit
-  useVenomBody({ box: boxRef, bubble: bubbleHitRef, stage: stageRef }, { on: uiState.ui.venom, mode, bubbles: bubblesOn, radius: size.r, orbPhase: orb.phase, reduced: reduce, saving: savingHard, ghost, hidden: smartHidden, cuBusy, ready: !!snap });
+  useVenomBody({ box: boxRef, bubble: bubbleHitRef, stage: stageRef }, { on: uiState.ui.venom, mode, bubbles: bubblesOn, radius: size.r, orbPhase: orb.phase, reduced: reduce, ghost, hidden: smartHidden, cuBusy, ready: !!snap });
 
   // Cỡ bung cuối cùng: khi giữ cây trợ lý dưới đĩa orb, nội dung vẫn dàn ở cỡ này (không bị dàn lại trong ô 60 px).
   const lastBig = useRef(size);

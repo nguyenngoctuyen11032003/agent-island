@@ -1,8 +1,7 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { VENOM, distToBodies, opaqueColor, overlayBounds, parseVenomReport, sameVenomReport, venomEligible, type VenomGate } from "../../src/core/venom-scene";
 
-const OK: VenomGate = { on: true, mode: "pill", orbPhase: "off", flipping: false, reduced: false, saving: false, forcedColors: false, ghost: false, hidden: false, cuBusy: false };
+const OK: VenomGate = { on: true, mode: "pill", orbPhase: "off", flipping: false, reduced: false, forcedColors: false, ghost: false, hidden: false, cuBusy: false };
 const R = { bodies: [{ x: 274, y: 8, w: 112, h: 36, r: 18 }], color: "rgb(0 0 0)", avoid: [], eligible: true };
 
 describe("ngưỡng", () => {
@@ -49,7 +48,7 @@ describe("opaqueColor", () => {
 describe("venomEligible", () => {
   it("viên thuốc đứng yên, công tắc bật: đủ điều kiện", () => expect(venomEligible(OK)).toBe(true));
   it("mỗi điều kiện chặn đều tắt được", () => {
-    for (const k of ["flipping", "reduced", "saving", "forcedColors", "ghost", "hidden", "cuBusy"] as const) expect(venomEligible({ ...OK, [k]: true }), k).toBe(false);
+    for (const k of ["flipping", "reduced", "forcedColors", "ghost", "hidden", "cuBusy"] as const) expect(venomEligible({ ...OK, [k]: true }), k).toBe(false);
     expect(venomEligible({ ...OK, on: false })).toBe(false);
     expect(venomEligible({ ...OK, mode: "notice" })).toBe(false);
     expect(venomEligible({ ...OK, mode: "expanded" })).toBe(false);
@@ -75,13 +74,5 @@ describe("distToBodies", () => {
   it("lấy thân gần nhất; không có thân trả Infinity", () => {
     expect(distToBodies([{ x: 0, y: 0, w: 60, h: 60, r: 30 }], { x: 130, y: 30 })).toBeCloseTo(70, 6);
     expect(distToBodies([], { x: 0, y: 0 })).toBe(Infinity);
-  });
-});
-
-// Chỉ rút sạc (tiết kiệm "mềm") không được tắt Venom: người dùng đã bật công tắc mà không thấy gì.
-describe("venom khi chạy pin", () => {
-  it("island chỉ tắt venom lúc tiết kiệm cứng", () => {
-    const app = readFileSync("src/renderer/App.tsx", "utf8");
-    expect(app).toMatch(/useVenomBody\([^\n]*saving: savingHard,/);
   });
 });

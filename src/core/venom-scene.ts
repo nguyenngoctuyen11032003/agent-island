@@ -83,11 +83,11 @@ export function opaqueColor(css: string): string | null {
 
 export interface VenomGate {
   on: boolean; mode: "pill" | "notice" | "expanded"; orbPhase: string;
-  flipping: boolean; reduced: boolean; saving: boolean; forcedColors: boolean; ghost: boolean; hidden: boolean; cuBusy: boolean;
+  flipping: boolean; reduced: boolean; forcedColors: boolean; ghost: boolean; hidden: boolean; cuBusy: boolean;
 }
 
 export function venomEligible(g: VenomGate): boolean {
-  if (!g.on || g.flipping || g.reduced || g.saving || g.forcedColors || g.ghost || g.hidden || g.cuBusy) return false;
+  if (!g.on || g.flipping || g.reduced || g.forcedColors || g.ghost || g.hidden || g.cuBusy) return false;
   // chỉ đảo thu nhỏ: bóng trợ lý không có hiệu ứng (chủ máy bỏ vì giật)
   return g.orbPhase === "off" && g.mode === "pill";
 }
