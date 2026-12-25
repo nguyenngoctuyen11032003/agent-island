@@ -347,6 +347,23 @@ npx electron . --user-data-dir="$env:TEMP\ai-qa-userdata" --remote-debugging-por
 
 ---
 
+### G8. Hiệu ứng Venom (bật công tắc ở Cài đặt › Giao diện)
+
+1. Rê chuột lại gần viên thuốc: sợi mò ở khoảng 150 px, vồ ở khoảng 70, đứt ở khoảng 110, có gai rồi lặn.
+2. Khi sợi đang quấn con trỏ, bấm vào ứng dụng nằm dưới: bấm trái, bấm phải, kéo-thả, cuộn đều tới nơi.
+3. Rê vào viên thuốc: đảo mở như cũ, sợi rút trước khi đảo đổi hình.
+4. Tắt "mở khi rê chuột": chỗ phồng giữ nguyên khi chuột nằm trên thân.
+5. Hai bong bóng: sợi mọc từ bong bóng gần chuột.
+6. Bóng trợ lý: sợi mọc từ quả cầu đang thấy; ở cạnh dưới thì mọc lên trên.
+7. Bóng chat: đưa chuột vào bong bóng hội thoại, sợi không bám.
+8. Kéo bóng sang cạnh khác: không có sợi khi kéo; đứng yên thì có lại.
+9. Hai màn hình khác tỉ lệ, viên thuốc căn trái và phải: sợi không tràn, không lệch gốc.
+10. Giảm chuyển động, tiết kiệm pin, toàn màn hình, trò chơi: không có sợi.
+11. Tắt công tắc khi sợi đang bám: sợi biến mất. Mở lại app với công tắc bật: hiệu ứng chạy ngay.
+12. Kính mờ bật/tắt, có bìa nhạc: màu sợi khớp nền thân.
+
+(dán kết quả …)
+
 ## H. Cập nhật ma trận
 
 Sau mỗi bài xong, mở [`docs/qa-matrix.md`](qa-matrix.md), tìm dòng có ID tương ứng (cột **Bài thử**) và sửa: **KQ**, **Ngày**, **Phiên bản**, **Người thử** (tên bạn), **Bằng chứng** (tên tệp ảnh trong `docs/audit-shots/`, số đo, đoạn log đã che). Bài chưa trọn: giữ ⚠️ và ghi phần còn lại. Bài ❌: ghi lỗi, mức độ (P1/P2/P3) và mở issue riêng, kèm cách tái hiện.
