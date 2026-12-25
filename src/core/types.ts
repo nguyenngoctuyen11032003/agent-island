@@ -48,6 +48,8 @@ export interface AgentEvent {
   envLabel?: string;
   /** Hook Stop của Claude Code kèm danh sách việc nền còn chạy (đã quan sát: `background_tasks`). Có mảng (kể cả rỗng) = nguồn sự thật để đối chiếu subagent. */
   backgroundTasks?: BackgroundTask[];
+  /** Id việc nền vừa được báo là đã kết thúc (prompt `<task-notification>` có status kết thúc, hoặc TaskStop chạy được). */
+  finishedTasks?: string[];
   /** Chỉ hook Stop của agent chính: tin nhắn cuối đang HỎI/ĐỀ NGHỊ bước tiếp (câu trích ngắn đã che bí mật; không giữ cả tin). Thiếu = không hỏi hoặc chưa biết. */
   followUp?: import("./notify-class").FollowUp;
   /** Sự kiện do hệ thống chèn (UserPromptSubmit là `<task-notification>` của tác vụ nền), không phải người dùng gõ: không chứng tỏ người dùng đã trả lời gì. */
@@ -67,6 +69,17 @@ export interface BackgroundTask {
   status?: string;
   description?: string;
   agentType?: string;
+}
+
+/** Việc nền không phải subagent (shell, workflow, monitor, tác vụ MCP, phiên đám mây) mà hook Stop gần nhất báo còn chạy. */
+export interface BackgroundWork {
+  id: string;
+  type: string;
+  description?: string;
+  /** Lần ĐẦU thấy trong danh sách: các Stop sau không đặt lại, để tính hạn. */
+  since: number;
+  /** Quá hạn: không tính nữa, nhưng vẫn nhớ để Stop sau liệt kê lại cũng không sống lại. */
+  expired?: true;
 }
 
 /** Vì sao một agent cần người dùng (suy từ yêu cầu quyền, thông báo, AskUserQuestion, ExitPlanMode). */
@@ -176,12 +189,18 @@ export interface Session {
   doneAt?: number;
   timeline: TimelineItem[];
   subagents: Subagent[];
+  /** Việc nền còn chạy sau lượt của agent chính: còn thì phiên chưa "xong". */
+  background?: BackgroundWork[];
+  /** Đầu lượt đã để lại việc nền: lượt tổng kết sau đó thường rất ngắn, ngưỡng "việc dài" của tiếng xong tính từ đây. Lưu cùng phiên để khởi động lại không mất. */
+  jobStartedAt?: number;
   stats: SessionStats;
   host?: HostInfo;
   /** Chuỗi khóa (ts|type|tool) đã xử lý gần đây, để loại sự kiện trùng. */
   seen: string[];
-  /** true nếu người dùng ẩn dòng này. */
+  /** true nếu người dùng ẩn dòng này; bỏ khi có lượt mới, khi cần bạn, hoặc khi bạn bấm hiện lại. */
   hidden?: boolean;
+  /** Phiên đám mây: mốc bắt đầu lượt gần nhất đã thấy trong đệm của app Claude (giờ máy chủ; dòng không ghi thì là giờ cập nhật), để nhận ra lượt MỚI khi trạng thái vẫn "đang chạy" và lượt CŨ khi phiên sống lại. */
+  cloudTurnAt?: number;
   /** Agent của phiên (M6); thiếu = suy từ `source`. */
   agent?: import("./agent-types").AgentId;
   /** Nhãn môi trường từ xa (M6). */

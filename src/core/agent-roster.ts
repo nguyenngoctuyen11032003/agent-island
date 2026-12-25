@@ -47,9 +47,26 @@ export interface RosterUnit {
   permIds?: number[];
   /** Agent chính đang đợi subagent của nó (bản thân không làm gì, nhưng tác vụ còn chạy). */
   awaitingChildren?: boolean;
+  /** Agent chính đã dừng, đang đợi việc nền (shell, workflow…) chạy xong. */
+  background?: BackgroundWait;
   /** Dựng lại vì mất SubagentStart. */
   inferred?: boolean;
 }
+
+/** Việc nền mà một phiên đang đợi: số việc và mô tả của việc đầu tiên có mô tả. */
+export interface BackgroundWait { count: number; description?: string }
+
+/** Agent chính đã nghỉ (xong/rảnh) mà việc nền còn chạy thì trả về việc đang đợi. */
+export function waitingBackground(s: Pick<Session, "state" | "background">): BackgroundWait | undefined {
+  if (s.state !== "done" && s.state !== "idle") return undefined;
+  const live = (s.background ?? []).filter((x) => !x.expired);
+  if (!live.length) return undefined;
+  const description = live.find((x) => x.description)?.description;
+  return { count: live.length, ...(description ? { description } : {}) };
+}
+
+/** Mô tả ngắn cho nhãn: "Lay out report (+2)"; rỗng khi không việc nào có mô tả. */
+export const backgroundDesc = (b: BackgroundWait): string => (b.description ? `${b.description}${b.count > 1 ? ` (+${b.count - 1})` : ""}` : "");
 
 export interface RosterSession {
   sessionId: string;
@@ -180,6 +197,7 @@ function buildSession(s: RosterSessionInput, perms: RosterPermission[], now: num
   // ---- agent chính
   const liveChildren = subs.some((u) => u.state === "needsYou" || u.state === "running" || u.state === "preparing");
   const main: RosterUnit = { key: s.id, sessionId: s.id, kind: "main", name, state: "idle", since: s.lastEventAt };
+  const background = waitingBackground(s);
   const failedRecently = s.failure !== undefined && s.state === "done" && now - s.failure.at < ERROR_ATTENTION_MS;
   if (mainPerms.length) {
     const g = groupPerms(mainPerms);
@@ -196,7 +214,9 @@ function buildSession(s: RosterSessionInput, perms: RosterPermission[], now: num
     Object.assign(main, { state: liveChildren ? "running" : "silent", since: s.lastEventAt, ...(liveChildren ? { awaitingChildren: true } : {}) });
   } else if (liveChildren) {
     // Hook Stop của agent chính bắn khi subagent nền vẫn chạy (đã quan sát): tác vụ chưa xong.
-    Object.assign(main, { state: "running", since: s.doneAt ?? s.lastEventAt, awaitingChildren: true });
+    Object.assign(main, { state: "running", since: s.doneAt ?? s.lastEventAt, awaitingChildren: true, ...(background ? { background } : {}) });
+  } else if (background) {
+    Object.assign(main, { state: "running", since: s.doneAt ?? s.lastEventAt, background });
   } else if (s.state === "done" && s.doneAt !== undefined && now - s.doneAt <= DONE_WINDOW_MS) {
     Object.assign(main, { state: "done", since: s.doneAt });
   } else if (s.state === "idle" && s.turnStartedAt === undefined && now - s.lastEventAt < IDLE_PREPARING_MS) {
@@ -267,10 +287,14 @@ export function buildRoster(sessions: RosterSessionInput[], permissions: RosterP
   };
 }
 
-/** Phiên mà agent chính đã Stop nhưng subagent nền vẫn chạy: chưa được báo "xong" (không hiện thông báo xong, không phát tiếng xong). */
+/** Phiên mà agent chính đã Stop nhưng subagent hoặc việc nền vẫn chạy: chưa được báo "xong" (không hiện thông báo xong, không phát tiếng xong). */
 export function sessionsAwaitingChildren(r: AgentRoster): Set<string> {
-  return new Set(r.sessions.filter((s) => s.units[0]?.kind === "main" && s.units[0].awaitingChildren === true).map((s) => s.sessionId));
+  return new Set(r.sessions.filter((s) => s.units[0]?.kind === "main" && (s.units[0].awaitingChildren === true || s.units[0].background !== undefined)).map((s) => s.sessionId));
 }
+
+/** Chỉ hoãn "xong" THƯỜNG: lượt kết thúc bằng câu hỏi hoặc lỗi vẫn báo ngay. */
+export const holdsDone = (s: Pick<Session, "id" | "state" | "followUp" | "failure">, awaiting: ReadonlySet<string>): boolean =>
+  s.state === "done" && awaiting.has(s.id) && !s.followUp && !s.failure;
 
 export const EMPTY_ROSTER: AgentRoster = buildRoster([], [], 0);
 

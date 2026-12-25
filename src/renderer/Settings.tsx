@@ -8,7 +8,7 @@ import { Onboarding } from "./Onboarding";
 import { ThemePicker } from "./ThemePicker";
 import { HotkeyInput } from "./HotkeyInput";
 import { prettyAccelerator } from "../core/hotkey";
-import { DEFAULT_ORB_CHAT, parseOrbChatSettings } from "../core/orb-chat";
+import { DEFAULT_ORB_CHAT, VOICE_RATES, parseOrbChatSettings } from "../core/orb-chat";
 import { TabsEditor } from "./TabsEditor";
 import { ConfirmButton, Fold, Group, Num, Row, Slider, TextIn, Toggle } from "./settings-ui";
 import { api } from "./ipc-ns";
@@ -300,6 +300,17 @@ export function Settings() {
       {orbChat.enabled && <Row title={vi ? "Nghe ngay khi mở bóng" : "Listen as soon as the orb opens"} desc={vi ? "Tắt: bóng luôn mở ô nhập gọn, mic không tự mở." : "Off: the orb always opens the compact input and the mic never opens by itself."}>
         <Toggle on={orbChat.listen} onChange={(v) => void setOrbChat({ listen: v })} label="orb-chat-listen" />
       </Row>}
+      <Row title={vi ? "Luôn hiện bóng nhỏ" : "Always show the small bubble"} kw="bong noi|bubble|pill|micro|mic" desc={vi ? "Thay viên thuốc bằng bóng nhỏ có nút micro: thấy đang nghe, đang nói hay đang làm; bấm vào chữ để gõ; bấm chấm tròn để mở island." : "Replaces the pill with a small bubble with a mic button: shows listening, speaking or working; click the text to type; click the dot to open the island."}>
+        <Toggle on={orbChat.persist} onChange={(v) => void setOrbChat({ persist: v })} label="bubble-persist" />
+      </Row>
+      <Row title={vi ? "Nói xong làm ngay" : "Act as soon as you stop talking"} desc={vi ? "Chỉ chờ 0,9 giây im lặng. Tắt nếu bạn hay bị cắt giữa câu." : "Waits only 0.9 s of silence. Turn off if your sentences get cut."}>
+        <Toggle on={orbChat.quickEnd} onChange={(v) => void setOrbChat({ quickEnd: v })} label="voice-quick-end" />
+      </Row>
+      <Row title={vi ? "Tốc độ giọng đọc" : "Voice speed"}>
+        <select aria-label={vi ? "Tốc độ giọng đọc" : "Voice speed"} value={String(orbChat.rate)} onChange={(e) => void setOrbChat({ rate: Number(e.target.value) })}>
+          {VOICE_RATES.map((r) => <option key={r} value={String(r)}>{`${r}%`}</option>)}
+        </select>
+      </Row>
       <Row off={(s.features?.lnc as { enabled?: boolean } | undefined)?.enabled === false ? (vi ? "Launcher đang tắt nên phím này chưa có tác dụng. Bật ở Tính năng › Tìm nhanh." : "The launcher is off, so this shortcut does nothing yet. Turn it on in Features.") : undefined} title={vi ? "Tìm nhanh (launcher)" : "Quick search (launcher)"} def={dh("launcherHotkey")}><HotkeyInput v={s.launcherHotkey} vi={vi} failed={d.hotkeyFailed} others={hotkeyOthers("launcherHotkey")} def={String(CORE_DEFAULTS.launcherHotkey)} onChange={(v) => set({ launcherHotkey: v })} /></Row>
     </>
   );

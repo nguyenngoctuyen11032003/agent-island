@@ -1,7 +1,7 @@
 import { app } from "electron";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { bringToFront, createSettingsWindow, ensureFocus } from "../window";
+import { bringToFront, createSettingsWindow, dropKeyboard, ensureFocus } from "../window";
 import { alive, safeSend } from "../integrate";
 import { attachRendererRecovery } from "../crash-recovery";
 import { controlView } from "../cu/control";
@@ -42,8 +42,10 @@ export function keyboard(take: boolean) {
   if (!alive(ctx.island)) return;
   // Trợ lý đang điều khiển máy: phím nó gõ phải tới ứng dụng đích, không phải ô nhập của island.
   if (take && controlView().phase === "working") return;
-  ctx.island.setFocusable(take);
-  if (take) ctx.island.focus();
+  // Trả bàn phím: phải blur thì chữ gõ tiếp mới về ứng dụng trước đó.
+  if (!take) { dropKeyboard(ctx.island); return; }
+  ctx.island.setFocusable(true);
+  ctx.island.focus();
 }
 
 export function openAssistant() {

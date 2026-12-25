@@ -1,4 +1,4 @@
-import type { AgentRoster, RosterSession, RosterUnit } from "./agent-roster";
+import { waitingBackground, type AgentRoster, type BackgroundWait, type RosterSession, type RosterUnit } from "./agent-roster";
 import { identify, type AgentIdentity } from "./agent-identity";
 import type { SessionView, WaitReason } from "./types";
 
@@ -14,7 +14,7 @@ import type { SessionView, WaitReason } from "./types";
  * - Mỗi phiên đúng MỘT trạng thái: cần bạn > đang chạy > xong > rảnh.
  *   · Cần bạn: chặn chờ người (quyền / câu hỏi / kế hoạch / bổ sung thông tin) — hoặc lượt vừa xong mà AI HỎI bạn / lượt lỗi, khi bạn
  *     chưa xem. Đã xem (mở phiên, nhảy tới cửa sổ, nhấp thông báo) thì chuyển về "xong" kèm dấu (đã hỏi / lỗi).
- *   · Đang chạy: agent chính làm việc, hoặc đã dừng mà agent phụ còn chạy (chưa phải xong).
+ *   · Đang chạy: agent chính làm việc, hoặc đã dừng mà agent phụ / việc nền còn chạy (chưa phải xong).
  *   · Xong: lượt cuối đã kết thúc; `unseen` = chưa xem kết quả.
  */
 
@@ -49,6 +49,8 @@ export interface BoardItem {
   helpers: number;
   /** Agent chính đã dừng, chỉ còn agent phụ chạy. */
   awaitingChildren?: boolean;
+  /** Agent chính đã dừng, đang đợi việc nền (shell, workflow…). */
+  background?: BackgroundWait;
   /** Đang chạy mà không có tín hiệu từ lâu: ms im lặng. */
   quietMs?: number;
   /** Kết quả/câu hỏi chưa được xem. */
@@ -71,12 +73,14 @@ export interface AgentBoard {
   needsByReason: Record<BoardNeed, number>;
   /** Phiên chạy nền đã ẩn. */
   background: number;
+  /** Phiên chưa kết thúc mà bạn đã ẩn (bảng cho hiện lại). */
+  hidden: number;
   /** Tổng agent phụ còn làm việc (chỉ để thông tin). */
   helpers: number;
 }
 
 export type BoardSessionInput = Pick<SessionView, "id" | "displayName" | "projectName" | "state" | "source" | "host" | "agent" | "startedAt" | "lastEventAt" | "hidden"
-  | "taskTitle" | "title" | "currentAction" | "waitingMessage" | "waitingReason" | "waitingSince" | "followUp" | "failure" | "doneAt" | "turnStartedAt" | "context"> & { seenAt?: number };
+  | "taskTitle" | "title" | "currentAction" | "waitingMessage" | "waitingReason" | "waitingSince" | "followUp" | "failure" | "doneAt" | "turnStartedAt" | "context" | "background"> & { seenAt?: number };
 
 export interface BoardOptions {
   /** Hiện cả phiên chạy nền (mặc định ẩn). */
@@ -138,11 +142,12 @@ function itemOf(s: BoardSessionInput, rs: RosterSession | undefined, opts: Board
     }
   }
 
-  // 2) Đang chạy: agent chính hoặc còn agent phụ.
+  // 2) Đang chạy: agent chính hoặc còn agent phụ / việc nền.
+  const background = waitingBackground(s);
   const mainActive = s.state !== "idle" && (main ? ACTIVE.has(main.state) || main.awaitingChildren === true : s.state === "running" || s.state === "stale");
-  if (mainActive || helpers > 0 || s.state === "running" || s.state === "stale" || s.state === "waiting") {
+  if (mainActive || helpers > 0 || background || s.state === "running" || s.state === "stale" || s.state === "waiting") {
     const awaiting = main?.awaitingChildren === true || (helpers > 0 && s.state === "done");
-    return { ...base, status: "running", since: s.turnStartedAt ?? s.startedAt, ...(s.currentAction ? { detail: s.currentAction } : main?.action ? { detail: main.action } : {}), ...(awaiting ? { awaitingChildren: true } : {}) };
+    return { ...base, status: "running", since: s.turnStartedAt ?? s.startedAt, ...(s.currentAction ? { detail: s.currentAction } : main?.action ? { detail: main.action } : {}), ...(awaiting ? { awaitingChildren: true } : {}), ...(background ? { background } : {}) };
   }
 
   // 3) Xong: AI hỏi lại / lượt lỗi mà bạn chưa xem → cần bạn.
@@ -170,17 +175,19 @@ function compare(a: BoardItem, b: BoardItem): number {
 const cmpId = (a: BoardItem, b: BoardItem) => (a.sessionId < b.sessionId ? -1 : a.sessionId > b.sessionId ? 1 : 0);
 
 /**
- * Dựng bảng. `sessions`: phiên đang hiển thị (đã đổi tên hiển thị); phiên `ended`/`hidden` bị bỏ. `roster`: bảng điểm danh đơn vị
+ * Dựng bảng. `sessions`: phiên đang hiển thị (đã đổi tên hiển thị); phiên `ended` bị bỏ, phiên `hidden` chỉ được đếm. `roster`: bảng điểm danh đơn vị
  * (core/agent-roster.ts) của CÙNG các phiên + yêu cầu quyền, để biết agent phụ nào chạy/chờ. Không đột biến đầu vào.
  */
 export function buildBoard(sessions: readonly BoardSessionInput[], roster: AgentRoster, now: number, opts: BoardOptions = {}): AgentBoard {
   const bySession = new Map(roster.sessions.map((r) => [r.sessionId, r] as const));
   const items: BoardItem[] = [];
   let background = 0;
+  let hidden = 0;
   const seen = new Set<string>();
   for (const s of sessions) {
-    if (seen.has(s.id) || s.hidden || s.state === "ended") continue;
+    if (seen.has(s.id) || s.state === "ended") continue;
     seen.add(s.id);
+    if (s.hidden) { hidden++; continue; }
     const it = itemOf(s, bySession.get(s.id), opts);
     if (s.state === "stale") it.quietMs = Math.max(0, now - s.lastEventAt);
     // Phiên nền: chỉ hiện khi nó đang giữ một yêu cầu quyền bạn phải quyết (không thì hook treo).
@@ -202,10 +209,10 @@ export function buildBoard(sessions: readonly BoardSessionInput[], roster: Agent
     if (it.need) needsByReason[it.need]++;
     helpers += it.helpers;
   }
-  return { items, counts, needsByReason, background, helpers };
+  return { items, counts, needsByReason, background, hidden, helpers };
 }
 
-export const EMPTY_BOARD: AgentBoard = { items: [], counts: { needs: 0, running: 0, done: 0, idle: 0, unseen: 0 }, needsByReason: zeroNeeds(), background: 0, helpers: 0 };
+export const EMPTY_BOARD: AgentBoard = { items: [], counts: { needs: 0, running: 0, done: 0, idle: 0, unseen: 0 }, needsByReason: zeroNeeds(), background: 0, hidden: 0, helpers: 0 };
 
 // ---------------------------------------------------------------- hoạt động cho trọng tài + khay (main)
 

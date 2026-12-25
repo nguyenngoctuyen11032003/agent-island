@@ -304,6 +304,18 @@ const snapOf = (o: Record<string, unknown> = {}, sessions = [view({ id: "a", dis
 const tab = (snap: Snapshot, over = {}, lang: Lang = "vi") => inLang(lang, h(AgentsTabView, { snap, now: NOW, setToast: () => {}, detailId: null, setDetailId: () => {}, ...over }));
 
 describe("AgentsTabView (giữ chức năng cũ + thêm M6)", () => {
+  it("mọi phiên đang mở đều bị ẩn: có nút hiện lại, không báo 'không có agent' và không bảo kiểm tra hook", () => {
+    const hidden = [view({ id: "a", displayName: "alpha", state: "running", hidden: true }), view({ id: "b", displayName: "beta", state: "done", hidden: true })];
+    const vi_ = text(tab(snapOf({}, hidden)));
+    expect(vi_).toContain("Đã ẩn (2) - hiện lại");
+    expect(vi_).not.toContain("Không có agent nào đang hoạt động");
+    expect(vi_).not.toContain("Kiểm tra hook");
+    const en = text(tab(snapOf({}, hidden), {}, "en"));
+    expect(en).toContain("Hidden (2) - show");
+    expect(en).not.toContain("No active agents");
+    // Thật sự không có phiên nào thì vẫn báo như cũ.
+    expect(text(tab(snapOf({}, [])))).toContain("Không có agent nào đang hoạt động");
+  });
   it("vẫn có LaunchBar, bảng phiên có thanh lọc; không cảnh báo khi chưa có dữ liệu", () => {
     const html = tab(snapOf());
     expect(html).toContain('class="lb glow-field"');

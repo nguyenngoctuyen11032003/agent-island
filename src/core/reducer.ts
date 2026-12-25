@@ -2,6 +2,7 @@ import { sameTarget } from "./notify-class";
 import { basename } from "./path";
 import {
   type AgentEvent,
+  type BackgroundTask,
   type Session,
   type Subagent,
   type TimelineItem,
@@ -10,7 +11,7 @@ import {
   MAX_SUBAGENTS_DONE,
   MAX_TIMELINE,
 } from "./types";
-import { SUBAGENT_EXPIRE_MS, SUBAGENT_EXPIRE_TOOL_OPEN_MS } from "./roster-timing";
+import { BACKGROUND_EXPIRE_MS, SUBAGENT_EXPIRE_MS, SUBAGENT_EXPIRE_TOOL_OPEN_MS } from "./roster-timing";
 
 /**
  * Reducer thuần: (phiên | undefined, sự kiện) -> phiên mới.
@@ -43,6 +44,8 @@ export function reduce(prev: Session | undefined, e: AgentEvent): Session {
     s.endedBy = undefined;
     s.probedAt = undefined;
     s.doneAt = undefined;
+    s.background = undefined; // lần chạy trước đã hết: việc nền của nó không còn
+    s.jobStartedAt = undefined;
     if (e.pid) s.pid = e.pid;
     if (e.transcriptPath) s.transcriptPath = e.transcriptPath;
   }
@@ -81,6 +84,7 @@ export function reduce(prev: Session | undefined, e: AgentEvent): Session {
         orphanSubagents(s, e.ts);
         if (s.state === "running" || s.state === "waiting" || s.state === "stale") stopTurn(s, e.ts);
       }
+      if (!timelineOnly && (e.message === "resume" || e.message === "startup")) s.background = s.jobStartedAt = undefined;
       // Tiến trình MỚI nhận lại phiên (claude --resume): theo PID mới, để SessionEnd của tiến trình cũ tới muộn không kết thúc phiên.
       if (!timelineOnly && e.pid && s.pid && e.pid !== s.pid) s.pid = e.pid;
       break;
@@ -96,6 +100,9 @@ export function reduce(prev: Session | undefined, e: AgentEvent): Session {
         s.followUp = undefined;
         s.currentAction = undefined;
         if (e.message && !(e.synthetic && s.taskTitle)) s.taskTitle = e.message; // báo kết quả tác vụ nền không phải việc bạn giao
+        if (!e.synthetic && s.hidden) s.hidden = undefined; // "Ẩn" chỉ tới khi có việc mới
+        // Không còn việc nền nào đang đợi: việc trước đã tổng kết xong. (Danh sách chưa trừ `finishedTasks` của chính sự kiện này.)
+        if (!hasLiveBackground(s)) s.jobStartedAt = undefined;
       }
       addItem(s, { kind: "prompt", ts: e.ts, label: e.message ?? "(prompt)", depth: 0 }, e);
       break;
@@ -214,7 +221,13 @@ export function reduce(prev: Session | undefined, e: AgentEvent): Session {
         s.followUp = e.followUp && e.ok !== false ? { at: e.ts, kind: e.followUp.kind, excerpt: e.followUp.excerpt } : undefined;
         // Hook Stop có thể xong trong khi subagent nền vẫn chạy: chỉ đóng mục của agent chính, giữ mục của subagent còn mở.
         closeOpenItems(s, e.ts, true);
-        if (e.backgroundTasks) reconcileSubagents(s, e);
+        if (e.backgroundTasks) {
+          reconcileSubagents(s, e);
+          if (!e.agentId) replaceBackground(s, e);
+          if (hasLiveBackground(s)) s.jobStartedAt ??= s.turnStartedAt;
+        }
+        // Lượt kết thúc bằng câu hỏi hoặc lỗi = cần bạn: thắng lựa chọn "ẩn phiên" như yêu cầu quyền.
+        if (!e.agentId && (s.followUp || e.ok === false)) s.hidden = undefined;
         // Agent chính xong nhưng agent phụ nền vẫn đang xin quyền ở terminal: vẫn "cần bạn"; trả lời xong thì về "xong".
         if (subWaiting(s)) s.state = "waiting";
         else if (s.state === "waiting") answered(s, undefined);
@@ -289,12 +302,18 @@ export function reduce(prev: Session | undefined, e: AgentEvent): Session {
       s.endedBy = e.inferred ? "probe" : undefined;
       s.currentAction = undefined;
       s.followUp = undefined;
+      s.background = s.jobStartedAt = undefined;
       clearWait(s);
       orphanSubagents(s, e.ts);
       closeOpenItems(s, e.ts);
       break;
   }
 
+  // Tín hiệu đã xong chỉ BỎ việc nền (không bao giờ thêm) nên đến sai thứ tự vẫn áp được.
+  if (e.finishedTasks && s.background) {
+    const left = s.background.filter((x) => !e.finishedTasks!.includes(x.id));
+    s.background = left.length ? left : undefined;
+  }
   if (e.title) s.title = e.title;
   if (e.ts > s.lastEventAt) s.lastEventAt = e.ts;
   return s;
@@ -339,6 +358,7 @@ export function tick(s: Session, p: Probe): Session {
     n.endedAt = n.endedAt ?? p.now;
     n.endedBy = "probe";
     n.currentAction = undefined;
+    n.background = n.jobStartedAt = undefined;
     clearWait(n);
     orphanSubagents(n, p.now);
     closeOpenItems(n, p.now);
@@ -346,6 +366,7 @@ export function tick(s: Session, p: Probe): Session {
   }
   // Subagent im lặng quá lâu (mất SubagentStop) thì đóng, không để số "đang chạy" treo mãi. Giữ nguyên tham chiếu nếu không đổi.
   s = expireSubagents(s, p.now, p.pidAlive, p.awakeSince);
+  s = expireBackground(s, p.now, p.pidAlive, p.awakeSince);
   // Transcript vừa được ghi thì phiên vẫn đang làm việc dù hook im.
   const lastSign = Math.max(s.lastEventAt, p.transcriptMtime ?? 0);
   const quietFrom = Math.max(lastSign, p.awakeSince ?? 0);
@@ -519,9 +540,13 @@ export function holdWaiting(s: Session, held: readonly HeldPermission[], prev?: 
 export function shiftClock(s: Session, d: number): Session {
   if (!d) return s;
   const back = d < 0;
-  if (!back && s.state !== "running" && s.state !== "stale" && s.state !== "waiting") return s;
+  // Hạn của việc nền tính từ `since`: dời cả hai chiều, kể cả phiên đã xong lượt.
+  const background = s.background?.map((x) => ({ ...x, since: x.since + d }));
+  const job = { ...(background ? { background } : {}), ...(s.jobStartedAt === undefined ? {} : { jobStartedAt: s.jobStartedAt + d }) };
+  if (!back && s.state !== "running" && s.state !== "stale" && s.state !== "waiting") return background || s.jobStartedAt !== undefined ? { ...s, ...job } : s;
   const mv = (t: number | undefined) => (t === undefined || t <= 0 ? t : t + d);
   const n = clone(s);
+  Object.assign(n, job);
   const turn = s.turnStartedAt ?? s.startedAt;
   n.lastEventAt = mv(n.lastEventAt)!;
   n.turnStartedAt = mv(n.turnStartedAt);
@@ -712,16 +737,50 @@ function expireSubagents(s: Session, now: number, pidAlive?: boolean, awakeSince
   return n;
 }
 
+/**
+ * Đánh dấu việc nền quá hạn (tính từ lần đầu thấy), để phiên không kẹt "đang chạy" mãi. PID không rõ: ngưỡng ngắn.
+ * Thời gian máy ngủ không tính (như subagent). Trả về chính `s` nếu không có gì đổi.
+ */
+function expireBackground(s: Session, now: number, pidAlive?: boolean, awakeSince = 0): Session {
+  const limit = (type: string) => (pidAlive !== true ? SUBAGENT_EXPIRE_MS : type === "workflow" ? SUBAGENT_EXPIRE_TOOL_OPEN_MS : BACKGROUND_EXPIRE_MS);
+  const over = (x: { type: string; since: number; expired?: true }) => !x.expired && now - Math.max(x.since, awakeSince) > limit(x.type);
+  if (!s.background?.some(over)) return s;
+  const n = { ...s, background: s.background.map((x) => (over(x) ? { ...x, expired: true as const } : x)) };
+  if (!hasLiveBackground(n)) n.jobStartedAt = undefined; // thôi đợi: lượt sau không tính từ đầu việc này
+  return n;
+}
+
+const hasLiveBackground = (s: Session): boolean => s.background?.some((x) => !x.expired) === true;
+
+/** Việc nền còn sống theo trạng thái hook Stop báo ("pending" cũng tính). */
+const taskAlive = (t: BackgroundTask): boolean => t.status === undefined || t.status === "running" || t.status === "pending";
+
+/** Hook Stop của agent chính kèm danh sách = nguồn sự thật: thay cả danh sách, giữ mốc lần đầu thấy của id đã biết. */
+function replaceBackground(s: Session, e: AgentEvent) {
+  const known = new Map((s.background ?? []).map((x) => [x.id, x] as const));
+  const next = new Map<string, NonNullable<Session["background"]>[number]>();
+  for (const t of e.backgroundTasks ?? []) {
+    // Subagent đã có đơn vị riêng; teammate/dream không phải việc của lượt này. Không rõ loại = subagent (như đối chiếu bên dưới).
+    if (!t.type || /subagent|teammate|dream/i.test(t.type) || !taskAlive(t)) continue;
+    const old = known.get(t.id);
+    next.set(t.id, { id: t.id, type: t.type, ...(t.description ? { description: t.description } : {}), since: old?.since ?? e.ts, ...(old?.expired ? { expired: true as const } : {}) });
+  }
+  s.background = next.size ? [...next.values()] : undefined;
+}
+
 /** Cho phép chậm tối đa ngần này giữa lúc subagent bắt đầu và hook Stop kế tiếp trước khi coi "không có trong danh sách" là đã kết thúc. */
 const RECONCILE_GRACE_MS = 1500;
 
 /** Hook Stop kèm danh sách việc nền còn chạy: đóng subagent không còn trong đó (mất SubagentStop), dựng subagent có trong đó mà ta chưa biết. */
 function reconcileSubagents(s: Session, e: AgentEvent) {
   const tasks = (e.backgroundTasks ?? []).filter((t) => t.type === undefined || t.type === "subagent");
-  const running = new Map(tasks.filter((t) => t.status === undefined || t.status === "running").map((t) => [t.id, t] as const));
+  const running = new Map(tasks.filter(taskAlive).map((t) => [t.id, t] as const));
+  // Agent của workflow không được liệt kê riêng: còn workflow chạy thì đừng đóng chúng.
+  const workflow = (e.backgroundTasks ?? []).some((t) => t.type === "workflow" && taskAlive(t));
   for (const x of s.subagents) {
     const t = running.get(x.id);
     if (t) { if (t.description && !x.description) x.description = t.description; if (t.agentType && !x.type) x.type = t.agentType; continue; }
+    if (workflow && x.type === "workflow-subagent") continue;
     if (!x.endedAt && x.startedAt < e.ts - RECONCILE_GRACE_MS) { x.endedAt = e.ts; x.endReason = "reconciled"; x.currentAction = undefined; x.openTools = 0; x.waiting = undefined; closeAgentItems(s, x.id, e.ts); }
   }
   for (const t of running.values()) {

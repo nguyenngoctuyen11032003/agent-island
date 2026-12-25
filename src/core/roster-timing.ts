@@ -9,6 +9,8 @@ export const SILENT_TOOL_OPEN_MS = 30 * 60_000;
 /** Im lặng quá ngần này thì coi là đã mất SubagentStop: không tính "đang chạy", reducer đóng nó (endReason "expired"). */
 export const SUBAGENT_EXPIRE_MS = 20 * 60_000;
 export const SUBAGENT_EXPIRE_TOOL_OPEN_MS = 4 * 60 * 60_000;
+/** Việc nền (shell, monitor…) tính từ lần đầu thấy quá ngần này thì thôi chờ (dev server, watcher chạy mãi). Workflow và PID không rõ dùng hai ngưỡng trên. */
+export const BACKGROUND_EXPIRE_MS = 60 * 60_000;
 /** Đơn vị xong/thất bại trong ngần này còn tính vào "xong gần đây". */
 export const DONE_WINDOW_MS = 10 * 60_000;
 /** Lượt kết thúc vì lỗi (StopFailure) còn đòi người dùng chú ý trong ngần này. */

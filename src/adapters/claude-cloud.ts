@@ -18,6 +18,8 @@ export interface CloudSession {
   status: "running" | "waiting" | "idle";
   /** Lúc lượt đang chạy bắt đầu (thiếu = lúc cập nhật gần nhất). */
   startedAt: number;
+  /** `startedAt` chỉ là giờ cập nhật gần nhất (app không ghi lúc lượt bắt đầu): không dùng để nhận ra lượt mới. */
+  startGuessed?: boolean;
   updatedAt: number;
   /** Lần cuối app nhận được dòng này từ máy chủ: trạng thái "đang chạy" quá cũ thì không tin. */
   seenAt: number;
@@ -138,6 +140,7 @@ function chatRow(r: Row, fetchedAt: number): CloudSession | null {
     // `needs_input` là tín hiệu "đang chờ bạn" của chính app, đứng trên `live_status`.
     status: r.needs_input === true ? "waiting" : statusOf(r.live_status),
     startedAt: time(r.live_status_started_at) || updatedAt, updatedAt, seenAt: Math.max(fetchedAt, updatedAt), fetchedAt,
+    ...(time(r.live_status_started_at) ? {} : { startGuessed: true }),
     unread: time(r.last_settled_at) > time(r.last_read_at), ref: ws,
   };
 }
@@ -150,7 +153,7 @@ function coworkRow(r: Row, fetchedAt: number): CloudSession | null {
   const status = r.needsInput === true || r.needs_input === true ? "waiting" : r.isRunning === true ? "running" : statusOf(r.liveStatus);
   return {
     id: `cloud-cowork-${id}`, name: str(r.title).slice(0, 120), status,
-    startedAt: updatedAt, updatedAt, seenAt: Math.max(fetchedAt, updatedAt), fetchedAt,
+    startedAt: updatedAt, startGuessed: true, updatedAt, seenAt: Math.max(fetchedAt, updatedAt), fetchedAt,
     unread: r.unread === true, ref: id, cwd: folderOf(r.userSelectedFolders),
   };
 }
@@ -281,13 +284,15 @@ const IDLE_TOUCH_MS = 3600_000;
 /** Dòng phụ trên thẻ phiên: tên đã là tiêu đề, không lặp lại. */
 const CLOUD_TASK = "Đám mây";
 
-export interface KnownSession { state: AgentState; lastEventAt: number }
+export interface KnownSession { state: AgentState; lastEventAt: number; cloudTurnAt?: number }
 
 export interface CloudPlan {
   events: AgentEvent[];
   /** Phiên đang chạy/chờ: giữ cho không bị coi là im lặng quá lâu. */
   touch: string[];
   titles: { id: string; title: string }[];
+  /** Mốc lượt đang chạy vừa thấy lần đầu (dòng không ghi lúc bắt đầu: giờ cập nhật): lưu lại (`cloudTurnAt`) để lượt quét sau so. */
+  turns: { id: string; startedAt: number }[];
 }
 
 /**
@@ -295,7 +300,7 @@ export interface CloudPlan {
  * Không biết (rows = null) hoặc phiên biến mất: kết thúc ÊM (suy đoán, sống lại được), không báo "xong" khi không chắc.
  */
 export function planCloud(rows: CloudSession[] | null, known: ReadonlyMap<string, KnownSession>, missing: Map<string, number>, now: number): CloudPlan {
-  const out: CloudPlan = { events: [], touch: [], titles: [] };
+  const out: CloudPlan = { events: [], touch: [], titles: [], turns: [] };
   const active = (s: KnownSession) => s.state === "running" || s.state === "waiting" || s.state === "stale";
   const base = (id: string, ts: number) => ({ sessionId: id, source: "desktop" as const, ts });
   const present = new Set((rows ?? []).map((r) => r.id));
@@ -335,8 +340,16 @@ export function planCloud(rows: CloudSession[] | null, known: ReadonlyMap<string
     const startTs = at(r.startedAt);
     if (gone) out.events.push({ ...base(r.id, startTs), type: "session_start", cwd: r.cwd });
     const wasRunning = s && (s.state === "running" || s.state === "stale");
-    if (gone || (!wasRunning && s.state !== "waiting") || (s.state === "waiting" && r.status === "running")) {
-      out.events.push({ ...base(r.id, gone ? startTs + 1 : at(r.startedAt)), type: "prompt", cwd: r.cwd, message: CLOUD_TASK });
+    // Hai lượt liền nhau giữa hai lần app tải danh sách: trạng thái vẫn "đang chạy", chỉ mốc bắt đầu đổi.
+    // Mốc suy đoán (giờ cập nhật) chỉ dùng để nhận ra "không có gì đổi", không bao giờ để báo lượt mới khi vẫn đang chạy.
+    const turn = r.status === "running" ? r.startedAt : undefined;
+    const seen = s?.cloudTurnAt;
+    const newTurn = !r.startGuessed && turn !== undefined && seen !== undefined && turn > seen;
+    const sameTurn = turn !== undefined && seen !== undefined && turn <= seen;
+    if (turn !== undefined && !sameTurn) out.turns.push({ id: r.id, startedAt: turn });
+    if (gone || (!wasRunning && s.state !== "waiting") || (s.state === "waiting" && r.status === "running") || newTurn) {
+      // Vẫn lượt đã thấy (vd. app đóng rồi mở lại): đưa về "đang chạy" nhưng không phải việc mới, phiên đã ẩn vẫn ẩn.
+      out.events.push({ ...base(r.id, gone ? startTs + 1 : at(r.startedAt)), type: "prompt", cwd: r.cwd, message: CLOUD_TASK, ...(sameTurn ? { synthetic: true } : {}) });
     }
     if (r.status === "waiting" && s?.state !== "waiting") {
       out.events.push({ ...base(r.id, (gone ? startTs : at(r.updatedAt)) + 2), type: "notification", notificationType: "agent_needs_input", message: "Đang chờ bạn trong app Claude" });

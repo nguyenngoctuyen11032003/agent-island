@@ -1,0 +1,87 @@
+/*
+ * Bóng nói nhỏ (MiniBubble.tsx), tiền tố `mb-`. Màu CHỈ từ token; không @keyframes, không vòng lặp.
+ * Cửa sổ là cửa sổ trò chuyện của Orb: hộp orb ở giữa cạnh trên (data-side="below") hoặc cạnh dưới ("above"), viên nằm giữa hộp đó.
+ */
+.mb {
+  --mb-w: min(232px * max(1, var(--ai-text-scale) * 0.8), var(--ocb-l, 260px) + var(--ocb-r, 260px) - 16px);
+  /* Sát mép màn hình: dịch vào vừa đủ. */
+  --mb-nudge: calc(max(0px, var(--mb-w) / 2 + 8px - var(--ocb-l, 260px)) - max(0px, var(--mb-w) / 2 + 8px - var(--ocb-r, 260px)));
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ai-sp-2);
+  padding-top: var(--ai-sp-2);
+  box-sizing: border-box;
+  pointer-events: none;
+  transform: translateX(var(--mb-nudge));
+  font-family: var(--ai-font);
+  color: var(--ai-fg);
+  --mb-tone: var(--accent, var(--ai-accent));
+}
+.mb[data-side="above"] { flex-direction: column-reverse; padding: 0 0 var(--ai-sp-2); }
+.mb[data-phase="error"] { --mb-tone: var(--ai-danger); }
+.mb > * { pointer-events: auto; flex: none; }
+.mb-pill {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  width: var(--mb-w);
+  min-height: 36px;
+  box-sizing: border-box;
+  padding: 0 4px;
+  border-radius: var(--ai-r-pill);
+  border: var(--ai-stroke) solid var(--ai-line-strong);
+  background: var(--ai-surface-3);
+  box-shadow: var(--ai-shadow-1);
+}
+.mb-pill > button { margin: 0; border: 0; padding: 0; font: inherit; color: inherit; background: transparent; cursor: pointer; }
+.mb-pill > button:focus-visible, .mb-x:focus-visible { outline: var(--ai-focus-width) solid var(--ai-focus); outline-offset: 0; }
+.mb-dot, .mb-btn { position: relative; flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; }
+.mb-dot { touch-action: none; }
+.mb-dot > span { width: 12px; height: 12px; border-radius: 50%; background: var(--mb-tone); box-shadow: 0 0 0 4px color-mix(in srgb, var(--mb-tone) 24%, transparent); }
+.mb[data-phase="idle"] .mb-dot > span, .mb[data-phase="working"] .mb-dot > span { box-shadow: none; }
+.mb-rec { position: absolute; right: 3px; top: 3px; width: 7px; height: 7px; border-radius: 50%; background: var(--ai-danger); }
+.mb-label { flex: 1 1 auto; min-width: 0; height: 28px; text-align: left; font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); font-weight: var(--ai-fw-medium); }
+.mb-label > span { display: block; padding: 0 var(--ai-sp-1); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--ai-fg-soft); }
+.mb-input { flex: 1 1 auto; min-width: 0; height: 28px; margin: 0; padding: 0 var(--ai-sp-2); border: 0; background: transparent; color: var(--ai-fg); font: inherit; font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); outline: none; }
+.mb-input::placeholder { color: var(--ai-fg-muted); }
+.mb-btn { color: var(--ai-fg-muted); transition: background-color var(--ai-dur-fast) var(--ai-ease-out); }
+.mb-pill > .mb-btn:hover { background: var(--ai-surface-hover); }
+.mb-pill > .mb-btn:disabled { opacity: var(--ai-disabled-opacity); cursor: default; }
+.mb-pill > .mb-mic[data-on="true"] { background: var(--ai-accent); color: var(--ai-fg-on-accent); }
+.mb-pill > .mb-stop { background: var(--ai-fg); color: var(--ai-surface-1); }
+
+.mb-card {
+  width: min(280px, var(--ocb-l, 260px) + var(--ocb-r, 260px) - 16px);
+  max-height: 300px;
+  overflow: auto;
+  box-sizing: border-box;
+  padding: var(--ai-sp-3) var(--ai-sp-4);
+  border-radius: var(--ai-r-lg);
+  border: var(--ai-stroke) solid var(--ai-line-strong);
+  background: var(--ai-surface-3);
+  box-shadow: var(--ai-shadow-2);
+}
+.mb-card-t { margin: 0; font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); line-height: var(--ai-lh-body); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* Câu trợ lý: bong bóng sáng, ôm sát chữ, nút ✕ luôn thấy. */
+.mb-say {
+  position: relative;
+  max-width: min(280px, var(--ocb-l, 260px) + var(--ocb-r, 260px) - 40px);
+  padding: var(--ai-sp-2) var(--ai-sp-6) var(--ai-sp-2) var(--ai-sp-3);
+  border-radius: 16px;
+  background: var(--ai-fg);
+  color: var(--ai-surface-1);
+  box-shadow: var(--ai-shadow-2);
+}
+.mb-say-body { max-height: calc(20px * 5 * var(--ai-text-scale)); overflow-y: auto; scrollbar-width: none; font-size: calc(14px * var(--ai-text-scale)); line-height: calc(20px * var(--ai-text-scale)); overflow-wrap: anywhere; white-space: pre-wrap; }
+.mb-say-open { display: block; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; font-size: calc(14px * var(--ai-text-scale)); text-align: left; cursor: pointer; }
+.mb-say[data-error="true"] { background: var(--ai-surface-3); color: var(--ai-fg); border: var(--ai-stroke) solid var(--ai-danger); }
+.mb-x { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: color-mix(in srgb, currentColor 12%, transparent); color: inherit; cursor: pointer; }
+
+@media (forced-colors: active) {
+  .mb-pill, .mb-card, .mb-say { background: Canvas; border: 2px solid CanvasText; color: CanvasText; }
+  .mb-dot > span { background: CanvasText; }
+}

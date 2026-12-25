@@ -4,7 +4,7 @@ import type { RemoteEnv } from "../../core/agent-types";
 import { readOriginator } from "../../adapters/codex-sessions";
 import { arbitrate, nextWake } from "../../core/arbiter";
 import type { Activity } from "../../core/activity";
-import { buildRoster, sessionsAwaitingChildren, type AgentRoster } from "../../core/agent-roster";
+import { buildRoster, holdsDone, sessionsAwaitingChildren, type AgentRoster } from "../../core/agent-roster";
 import { boardActivities, buildBoard, EMPTY_BOARD, type AgentBoard } from "../../core/agent-board";
 import { isBackgroundSession } from "../../core/agent-identity";
 import type { AgentEvent, Session, SessionView, Snapshot } from "../../core/types";
@@ -84,7 +84,7 @@ export function agentActivities(all: SessionView[] = views(), roster?: AgentRost
   const board = agentBoard(Date.now(), all, roster);
   // Phiên chạy nền (claude -p / codex exec do agent khác sinh ra) không bật thông báo riêng: chỉ yêu cầu quyền của nó (thẻ duyệt) còn hiện.
   const shown = new Set(board.items.map((i) => i.sessionId));
-  // Agent chính đã Stop mà subagent nền còn chạy (hook thật bắn Stop nhiều lần): chưa phải "xong", đừng báo.
+  // Agent chính đã Stop mà subagent hoặc việc nền còn chạy (hook thật bắn Stop nhiều lần): chưa phải "xong", đừng báo (câu hỏi/lỗi thì báo).
   const holding = sessionsAwaitingChildren(roster);
   const notifyOnDone = fragmentOf(ctx.settings, agentsFragment).notify.onDone;
   for (const s of vs) {
@@ -96,7 +96,7 @@ export function agentActivities(all: SessionView[] = views(), roster?: AgentRost
       // createdAt = lúc BẮT ĐẦU chờ (không phải động tĩnh mới nhất): thẻ chính là phiên chờ lâu nhất và không nhảy (audit B4, core/arbiter.ts).
       out.push({ moduleId: "agents", key: `wait:${s.id}`, priority: 4, persistent: true, createdAt: s.waitingSince ?? s.lastEventAt, summary: { icon: "needs", text: s.displayName, sub: s.waitingMessage, tone: "wait" }, data: { sessionId: s.id, source: s.source, ackKey: k, ...(isAcked(k) ? { seen: true } : {}) } });
     }
-    if (s.state === "done" && s.doneAt && !holding.has(s.id)) {
+    if (s.state === "done" && s.doneAt && !holdsDone(s, holding)) {
       const kind = newsKind(s, notifyOnDone);
       // CẦN LÀM TIẾP: agent dừng mà đang hỏi/đề nghị bước tiếp (hoặc lượt lỗi). Hiện kèm câu trích; nhấp = đã đọc (popup đóng).
       if (kind === "ask") {

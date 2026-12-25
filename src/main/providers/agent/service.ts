@@ -2,8 +2,7 @@ import { homedir } from "node:os";
 import { isAbsolute, parse, resolve } from "node:path";
 import {
   apiRouteAllowed, cleanAgentText, describeTool, pickAgentProvider, toolLabel, toolStepCost,
-  type AgentAvailability, type AgentItem, type AgentLevel, type AgentModeSettings, type AgentProvider, type AgentRunState, type AgentRunView, type AgentStopReason, type AgentUsage, type ProviderPick, type ProviderProbe,
-} from "../../../core/agent-mode";
+  type AgentAvailability, type AgentItem, type AgentLevel, type AgentModeSettings, type AgentProvider, type AgentRunState, type AgentRunView, type AgentStopReason, type AgentUsage, type ProviderPick, type ProviderProbe, gateLevel } from "../../../core/agent-mode";
 import { agentSystemPrompt, chatWorkPrompt, claudeAgentArgs, codexAgentArgs, computerSystemPrompt, MAX_TASK_CHARS, type CuMcp } from "../../../core/agent-mode-args";
 import { codexServerArgs, type CodexServerCfg } from "../../../core/agent-mode-codex";
 import { isQuestion } from "../../../core/auto-ground";
@@ -663,7 +662,7 @@ ${task}`;
       setTimeout: (fn, ms) => this.d.setTimeout(fn, ms), clearTimeout: (h) => this.d.clearTimeout(h),
       onAsk: (i) => { permItem.permId = i.permId; permItem.danger = i.danger; permItem.expiresAt = i.expiresAt; if (r.state === "running") r.state = "waiting"; this.push(); },
       onSettled: (_id, v) => { permItem.state = v.behavior === "allow" ? "allowed" : v.reason === "timeout" ? "expired" : "denied"; this.push(); },
-    }, { sessionId: `work:${r.id}`, level: r.level, cwd: r.cwd, tool: w.tool, input: w.input, timeoutMs: s.approvalSec * 1000, agent: r.provider === "codex" ? "codex" : "claude", readAuto: r.computer });
+    }, { sessionId: `work:${r.id}`, level: gateLevel(r.level, r.computer, s.level, w.tool), cwd: r.cwd, tool: w.tool, input: w.input, timeoutMs: s.approvalSec * 1000, agent: r.provider === "codex" ? "codex" : "claude", readAuto: r.computer });
     r.pending.set(w.requestId, { cancel: call.cancel, permItem: permItem.id, toolId: w.toolUseId });
     void call.verdict.then((v) => {
       r.pending.delete(w.requestId);

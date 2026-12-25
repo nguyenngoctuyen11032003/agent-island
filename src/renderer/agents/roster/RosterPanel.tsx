@@ -1,4 +1,4 @@
-import type { AgentRoster, RosterNeed, RosterSession, RosterUnit } from "../../../core/agent-roster";
+import { backgroundDesc, type AgentRoster, type RosterNeed, type RosterSession, type RosterUnit } from "../../../core/agent-roster";
 import { Chip, EmptyState, List, ListItem } from "../../design";
 import { duration } from "../../format";
 import { RosterBadgeView, useRosterAnnouncer } from "./RosterBadge";
@@ -23,6 +23,7 @@ function unitSub(u: RosterUnit, rt: Rt, now: number): string {
   if (u.state === "needsYou" && u.reason) bits.push(reasonText(u.reason, rt), rt("waited", { t: duration(now - u.since) }));
   else if (u.state === "silent") bits.push(rt("silentHint", { t: duration(now - u.since) }));
   else if (u.awaitingChildren) bits.push(rt("awaitingChildren"));
+  else if (u.background) bits.push(backgroundDesc(u.background) ? rt("awaitingBg", { desc: backgroundDesc(u.background) }) : rt("awaitingBgBare"));
   else if (u.action) bits.push(u.action);
   else if (u.description) bits.push(u.description);
   else if (u.state === "running" || u.state === "preparing") bits.push(rt("sinceRun", { t: duration(now - u.since) }));

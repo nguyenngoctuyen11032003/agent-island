@@ -6,7 +6,9 @@ import { dockRule, MERGED_INTO, RULE_IDS, type DockCtx, type DockRule } from "..
 export function dockCtx(snap: Snapshot): DockCtx {
   const d = snap.data ?? {};
   let sessionsVisible = 0, sessionsLive = 0;
-  for (const s of snap.sessions ?? []) if (!s.hidden) {
+  for (const s of snap.sessions ?? []) {
+    // Phiên đã ẩn mà còn mở vẫn giữ tab Agent: nút hiện lại nằm trong đó.
+    if (s.hidden) { if (s.state !== "ended") sessionsVisible++; continue; }
     sessionsVisible++;
     // Huy hiệu đếm đúng như tab Agent: phiên chạy nền bị ẩn ở đó thì không đếm, trừ khi nó đang xin quyền.
     if (s.state !== "ended" && (!isBackgroundSession(s) || !!snap.permissions?.some((p) => p.sessionId === s.id))) sessionsLive++;

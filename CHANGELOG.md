@@ -6,6 +6,38 @@
 
 ## [Chưa phát hành]
 
+### Bóng nói nhỏ luôn hiện (2026-12-25)
+
+Kiểm bằng test tự động và chụp trên app đã build; **chưa kiểm bằng micro và giọng thật**.
+
+- **Viên thuốc được thay bằng bóng nhỏ** (232×36): cho biết đang mở mic / nghe / nghĩ / nói / làm việc / thao tác. Bấm chấm tròn để mở island, kéo để đổi chỗ. Tắt ở Cài đặt › Phím tắt › "Luôn hiện bóng nhỏ". Khi bóng bật, nhạc, huy hiệu hộp thư và vòng trạng thái agent trên viên thuốc không còn thấy; bóng chỉ báo thông báo, phiên vừa xong hoặc cần bạn.
+- **Nút micro:** bấm để nói một câu, giữ để mic mở liên tục, bấm lại để tắt. Mic liên tục không tự tắt; sau quãng im dài, câu kế tiếp phải xác nhận trước khi làm.
+- **Bấm vào chữ trên bóng để gõ**, kể cả khi trợ lý đang trả lời. Gõ "đồng ý" / "bỏ qua" trả lời được thẻ quyền không nguy hiểm.
+- **Chỉ hiện lời của trợ lý**, trong bong bóng sáng có nút ✕.
+- **Việc thao tác máy theo đúng mức quyền bạn chọn:** ở "Toàn quyền", lệnh và ghi tệp vô hại không còn hỏi. Tra web vẫn hỏi; việc nguy hiểm vẫn phải xác nhận.
+- **Nói xong chờ 0,9 giây** rồi làm (trước là 1,1 giây; tắt được nếu hay bị cắt câu), **giọng đọc nhanh 115%** (chọn 100/115/130%).
+
+### Phiên đã ẩn không mất hẳn (2026-12-25)
+
+Kiểm bằng test tự động; **chưa kiểm trên app đang chạy**.
+
+- **Bảng Agent có nút "Đã ẩn (n) - hiện lại"** đưa mọi phiên đã ẩn mà chưa kết thúc trở lại; còn phiên như vậy thì tab Agent vẫn có trên dock.
+- **"Ẩn" chỉ tới khi có việc mới:** lượt mới bạn giao, hoặc phiên cần bạn (xin quyền, cần thêm thông tin, lượt kết thúc bằng câu hỏi hay lỗi), làm phiên hiện lại. Tác vụ nền báo kết quả và thông báo không cần bạn thì vẫn ẩn.
+- **Phiên đám mây** có lượt mới ngay sau lượt trước cũng hiện lại. Phiên Cowork và dòng không ghi lúc lượt bắt đầu thì không nhận ra được khi vẫn đang chạy; lượt mới còn có thể tới muộn vài phút vì nguồn là bộ nhớ đệm của app Claude. Đóng rồi mở app Claude, hay khởi động lại island, mà dòng không đổi gì thì phiên vẫn ẩn.
+- **Mọi phiên đều ẩn** thì tab Agent chỉ còn nút hiện lại, không còn báo "không có agent nào" và bảo kiểm tra hook.
+- **Lỗi dò phiên** được ghi vào log của app (loại lỗi, mã phiên, trạng thái); dò trên máy hỏng không còn tắt luôn việc dò đám mây.
+
+### Còn việc nền thì phiên chưa "xong" (2026-12-25)
+
+Kiểm bằng test tự động; **chưa kiểm trên app đang chạy** và chưa bắt được payload hook Stop thật có việc `shell`/`workflow`.
+
+- **Phiên để lại lệnh nền, workflow, monitor… hiện "đang chạy"** với nhãn "Đợi việc nền: <mô tả>" và đồng hồ vẫn đếm, thay vì "Xong".
+- **Tiếng xong, popup, mục hộp thư và tóm tắt lượt được giữ** tới khi việc nền hết. Câu hỏi cuối lượt và lỗi vẫn báo ngay, kể cả khi agent phụ còn chạy (trước đây bị nuốt), và không báo lại khi agent phụ xin quyền rồi được trả lời. Khởi động lại island trong lúc đợi không làm mất tiếng xong của lượt tổng kết.
+- **Tiến trình agent biến mất lúc đang đợi việc nền** thì kêu "dừng giữa chừng".
+- **Đánh đổi đã biết:** khi còn việc nền chạy lâu (dev server, watcher), các lượt bạn giao SAU đó cũng không có tiếng xong, popup hay mục hộp thư cho tới khi việc nền hết hoặc hết hạn. Hết hạn thì những thông báo đó mất hẳn, không được báo bù; câu hỏi và lỗi vẫn báo.
+- **Không kẹt mãi:** shell/monitor chờ tối đa 60 phút, workflow 4 giờ, không rõ PID thì 20 phút (không tính thời gian máy ngủ). Hết hạn thì im lặng về "Xong", không reo muộn. Dev server hay watcher để chạy nền sẽ hiện "đang chạy" tới hết hạn.
+- **Agent của workflow không còn bị đóng** lúc agent chính dừng; subagent `pending` được tính là còn sống.
+
 ### Đang điều khiển máy chỉ còn con trỏ và bong bóng chat (2026-12-25)
 
 Theo yêu cầu của chủ máy. Kiểm bằng test tự động; **chưa kiểm trên app đang chạy và chưa nhìn trên màn hình thật**.

@@ -138,11 +138,11 @@ export class SessionStore {
   }
 
   /** Bổ sung thông tin từ adapter khác (desktop) mà không tạo sự kiện. */
-  patch(id: string, p: { source?: AgentSource; title?: string }) {
+  patch(id: string, p: { source?: AgentSource; title?: string; cloudTurnAt?: number }) {
     const s = this.sessions.get(id);
     if (!s) return;
     const before = new Map(this.sessions);
-    this.sessions.set(id, { ...s, ...(p.source ? { source: p.source } : {}), ...(p.title ? { title: p.title } : {}) });
+    this.sessions.set(id, { ...s, ...(p.source ? { source: p.source } : {}), ...(p.title ? { title: p.title } : {}), ...(p.cloudTurnAt ? { cloudTurnAt: p.cloudTurnAt } : {}) });
     this.changed(before);
   }
 
@@ -166,6 +166,14 @@ export class SessionStore {
     const before = new Map(this.sessions);
     this.sessions.set(id, { ...s, hidden });
     this.changed(before);
+  }
+
+  /** Hiện lại mọi phiên đang ẩn mà chưa kết thúc (nút "Đã ẩn (n)" của bảng Agent). */
+  unhideAll() {
+    const before = new Map(this.sessions);
+    let any = false;
+    for (const [id, s] of this.sessions) if (s.hidden && s.state !== "ended") { this.sessions.set(id, { ...s, hidden: undefined }); any = true; }
+    if (any) this.changed(before);
   }
 
   clearHistory() {
