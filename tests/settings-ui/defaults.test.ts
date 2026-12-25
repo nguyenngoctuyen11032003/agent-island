@@ -1,5 +1,7 @@
-import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it, vi } from "vitest";
 import { CORE_DEFAULTS, fmtDefault, fmtHotkeyDefault } from "../../src/renderer/settings-defaults";
 
 const W = { on: "Bật", off: "Tắt", empty: "(trống)" };
@@ -26,6 +28,26 @@ describe("giá trị mặc định hiển thị", () => {
       expect(m, `thiếu ${k} trong DEFAULTS`).toBeTruthy();
       const lit = m![1]!.trim();
       expect(lit, k).toBe(typeof v === "string" ? JSON.stringify(v) : String(v));
+    }
+  });
+});
+
+describe("Liquid Glass mặc định tắt", () => {
+  it("cài mới tắt; giá trị đã lưu được giữ", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "ai-glass-"));
+    vi.stubEnv("AGENT_ISLAND_HOME", dir);
+    vi.resetModules();
+    try {
+      const { loadSettings } = await import("../../src/main/settings");
+      const { CONFIG_FILE } = await import("../../src/main/paths");
+      expect(CONFIG_FILE.startsWith(dir)).toBe(true);
+      expect(loadSettings().glass).toBe(false);
+      writeFileSync(CONFIG_FILE, JSON.stringify({ glass: true }));
+      expect(loadSettings().glass).toBe(true);
+    } finally {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 });

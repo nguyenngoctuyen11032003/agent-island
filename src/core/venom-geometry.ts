@@ -1,4 +1,4 @@
-// Hình học thân bo góc (viên thuốc, bong bóng, bóng tròn) cho gốc sợi Venom. Thuần, không DOM.
+// Hình học thân bo góc (viên thuốc, bong bóng) cho gốc sợi Venom. Thuần, không DOM.
 
 export interface VenomPoint { x: number; y: number }
 export interface VenomRect { x: number; y: number; w: number; h: number }
@@ -14,30 +14,41 @@ export function perimeter(b: VenomBody): number {
   return 2 * (b.w - 2 * r) + 2 * (b.h - 2 * r) + 2 * Math.PI * r;
 }
 
-/** s đo theo chiều kim đồng hồ từ điểm (x + r, y), tự cuộn vòng. (nx, ny) là pháp tuyến đơn vị hướng ra ngoài. */
-export function pointAt(b: VenomBody, s: number): { x: number; y: number; nx: number; ny: number } {
+export interface VenomEdge { x: number; y: number; nx: number; ny: number }
+
+/** s đo theo chiều kim đồng hồ từ điểm (x + r, y), tự cuộn vòng. (nx, ny) là pháp tuyến đơn vị hướng ra ngoài.
+ *  Ghi vào `out` để vòng mô phỏng không cấp phát mỗi khung. */
+export function pointAtInto(b: VenomBody, s: number, out: VenomEdge): VenomEdge {
   const r = radius(b), sw = b.w - 2 * r, sh = b.h - 2 * r, arc = HALF_PI * r, P = perimeter(b);
-  if (P <= 0) return { x: b.x, y: b.y, nx: 0, ny: -1 };
+  if (P <= 0) return edge(out, b.x, b.y, 0, -1);
   let t = ((s % P) + P) % P;
-  const corner = (cx: number, cy: number, from: number) => {
-    const a = from + (arc > 0 ? t / r : 0), nx = Math.cos(a), ny = Math.sin(a);
-    return { x: cx + nx * r, y: cy + ny * r, nx, ny };
-  };
-  if (t <= sw) return { x: b.x + r + t, y: b.y, nx: 0, ny: -1 };
+  if (t <= sw) return edge(out, b.x + r + t, b.y, 0, -1);
   t -= sw;
-  if (t <= arc) return corner(b.x + b.w - r, b.y + r, -HALF_PI);
+  if (t <= arc) return corner(out, b.x + b.w - r, b.y + r, r, -HALF_PI + t / (r || 1));
   t -= arc;
-  if (t <= sh) return { x: b.x + b.w, y: b.y + r + t, nx: 1, ny: 0 };
+  if (t <= sh) return edge(out, b.x + b.w, b.y + r + t, 1, 0);
   t -= sh;
-  if (t <= arc) return corner(b.x + b.w - r, b.y + b.h - r, 0);
+  if (t <= arc) return corner(out, b.x + b.w - r, b.y + b.h - r, r, t / (r || 1));
   t -= arc;
-  if (t <= sw) return { x: b.x + b.w - r - t, y: b.y + b.h, nx: 0, ny: 1 };
+  if (t <= sw) return edge(out, b.x + b.w - r - t, b.y + b.h, 0, 1);
   t -= sw;
-  if (t <= arc) return corner(b.x + r, b.y + b.h - r, HALF_PI);
+  if (t <= arc) return corner(out, b.x + r, b.y + b.h - r, r, HALF_PI + t / (r || 1));
   t -= arc;
-  if (t <= sh) return { x: b.x, y: b.y + b.h - r - t, nx: -1, ny: 0 };
+  if (t <= sh) return edge(out, b.x, b.y + b.h - r - t, -1, 0);
   t -= sh;
-  return corner(b.x + r, b.y + r, Math.PI);
+  return corner(out, b.x + r, b.y + r, r, Math.PI + t / (r || 1));
+}
+function edge(out: VenomEdge, x: number, y: number, nx: number, ny: number): VenomEdge {
+  out.x = x; out.y = y; out.nx = nx; out.ny = ny;
+  return out;
+}
+function corner(out: VenomEdge, cx: number, cy: number, r: number, a: number): VenomEdge {
+  const nx = Math.cos(a), ny = Math.sin(a);
+  return edge(out, cx + nx * r, cy + ny * r, nx, ny);
+}
+
+export function pointAt(b: VenomBody, s: number): VenomEdge {
+  return pointAtInto(b, s, { x: 0, y: 0, nx: 0, ny: -1 });
 }
 
 /** dist âm khi p ở trong thân. */

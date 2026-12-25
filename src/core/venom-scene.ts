@@ -1,12 +1,19 @@
 // Giao thức đảo → main → lớp phủ của hiệu ứng Venom, điều kiện bật và phép tính vùng phủ. Thuần.
 import { nearest, type VenomBody, type VenomPoint, type VenomRect } from "./venom-geometry";
 
-export const VENOM = { sense: 150, reach: 70, release: 110, seekExit: 170, halo: 170, nearIn: 400, nearOut: 460, farMs: 100, nearMs: 16, settleMs: 250, frameMs: 30, stillMs: 4000, parkMs: 500, restMs: 50 } as const;
-export type VenomKind = "pill" | "orb";
+export const VENOM = {
+  /** px từ mép thân: bề mặt mọc tua nhỏ / phóng sợi; sợi dài quá maxLen hoặc dãn quá `snap` lần thì đứt */
+  sense: 150, reach: 100, maxLen: 165, snap: 2.5,
+  /** chuột cử động trong vùng này (ngoài `sense`): thỉnh thoảng nhú vài tua rồi lặn */
+  probeIn: 320, probeGapMs: 2200,
+  halo: 170, nearIn: 400, nearOut: 460, farMs: 100, nearMs: 16, settleMs: 250, stillMs: 4000, parkMs: 500, restMs: 50,
+  /** nhịp vẽ (ms): nhanh khi phóng, đứt hoặc chuột lia; thưa khi đang giữ; máy ≤4 lõi dùng cột slow */
+  fastMs: 20, holdMs: 45, slowFastMs: 33, slowHoldMs: 70, fastPx: 600,
+} as const;
 /** Đảo gửi lên main. Toạ độ là px trong vùng nội dung của cửa sổ đảo. */
-export interface VenomReport { kind: VenomKind; bodies: VenomBody[]; color: string; avoid: VenomRect[]; eligible: boolean }
+export interface VenomReport { bodies: VenomBody[]; color: string; avoid: VenomRect[]; eligible: boolean }
 /** Main gửi xuống lớp phủ. Toạ độ là px trong cửa sổ phủ. */
-export interface VenomScene { kind: VenomKind; bodies: VenomBody[]; color: string; avoid: VenomRect[]; active: boolean }
+export interface VenomScene { bodies: VenomBody[]; color: string; avoid: VenomRect[]; active: boolean }
 
 const MAX_BODIES = 2, MAX_AVOID = 8, MAX_COORD = 100_000;
 const COLOR_CHARS = /^[\w\s.,()%/#-]{0,64}$/;
@@ -33,13 +40,13 @@ const parseBody = (v: unknown): VenomBody | null => {
 export function parseVenomReport(v: unknown): VenomReport | null {
   if (!plain(v)) return null;
   const keys = Object.keys(v);
-  if (keys.length !== 5 || !["kind", "bodies", "color", "avoid", "eligible"].every((k) => k in v)) return null;
-  const { kind, color, eligible } = v;
-  if ((kind !== "pill" && kind !== "orb") || typeof eligible !== "boolean") return null;
+  if (keys.length !== 4 || !["bodies", "color", "avoid", "eligible"].every((k) => k in v)) return null;
+  const { color, eligible } = v;
+  if (typeof eligible !== "boolean") return null;
   if (typeof color !== "string" || !COLOR_CHARS.test(color)) return null;
   const bodies = parseList(v.bodies, MAX_BODIES, parseBody), avoid = parseList(v.avoid, MAX_AVOID, parseRect);
   if (!bodies || !avoid) return null;
-  return { kind, bodies, color, avoid, eligible: eligible && bodies.length > 0 };
+  return { bodies, color, avoid, eligible: eligible && bodies.length > 0 };
 }
 
 const close = (a: number, b: number) => Math.abs(a - b) < 0.5;
@@ -48,7 +55,7 @@ const sameRects = (a: readonly VenomRect[], b: readonly VenomRect[]) =>
 
 export function sameVenomReport(a: VenomReport | null, b: VenomReport | null): boolean {
   if (!a || !b) return a === b;
-  return a.kind === b.kind && a.color === b.color && a.eligible === b.eligible && sameRects(a.bodies, b.bodies)
+  return a.color === b.color && a.eligible === b.eligible && sameRects(a.bodies, b.bodies)
     && a.bodies.every((x, i) => close(x.r, b.bodies[i]!.r)) && sameRects(a.avoid, b.avoid);
 }
 

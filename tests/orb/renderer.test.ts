@@ -151,24 +151,24 @@ describe("overBubble: phần bấm được của cụm trò chuyện (chữ th�
   it("OrbBubble phát đúng data-shown, data-side; nút có data-hit, khung chữ thì không", () => {
     const oc = {
       open: true, on: true, closing: false, mode: "live", control: "idle", status: "speaking", caption: { who: "ai", text: "Xin chào bạn. Mình nghe đây." }, captionShown: true, canEnd: true, tip: "",
-      toggle() {}, close() {}, interrupt() {}, end() {}, dismiss() {}, release() {}, handleEnd: () => false, submit: async () => true,
+      live: true, mic() {}, toggle() {}, close() {}, interrupt() {}, end() {}, dismiss() {}, release() {}, handleEnd: () => false, submit: async () => true,
     } as OrbChatCtl;
     const html = (o: Partial<OrbChatCtl> = {}) => renderToStaticMarkup(createElement(OrbBubble, { oc: { ...oc, ...o }, spot: { side: "above", room: { left: 52, right: 260 } } }));
     const h = html();
     expect(h).toMatch(/class="ocb"[^>]*data-side="above"[^>]*data-shown="true"/);
     expect(h).toContain("--ocb-l:52px;--ocb-r:260px");
-    // Đang nói: ✕ kết thúc, CẢ viên trạng thái là nút dừng, ✕ ẩn khung chữ; mọi nút đều bấm được.
+    // Đang nói: ✕ kết thúc, thanh (nhãn, mic, dừng), ✕ ẩn khung chữ; nút ngoài thanh tự có data-hit, trong thanh thì cả thanh là vùng bấm.
     const buttons = h.match(/<button[^>]*>/g) ?? [];
-    expect(buttons.map((b) => /class="([^"]*)"/.exec(b)![1])).toEqual(["ocb-x ocb-end", "ocb-pill", "ocb-x ocb-hide"]);
-    for (const b of buttons) expect(b).toContain("data-hit");
-    expect((h.match(/data-hit/g) ?? []).length).toBe(buttons.length);
+    expect(buttons.map((b) => /class="([^"]*)"/.exec(b)![1])).toEqual(["ocb-x ocb-end", "ocb-label", "ocb-bar-btn ocb-mic", "ocb-bar-btn ocb-stop", "ocb-x ocb-hide"]);
+    expect(h).toContain('class="ocb-pill ocb-bar" data-hit=""');
+    expect((h.match(/data-hit/g) ?? []).length).toBe(3);
     expect(html({ status: "listening" })).not.toContain("ocb-stop");
     expect(html({ canEnd: false })).not.toContain("ocb-end");
     expect(html({ on: false })).toContain('data-shown="false"');
   });
 
   const oc = (o: Partial<OrbChatCtl> = {}): OrbChatCtl => ({
-    open: true, on: true, closing: false, mode: "live", control: "idle", status: "idle", caption: null, captionShown: false, canEnd: true, tip: "",
+    open: true, on: true, closing: false, mode: "live", control: "idle", status: "idle", caption: null, captionShown: false, canEnd: true, tip: "", live: false, mic() {},
     toggle() {}, close() {}, interrupt() {}, end() {}, dismiss() {}, release() {}, handleEnd: () => false, submit: async () => true, ...o,
   });
   const spot = { side: "below", room: { left: 260, right: 260 } } as const;
@@ -176,9 +176,23 @@ describe("overBubble: phần bấm được của cụm trò chuyện (chữ th�
   const buttons = (h: string) => (h.match(/<button[^>]*>/g) ?? []).map((b) => /class="([^"]*)"/.exec(b)![1]);
   const caption = { who: "ai", text: "Mình đang mở Zalo." } as const;
 
-  it("đang nghĩ / nói: cả viên là MỘT nút dừng; đang nghe hay rỗi thì viên chỉ là chữ", () => {
-    for (const status of ["thinking", "speaking"] as const) expect(bubble({ status }), status).toMatch(/<button type="button" class="ocb-pill" data-hit=""[^>]*aria-label="[^"]*Bấm để dừng"/);
-    for (const status of ["listening", "idle", "error"] as const) expect(bubble({ status }), status).not.toMatch(/<button[^>]*ocb-pill/);
+  it("thanh: nhãn bấm để gõ, nút mic; nút dừng chỉ có khi đang nghĩ / nói", () => {
+    for (const status of ["thinking", "speaking"] as const) expect(buttons(bubble({ status, canEnd: false })), status).toEqual(["ocb-label", "ocb-bar-btn ocb-mic", "ocb-bar-btn ocb-stop"]);
+    for (const status of ["listening", "idle", "error"] as const) expect(buttons(bubble({ status, canEnd: false })), status).toEqual(["ocb-label", "ocb-bar-btn ocb-mic"]);
+  });
+  it("thanh: bóng đang mở mà nghỉ thì vẫn hiện, mời hỏi; nút mic đổi nhãn theo mic bật/tắt", () => {
+    const off = bubble({});
+    expect(off).toContain('data-shown="true"');
+    expect(off).toContain(`>${orbchatNs.vi.ask}</button>`);
+    expect(off).toMatch(new RegExp(`aria-pressed="false" aria-label="${orbchatNs.vi.micOn}"`));
+    expect(bubble({ live: true, status: "listening" })).toMatch(new RegExp(`aria-pressed="true" aria-label="${orbchatNs.vi.micOff}"`));
+    expect(bubble({ open: false })).toContain('data-shown="false"');
+  });
+  it("chế độ gõ: ô nhập mở sẵn ngay trên thanh, vẫn còn nút mic (nút gửi chỉ hiện khi đã có chữ)", () => {
+    const h = bubble({ mode: "text", canEnd: false });
+    expect(h).toContain('class="ocb-input"');
+    expect(buttons(h)).toEqual(["ocb-bar-btn ocb-mic"]);
+    expect(h).toContain('data-card="false"');
   });
   it("đang điều khiển máy (kể cả chat chưa từng mở): chỉ còn viên bấm để dừng; không phụ đề, ô nhập, nút ✕ nào", () => {
     for (const [control, status, label] of [["working", "working", "Đang thao tác…"], ["paused", "paused", "Đang nhường bạn…"], ["working", "listening", "Đang nghe…"]] as const) {

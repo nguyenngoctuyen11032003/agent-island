@@ -58,7 +58,7 @@ export function useVenomBody(refs: Refs, i: VenomBodyInput): void {
         flipping: !!box.parentElement?.hasAttribute("data-flip"),
         reduced: i.reduced, saving: i.saving, forcedColors: forced.matches, ghost: i.ghost, hidden: i.hidden || document.hidden, cuBusy: i.cuBusy,
       });
-      return { kind: "pill", bodies, color: color ?? "", avoid, eligible };
+      return { bodies, color: color ?? "", avoid, eligible };
     }
 
     function update() {

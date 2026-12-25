@@ -2,17 +2,17 @@ import { describe, expect, it } from "vitest";
 import { VENOM, distToBodies, opaqueColor, overlayBounds, parseVenomReport, sameVenomReport, venomEligible, type VenomGate } from "../../src/core/venom-scene";
 
 const OK: VenomGate = { on: true, mode: "pill", orbPhase: "off", flipping: false, reduced: false, saving: false, forcedColors: false, ghost: false, hidden: false, cuBusy: false };
-const R = { kind: "pill", bodies: [{ x: 274, y: 8, w: 112, h: 36, r: 18 }], color: "rgb(0 0 0)", avoid: [], eligible: true };
+const R = { bodies: [{ x: 274, y: 8, w: 112, h: 36, r: 18 }], color: "rgb(0 0 0)", avoid: [], eligible: true };
 
 describe("ngưỡng", () => {
   it("giữ đúng số của spec", () => {
-    expect(VENOM).toMatchObject({ sense: 150, reach: 70, release: 110, seekExit: 170, halo: 170, nearIn: 400, nearOut: 460, farMs: 100, nearMs: 16 });
+    expect(VENOM).toMatchObject({ sense: 150, reach: 100, maxLen: 165, snap: 2.5, halo: 170, nearIn: 400, nearOut: 460, farMs: 100, nearMs: 16 });
   });
 });
 describe("parseVenomReport", () => {
   it("nhận báo cáo hợp lệ", () => expect(parseVenomReport(R)).toEqual(R));
-  it("từ chối: không phải object, kind lạ, hơn 2 thân, hơn 8 vùng tránh, số không hữu hạn, kích thước âm, khóa thừa", () => {
-    for (const bad of [null, [], "x", { ...R, kind: "blob" }, { ...R, bodies: [R.bodies[0], R.bodies[0], R.bodies[0]] }, { ...R, avoid: Array(9).fill({ x: 0, y: 0, w: 1, h: 1 }) },
+  it("từ chối: không phải object, khóa cũ kind, hơn 2 thân, hơn 8 vùng tránh, số không hữu hạn, kích thước âm, khóa thừa", () => {
+    for (const bad of [null, [], "x", { ...R, kind: "pill" }, { ...R, bodies: [R.bodies[0], R.bodies[0], R.bodies[0]] }, { ...R, avoid: Array(9).fill({ x: 0, y: 0, w: 1, h: 1 }) },
       { ...R, bodies: [{ ...R.bodies[0], x: NaN }] }, { ...R, bodies: [{ ...R.bodies[0], w: -1 }] }, { ...R, extra: 1 }, { ...R, eligible: "yes" }])
       expect(parseVenomReport(bad)).toBeNull();
   });

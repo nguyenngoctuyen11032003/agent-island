@@ -1,7 +1,7 @@
 /*
  * Cụm trò chuyện quanh Orb (bóng trò chuyện với AI). Lớp có tiền tố `ocb-`. Màu CHỈ từ token (--ai-*, --accent/--accent2 của chủ đề).
  * Cửa sổ orb ở chế độ chat là ORB_CHAT_W × ORB_CHAT_H (core/orb-geometry.ts), Orb ở giữa cạnh trên (data-side="below") hoặc cạnh dưới ("above").
- * Xếp dọc: Orb → viên trạng thái → khung chữ. Sát mép màn hình thì viên và khung dịch vào vừa đủ (--ocb-l/--ocb-r: khoảng nhìn thấy được từ tâm Orb).
+ * Xếp dọc: Orb → thanh (đang điều khiển máy: viên dừng) → khung chữ. Sát mép màn hình thì viên và khung dịch vào vừa đủ (--ocb-l/--ocb-r: khoảng nhìn thấy được từ tâm Orb).
  * Chỉ chuyển tiếp opacity/transform (không @keyframes, không vòng lặp): ẩn thì không tốn CPU. Giảm chuyển động: chỉ opacity, ngắn hơn.
  */
 .sorb-root[data-chat="true"][data-side="below"] { inset: 0 auto auto calc(50% - var(--sorb-win) / 2); width: var(--sorb-win); height: var(--sorb-win); }
@@ -54,8 +54,8 @@
   box-shadow: var(--ai-shadow-1);
   transform: translateX(var(--ocb-nudge));
 }
-.ocb-pill:has(.ocb-stop) { padding-right: calc(var(--ai-sp-1) * 1.25); }
-/* Đang trả lời hay đang điều khiển máy: CẢ viên là một nút dừng (cùng hình dạng, thêm trạng thái rê/nhấn/focus). */
+.ocb-pill:has(> span.ocb-stop) { padding-right: calc(var(--ai-sp-1) * 1.25); }
+/* Đang điều khiển máy: CẢ viên là một nút dừng (cùng hình dạng, thêm trạng thái rê/nhấn/focus). */
 button.ocb-pill { margin: 0; font: inherit; color: inherit; cursor: pointer; transition: background-color var(--ai-dur-fast) var(--ai-ease-out); }
 button.ocb-pill:hover { background: var(--ai-surface-hover); }
 button.ocb-pill:active { transform: translateX(var(--ocb-nudge)) scale(var(--ai-press-scale)); }
@@ -73,6 +73,26 @@ button.ocb-pill:focus-visible { outline: var(--ai-focus-width) solid var(--ai-fo
   background: var(--ai-fg);
   color: var(--ai-surface-1);
 }
+
+/* ---- thanh: chấm · nhãn (bấm để gõ) hoặc ô nhập · mic/gửi · dừng ---- */
+.ocb-bar {
+  gap: calc(var(--ai-sp-1) / 2);
+  width: min(calc(232px * max(1, var(--ai-text-scale) * 0.8)), var(--ocb-max));
+  height: auto;
+  min-height: 36px;
+  padding: 0 var(--ai-sp-1) 0 var(--ai-sp-3);
+}
+.ocb-bar .ocb-dot { margin-right: var(--ai-sp-1); }
+.ocb-bar > .ocb-state { flex: 0 1 auto; max-width: 45%; margin-right: var(--ai-sp-1); }
+.ocb-bar > button { flex: none; margin: 0; border: 0; padding: 0; font: inherit; color: inherit; background: transparent; cursor: pointer; }
+.ocb-bar > button:focus-visible { outline: var(--ai-focus-width) solid var(--ai-focus); outline-offset: 0; }
+.ocb-bar > .ocb-label { flex: 1 1 auto; min-width: 0; height: 28px; padding: 0 var(--ai-sp-1); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left; font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); font-weight: var(--ai-fw-medium); color: var(--ai-fg-soft); }
+.ocb-bar > .ocb-bar-btn { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: var(--ai-fg-muted); transition: background-color var(--ai-dur-fast) var(--ai-ease-out), transform var(--ai-dur-fast) var(--ai-ease-out); }
+.ocb-bar > .ocb-bar-btn:hover { background: var(--ai-surface-hover); }
+.ocb-bar > .ocb-bar-btn:active:not(:disabled) { transform: scale(var(--ai-press-scale)); }
+.ocb-bar > .ocb-bar-btn:disabled { opacity: var(--ai-disabled-opacity); cursor: default; }
+.ocb-bar > .ocb-mic[aria-pressed="true"] { background: var(--ai-accent); color: var(--ai-fg-on-accent); }
+.ocb-bar > .ocb-stop { background: var(--ai-fg); color: var(--ai-surface-1); }
 /* Vùng bấm lớn hơn hình. */
 .ocb-x::after { content: ""; position: absolute; inset: calc(var(--ai-sp-1) * -1.5); border-radius: 50%; }
 
@@ -92,14 +112,14 @@ button.ocb-pill:focus-visible { outline: var(--ai-focus-width) solid var(--ai-fo
 }
 .ocb-x:hover { background: var(--ai-surface-hover); color: var(--ai-fg); }
 /* Nút của cụm: đổi màu và lún nhẹ khi nhấn theo cùng nhịp với nút trong island (chỉ transform/màu, không vòng lặp). */
-:is(.ocb-x, .ocb-btn, .ocb-send) { transition: background-color var(--ai-dur-fast) var(--ai-ease-out), color var(--ai-dur-fast) var(--ai-ease-out), transform var(--ai-dur-fast) var(--ai-ease-out); }
-:is(.ocb-x, .ocb-btn, .ocb-send):active:not(:disabled) { transform: scale(var(--ai-press-scale)); transition-duration: 60ms; }
+:is(.ocb-x, .ocb-btn) { transition: background-color var(--ai-dur-fast) var(--ai-ease-out), color var(--ai-dur-fast) var(--ai-ease-out), transform var(--ai-dur-fast) var(--ai-ease-out); }
+:is(.ocb-x, .ocb-btn):active:not(:disabled) { transform: scale(var(--ai-press-scale)); transition-duration: 60ms; }
 .ocb-btn:hover { background: var(--ai-line-strong); }
 .ocb-btn.on:hover { background: color-mix(in srgb, var(--ai-accent) 88%, var(--ai-fg)); }
 .ocb-end { left: calc(50% + var(--ocb-win) / 2 - var(--ai-sp-5)); top: var(--ai-sp-1); }
 .ocb[data-side="above"] .ocb-end { top: auto; bottom: var(--ai-sp-1); }
 .ocb-hide { right: calc(var(--ai-sp-1) * -1); top: calc(var(--ai-sp-2) * -1); }
-.ocb[data-shown="true"] :is(button.ocb-pill, .ocb-x) { pointer-events: auto; }
+.ocb[data-shown="true"] :is(button.ocb-pill, .ocb-bar, .ocb-x) { pointer-events: auto; }
 .ocb-x:focus-visible { outline: var(--ai-focus-width) solid var(--ai-focus); outline-offset: var(--ai-focus-offset); }
 
 /* ---- khung chữ ---- */
@@ -120,9 +140,8 @@ button.ocb-pill:focus-visible { outline: var(--ai-focus-width) solid var(--ai-fo
 }
 .ocb-slot[data-card="true"] .ocb-card { opacity: 1; visibility: inherit; transform: none; transition-delay: 0s, 0s, 0s; }
 .ocb-card[data-wide="true"] { width: var(--ocb-max); }
-/* Quá 5 dòng (3 dòng khi có ô nhập): đẩy phần đầu lên khỏi khung (đang nói tới đâu thấy tới đó), luôn cắt đúng ranh giới dòng. */
+/* Quá 5 dòng: đẩy phần đầu lên khỏi khung (đang nói tới đâu thấy tới đó), luôn cắt đúng ranh giới dòng. */
 .ocb-scroll { --ocb-line: calc(var(--ai-fs-title) * 1.07 * var(--ai-text-scale) * 1.45); max-height: round(down, 126px, var(--ocb-line)); display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden; }
-.ocb[data-mode="text"] .ocb-scroll { max-height: round(down, 80px, var(--ocb-line)); }
 .ocb-scroll[data-clip="true"] { mask-image: linear-gradient(to bottom, color-mix(in srgb, var(--ai-fg) 25%, transparent), var(--ai-fg) calc(var(--ocb-line) * 0.9)); }
 .ocb-text {
   flex: none;
@@ -150,7 +169,6 @@ button.ocb-pill:focus-visible { outline: var(--ai-focus-width) solid var(--ai-fo
 .ocb-prop-t { margin: 0; font-size: calc(var(--ai-fs-body) * var(--ai-text-scale) * 1.08); line-height: var(--ai-lh-body); color: var(--ai-fg); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .ocb-more-n { font-style: normal; color: var(--ai-fg-muted); font-weight: var(--ai-fw-semibold); }
 .ocb-btn.ocb-icon { flex: none; width: var(--ai-hit-sm); padding: 0; display: inline-flex; align-items: center; justify-content: center; }
-.ocb[data-prop="true"] .ocb-form { display: none; } /* đề xuất là thứ đang chờ trả lời */
 .ocb-perm-b { display: flex; gap: var(--ai-sp-2); margin-top: var(--ai-sp-3); }
 .ocb-btn { flex: 1 1 0; min-height: var(--ai-hit-sm); padding: 0 var(--ai-sp-3); border: 0; border-radius: var(--ai-r-pill); background: var(--ai-surface-hover); color: var(--ai-fg); font: inherit; font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); font-weight: var(--ai-fw-semibold); cursor: pointer; }
 .ocb-btn.on { background: var(--ai-accent); color: var(--ai-fg-on-accent); }
@@ -182,44 +200,17 @@ button.ocb-pill:focus-visible { outline: var(--ai-focus-width) solid var(--ai-fo
 .ocb-ask-steps li.ocb-ask-more { color: var(--ai-fg-muted); list-style: none; margin-left: -1.8em; }
 .ocb-ask-say, .ocb-ask-cap { flex: none; font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); color: var(--ai-fg-muted); font-weight: var(--ai-fw-medium); }
 .ocb-ask > .ocb-perm-b { flex: none; margin-top: var(--ai-sp-1); }
-.ocb-form { display: flex; align-items: center; gap: var(--ai-sp-2); pointer-events: auto; }
-.ocb-scroll + .ocb-form, .ocb-perm + .ocb-form { margin-top: var(--ai-sp-3); }
-.ocb-input {
-  flex: 1 1 auto;
-  min-width: 0;
-  box-sizing: border-box;
-  height: var(--ai-hit-sm);
-  padding: 0 var(--ai-sp-3);
-  border-radius: var(--ai-r-pill);
-  border: var(--ai-stroke) solid var(--ai-field-line);
-  background: var(--ai-surface-sunken);
-  color: var(--ai-fg);
-  font: inherit;
-  font-size: calc(var(--ai-fs-body) * var(--ai-text-scale));
-}
+.ocb-input { flex: 1 1 auto; min-width: 0; height: 28px; margin: 0; padding: 0 var(--ai-sp-1); border: 0; border-radius: var(--ai-r-pill); background: transparent; color: var(--ai-fg); font: inherit; font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); }
 .ocb-input::placeholder { color: var(--ai-fg-muted); }
 .ocb-input:focus-visible { outline: var(--ai-focus-width) solid var(--ai-focus); outline-offset: 0; }
-.ocb-send {
-  flex: none;
-  width: var(--ai-hit-sm);
-  height: var(--ai-hit-sm);
-  border-radius: 50%;
-  border: 0;
-  background: var(--ai-accent);
-  color: var(--ai-fg-on-accent);
-  font: inherit;
-  font-weight: var(--ai-fw-semibold);
-  cursor: pointer;
-}
-.ocb-send:disabled { background: var(--ai-surface-hover); color: var(--ai-fg-muted); cursor: default; }
-.ocb-send:focus-visible { outline: var(--ai-focus-width) solid var(--ai-focus); outline-offset: var(--ai-focus-offset); }
 
 @media (prefers-reduced-motion: reduce) {
   .ocb, .ocb-card { --ocb-fade: 120ms; --ocb-shift: 0px; transform: none; transition: opacity var(--ocb-fade) linear, visibility 0s linear var(--ocb-fade); }
 }
+html[data-motion="reduced"] .ocb-bar > .ocb-bar-btn, .stage.rm .ocb-bar > .ocb-bar-btn { transition: none; }
 html[data-motion="reduced"] :is(.ocb, .ocb-card), .stage.rm :is(.ocb, .ocb-card) { --ocb-fade: 120ms; --ocb-shift: 0px; transform: none; transition: opacity var(--ocb-fade) linear, visibility 0s linear var(--ocb-fade); }
 @media (forced-colors: active) {
   .ocb-card, .ocb-pill, button.ocb-pill, .ocb-x { background: Canvas; border: 2px solid CanvasText; color: CanvasText; }
   .ocb-dot { background: CanvasText; box-shadow: none; }
-  .ocb-stop { background: ButtonText; color: ButtonFace; }
+  .ocb-stop, .ocb-bar > .ocb-stop, .ocb-bar > .ocb-mic[aria-pressed="true"] { background: ButtonText; color: ButtonFace; }
 }
