@@ -81,6 +81,7 @@
   "Giao diện / - / mau-giao-dien / Màu giao diện / chọn một": ["features.ui.scheme"],
   "Giao diện / - / co-chu / Cỡ chữ / thanh trượt": ["features.ui.textScale"],
   "Giao diện / - / hai-bong-bong / Hai bong bóng / công tắc": ["features.ui.bubbles"],
+    "Giao diện / - / hieu-ung-venom / Hiệu ứng Venom / công tắc": ["features.ui.venom"],
   "Giao diện / - / - / Vuốt hai ngón trên touchpad / công tắc": ["features.ui.gestures.touchpad"],
   "Giao diện / - / - / Cuộn chuột để đổi âm lượng / công tắc": ["features.ui.gestures.wheelVolume"],
   "Giao diện / - / - / Màn hình cảm ứng / công tắc": ["features.ui.gestures.touch"],

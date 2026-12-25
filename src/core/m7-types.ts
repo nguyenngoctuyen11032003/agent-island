@@ -20,6 +20,8 @@ export interface UiSettings {
   scheme: Scheme;
   /** Bật hai bong bóng khi có hai hoạt động đủ chỗ. */
   bubbles: boolean;
+  /** Sợi nhớt vươn theo con trỏ khi đảo thu nhỏ hoặc ở dạng bóng. */
+  venom: boolean;
   /** Âm thanh tinh tế (mặc định TẮT; chỉ phát cho việc khẩn khi bật). */
   urgentSound: boolean;
   /** Rung nhẹ (màn cảm ứng/thiết bị hỗ trợ), mặc định TẮT. */
@@ -38,6 +40,7 @@ export const DEFAULT_UI_SETTINGS: UiSettings = {
   scheme: "system",
   // Mặc định TẮT cho tới khi khung FLIP/bong bóng (renderer/island/**) được nối vào App.tsx (xem NOTES/report-M7.md).
   bubbles: false,
+  venom: false,
   urgentSound: false,
   haptics: false,
   hotzone: { widthPx: 320, heightPx: 6, delayMs: 120 },

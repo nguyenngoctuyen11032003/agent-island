@@ -55,6 +55,7 @@ function AppearancePage(p: SettingsTabProps) {
       </Group>
       <Group title={k.motionGroup}>
         <Row title={k.bubbles} desc={k.bubblesD}><Toggle on={ui.bubbles} onChange={(v) => save({ bubbles: v })} label={k.bubbles} /></Row>
+        <Row title={k.venom} desc={k.venomD}><Toggle on={ui.venom} onChange={(v) => save({ venom: v })} label={k.venom} /></Row>
       </Group>
       <InputSettings lang={lang} settings={settings} setFeature={setFeature} setMsg={setMsg} />
       <PlacementSettings hideDisplay placement={ui.placement as UiPlacement} display={display}
