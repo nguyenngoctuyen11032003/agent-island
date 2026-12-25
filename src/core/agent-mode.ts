@@ -148,6 +148,13 @@ export const gateDanger = (tool: string, input: Record<string, unknown>): boolea
   writesRemovalScript(input) || (tool === "WebFetch" && !webFetchBenign(input)) || (!isShellTool(tool) && reachesOut(tool, input));
 
 /**
+ * Mức dùng cho BỘ DUYỆT CỦA APP. Việc thao tác máy chạy CLI ở mức "ask", nhưng người đã chọn "Toàn quyền" thì việc vô hại không hỏi,
+ * giống việc thường. Riêng tra web vẫn hỏi: chữ trên màn hình có thể dụ trợ lý nhét dữ liệu vào địa chỉ hay câu tìm.
+ */
+export const gateLevel = (run: AgentLevel, computer: boolean, user: AgentLevel, tool: string): AgentLevel =>
+  computer && user === "full" && tool !== "WebSearch" && tool !== "WebFetch" ? "full" : run;
+
+/**
  * Quyết định của bộ duyệt CỦA APP cho một yêu cầu `can_use_tool`. Chỉ trả "allow" hoặc "ask" — KHÔNG bao giờ tự từ chối thay người dùng
  * (từ chối chỉ do người dùng/hết giờ). Nguy hiểm theo core/danger.ts (gỡ phần mềm, xóa tệp, định dạng, mass-delete, pipe-to-shell, network-out, obfuscated, ghi ngoài cwd/hệ thống…) → luôn "ask".
  * Ra tới người khác, giả phím chuột, tắt chính app (core/outward.ts) → cũng luôn "ask".

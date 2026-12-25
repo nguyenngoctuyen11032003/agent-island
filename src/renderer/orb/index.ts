@@ -10,3 +10,4 @@ export { orbDragState } from "./drag-state";
 export { useOrbLabels, orbLabels, orbAriaLabel } from "./labels";
 export { OrbBubble, overBubble, type OrbBubbleProps } from "./OrbBubble";
 export { useOrbChat, useOrbChatOpen, orbChatOpenNow, orbChatLabels, useOrbChatLabels, type OrbChatCtl, type OrbChatDeps, type OrbChatStatus } from "./useOrbChat";
+export { MiniBubble } from "./MiniBubble";

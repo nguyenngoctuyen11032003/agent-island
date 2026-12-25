@@ -1,4 +1,4 @@
-import { DEFAULT_ORB_CHAT, type OrbChatSettings } from "../../core/orb-chat";
+import { DEFAULT_ORB_CHAT, validRate, type OrbChatSettings } from "../../core/orb-chat";
 import { isValidAccelerator } from "../../core/hotkey";
 import { defineFragment } from "./types";
 import { bool, record } from "./validate";
@@ -18,6 +18,9 @@ const orbchat = defineFragment<OrbChatSettings>({
       enabled: bool(r.enabled, fb.enabled),
       hotkey: typeof hk === "string" && isValidAccelerator(hk) ? hk : fb.hotkey,
       listen: bool(r.listen, fb.listen),
+      persist: bool(r.persist, fb.persist),
+      quickEnd: bool(r.quickEnd, fb.quickEnd),
+      rate: validRate(r.rate) ? r.rate : fb.rate,
     };
   },
 });

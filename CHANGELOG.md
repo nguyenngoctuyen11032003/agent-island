@@ -6,6 +6,17 @@
 
 ## [Chưa phát hành]
 
+### Bóng nói nhỏ luôn hiện (2026-12-25)
+
+Kiểm bằng test tự động và chụp trên app đã build; **chưa kiểm bằng micro và giọng thật**.
+
+- **Viên thuốc được thay bằng bóng nhỏ** (232×36): cho biết đang mở mic / nghe / nghĩ / nói / làm việc / thao tác. Bấm chấm tròn để mở island, kéo để đổi chỗ. Tắt ở Cài đặt › Phím tắt › "Luôn hiện bóng nhỏ". Khi bóng bật, nhạc, huy hiệu hộp thư và vòng trạng thái agent trên viên thuốc không còn thấy; bóng chỉ báo thông báo, phiên vừa xong hoặc cần bạn.
+- **Nút micro:** bấm để nói một câu, giữ để mic mở liên tục, bấm lại để tắt. Mic liên tục không tự tắt; sau quãng im dài, câu kế tiếp phải xác nhận trước khi làm.
+- **Bấm vào chữ trên bóng để gõ**, kể cả khi trợ lý đang trả lời. Gõ "đồng ý" / "bỏ qua" trả lời được thẻ quyền không nguy hiểm.
+- **Chỉ hiện lời của trợ lý**, trong bong bóng sáng có nút ✕.
+- **Việc thao tác máy theo đúng mức quyền bạn chọn:** ở "Toàn quyền", lệnh và ghi tệp vô hại không còn hỏi. Tra web vẫn hỏi; việc nguy hiểm vẫn phải xác nhận.
+- **Nói xong chờ 0,9 giây** rồi làm (trước là 1,1 giây; tắt được nếu hay bị cắt câu), **giọng đọc nhanh 115%** (chọn 100/115/130%).
+
 ### Phiên đã ẩn không mất hẳn (2026-12-25)
 
 Kiểm bằng test tự động; **chưa kiểm trên app đang chạy**.

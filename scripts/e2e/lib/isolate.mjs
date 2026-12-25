@@ -65,6 +65,8 @@ export function assertIsolated(env, args, tmp, { realHome = [], allow = [] } = {
 /** Cấu hình tối thiểu, xác định: bỏ hướng dẫn làm quen, tắt tự khởi động, tắt module đọc trạng thái máy thật. `override` thắng. */
 export function baseConfig({ port, language = "vi" }) {
   return {
+    // Bóng nói nhỏ thay viên thuốc: các kịch bản sẵn có dò viên thuốc nên tắt ở đây.
+    features: { orbchat: { persist: false } },
     port, onboarded: true, language, languageAuto: false, approveFromIsland: true, motion: "reduced", sound: false, autostart: false, theme: "classic",
     modules: { agents: true, media: false, calls: false, system: false, pomodoro: true, notes: true, clipboard: false, assistant: true, codex: false, calendar: false, controls: false, peeks: false, notifications: false, lyrics: false, updater: false, inbox: true, profile: false, audio: false, game: false, chips: false, study: false },
   };

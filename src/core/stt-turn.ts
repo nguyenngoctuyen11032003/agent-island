@@ -17,6 +17,10 @@ const SILENCE_MS = 1500;
 /** Câu trọn ý. Không thấp hơn: người dùng máy này ngừng tới ≈ 0,8 s giữa câu (ghi âm thật), 0,9 s đã cắt 2/8 câu có quãng nghĩ. */
 const DONE_MS = 1100;
 const DANGLING_MS = 2300;
+/** "Phản hồi nhanh" (cài đặt, bật sẵn ở app): câu trọn ý chỉ chờ 0,9 s, đổi lại có lúc cắt câu có quãng nghĩ dài. */
+const QUICK_DONE_MS = 900;
+let doneMs = DONE_MS;
+export function setDoneSilence(quick: boolean): void { doneMs = quick ? QUICK_DONE_MS : DONE_MS; }
 
 /** Từ cuối câu cho thấy người nói còn nói tiếp. Chỉ gồm từ gần như không bao giờ kết thúc một câu lệnh. */
 const DANGLING = /(^|\s)(và|với|của|là|thì|mà|để|cho|hoặc|nhưng|vì|nếu|những|các|một|trong|ở|như|bằng|rằng|muốn|hãy|nhắc tôi|nhắc mình|ừm|ờ|and|or|but|the|a|an|to|of|for|with|my|if|because|um|uh)$/iu;
@@ -38,9 +42,9 @@ export function silenceFor(text: string): number {
   if (/(\.\.\.|…)$/.test(t)) return DANGLING_MS;
   if (/[,:;-]$/.test(t)) return SILENCE_MS; // whisper hay đặt dấu phẩy ở chỗ câu đã hết: không đủ chắc để kéo dài
   const core = t.replace(/[.!?。\s]+$/g, "");
-  if (PLEASE.test(core)) return core.replace(PLEASE_LEAD, "").split(/\s+/).length <= PLEASE_MAX_WORDS ? DANGLING_MS : DONE_MS;
+  if (PLEASE.test(core)) return core.replace(PLEASE_LEAD, "").split(/\s+/).length <= PLEASE_MAX_WORDS ? DANGLING_MS : doneMs;
   if (DANGLING.test(core) || LONE_VERB.test(core)) return DANGLING_MS;
-  return DONE_MS;
+  return doneMs;
 }
 
 export interface TurnOptions {
