@@ -176,9 +176,10 @@ describe("cửa sổ chỉ nạp trang của app", () => {
       /^src\/main\/index\.ts :: loadURL\(rendererUrl\("index\.html"\)/,
       /^src\/main\/launcher\.ts :: loadURL\(rendererUrl/,
       /^src\/main\/cu\/pointer-window\.ts :: loadURL\(o\.url\)/, // con trỏ của trợ lý: URL do feature cu truyền vào = rendererUrl("cu-pointer.html")
+      /^src\/main\/venom\/overlay-window\.ts :: loadURL\(o\.url\)/, // lớp phủ venom: URL do feature venom truyền vào = rendererUrl("venom-overlay.html")
     ];
     for (const s of sites) expect(allowed.some((r) => r.test(s)), `loadURL mới chưa duyệt: ${s}`).toBe(true);
-    expect(sites.length).toBe(5);
+    expect(sites.length).toBe(6);
   });
 
   it("trang lỗi Cài đặt thoát HTML mọi chuỗi chèn vào (cửa sổ này có preload)", () => {

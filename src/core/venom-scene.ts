@@ -1,7 +1,7 @@
 // Giao thức đảo → main → lớp phủ của hiệu ứng Venom, điều kiện bật và phép tính vùng phủ. Thuần.
 import { nearest, type VenomBody, type VenomPoint, type VenomRect } from "./venom-geometry";
 
-export const VENOM = { sense: 150, reach: 70, release: 110, seekExit: 170, halo: 170, nearIn: 400, nearOut: 460, farMs: 100, nearMs: 16, settleMs: 250 } as const;
+export const VENOM = { sense: 150, reach: 70, release: 110, seekExit: 170, halo: 170, nearIn: 400, nearOut: 460, farMs: 100, nearMs: 16, settleMs: 250, frameMs: 30, stillMs: 4000 } as const;
 export type VenomKind = "pill" | "orb";
 /** Đảo gửi lên main. Toạ độ là px trong vùng nội dung của cửa sổ đảo. */
 export interface VenomReport { kind: VenomKind; bodies: VenomBody[]; color: string; avoid: VenomRect[]; eligible: boolean }
