@@ -1,0 +1,24 @@
+AGENT ISLAND - BẢN GIẢI NÉN LÀ CHẠY
+====================================
+
+CÁCH DÙNG
+  1. Chuột phải file Agent-Island.zip > Extract All. Để ở một thư mục cố định (không để trong Downloads tạm).
+  2. Mở thư mục vừa giải nén, bấm đúp "Agent Island.exe".
+     Biểu tượng của tệp là biểu tượng Electron, đó là bình thường.
+
+NẾU WINDOWS CHẶN
+  - Chuột phải file zip > Properties > tích "Unblock" > OK, rồi giải nén lại vào một thư mục mới.
+  - Hộp thoại "Windows protected your PC": bấm More info > Run anyway.
+  - Nếu Smart App Control vẫn chặn: gửi ảnh hộp thoại cho người gửi app.
+    Bản này chưa ký số nên không bảo đảm chạy được trên mọi máy.
+
+LƯU Ý
+  - "Khởi động cùng Windows" được bật sẵn. Nếu di chuyển thư mục, mở app một lần để nó ghi lại đường dẫn mới.
+  - Có bản mới: xin file Agent-Island.zip mới từ người gửi, thoát app từ khay hệ thống, rồi giải nén đè lên thư mục cũ.
+    Nếu app báo có bản cập nhật, ĐỪNG tải file "Portable" trên trang phát hành đè lên: đó là loại đóng gói khác
+    và có thể bị Windows chặn.
+
+GỠ
+  1. Vào Cài đặt, tắt "Khởi động cùng Windows" và "hook agent" (nếu đã bật).
+  2. Thoát app từ biểu tượng ở khay hệ thống, rồi xóa thư mục.
+  3. Muốn xóa cả dữ liệu: xóa %USERPROFILE%\.agent-island, %APPDATA%\Agent Island và %LOCALAPPDATA%\agent-island.
