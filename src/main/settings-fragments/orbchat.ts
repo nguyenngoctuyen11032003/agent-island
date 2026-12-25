@@ -18,7 +18,6 @@ const orbchat = defineFragment<OrbChatSettings>({
       enabled: bool(r.enabled, fb.enabled),
       hotkey: typeof hk === "string" && isValidAccelerator(hk) ? hk : fb.hotkey,
       listen: bool(r.listen, fb.listen),
-      persist: bool(r.persist, fb.persist),
       quickEnd: bool(r.quickEnd, fb.quickEnd),
       rate: validRate(r.rate) ? r.rate : fb.rate,
     };

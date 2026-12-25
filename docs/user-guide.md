@@ -83,7 +83,7 @@ Trên Windows, Codex chạy hook qua PowerShell. Hook ghi vào `hooks.json` có 
   | Trò chuyện với AI (bóng) | Ctrl+Alt+Shift+O (bật/tắt và đổi phím ở Cài đặt › Phím tắt) |
   | Nhấn Ctrl hai lần để bung / thu | Tắt; chỉ Windows, cần một tiến trình nền (khoảng 70 MB) |
 
-  - **Bóng nói nhỏ (bật sẵn):** viên thuốc được thay bằng một bóng nhỏ cho biết đang nghe, nghĩ, nói hay làm việc. Bấm micro để nói một câu, giữ để mic mở liên tục; bấm vào chữ để gõ; bấm chấm tròn để mở island, kéo chấm để đổi chỗ. Câu trả lời của trợ lý hiện trong bong bóng sáng, bấm ✕ để tắt. Muốn dùng lại viên thuốc: Cài đặt › Phím tắt › tắt "Luôn hiện bóng nhỏ". Cùng chỗ đó có "Nói xong làm ngay" và "Tốc độ giọng đọc".
+  - **Giọng nói:** Cài đặt › Phím tắt có "Nói xong làm ngay" và "Tốc độ giọng đọc".
   - **Trò chuyện với AI (bóng):** nhấn phím từ bất kỳ ứng dụng nào → island KHÔNG bung mà hiện một quả cầu (Orb) nhỏ kèm bong bóng phụ đề, mở với **cuộc hội thoại MỚI trống** (không kéo ngữ cảnh cũ; hội thoại cũ vẫn ở danh sách). Có giọng nói thì nghe ngay (trạng thái đang nghe / nghĩ / nói / lỗi hiện rõ, chữ tự mờ dần); không có giọng thì hiện ô nhập gọn (gõ, Enter gửi, Esc đóng). Nhấn phím lần nữa để thu bóng (phiên được lưu); nhấn khi đang Live ở phiên khác thì sang phiên mới, phiên cũ vẫn được lưu. Bấm vào quả cầu để bung khung chat đầy đủ mà Live vẫn chạy; nói "kết thúc đi" thì AI tự dừng và bóng thu lại. Ở Cài đặt › Phím tắt có công tắc bật/tắt, ô ghi phím (cảnh báo nếu trùng phím của Windows hoặc phím đã dùng, nút Đặt lại mặc định / xóa) và tùy chọn "Nghe ngay khi mở bóng".
   - **Duyệt đề xuất ngay trên bong bóng:** khi trợ lý đề xuất một việc (nhắc việc, giao việc cho Claude Code/Codex, mở file, tìm web…), bong bóng hiện nội dung gọn (tối đa 2 dòng) kèm nút **Xác nhận / Bỏ qua / Xem chi tiết**. Đang nghe bằng micro thì chỉ cần nói **“xác nhận”**, **“ok xác nhận”**, **“đồng ý”**, **“làm đi”** để duyệt và chạy luôn; nói **“bỏ qua”**, **“thôi”**, **“hủy”** để bỏ (gõ các câu đó ở ô nhập gọn cũng được). Việc nhạy cảm (giao agent, mở file, tìm web) chỉ duyệt khi bạn nói rõ động từ duyệt; chỉ nói “ok” thì chỉ duyệt được việc an toàn như nhắc việc, hẹn giờ, ghi chú.
   - Trong khung trợ lý: Ctrl+/ mở bộ chọn model, Ctrl+Shift+M nói để nhập chữ. Esc thu island lại.
@@ -92,7 +92,7 @@ Trên Windows, Codex chạy hook qua PowerShell. Hook ghi vào `hooks.json` có 
 - **Dock** chỉ hiện tab khi có lý do: module đang bật, có dữ liệu. Sắp xếp và ẩn tab ở Cài đặt (mục "Tab trên island").
 - **Lịch sử 24 giờ:** mục "Lịch sử" trong danh sách, có nút xoá.
 
-**Hiệu ứng Venom.** Bật ở Cài đặt › Giao diện (mặc định tắt): đưa chuột lại gần bóng nói nhỏ, viên thuốc thu nhỏ hoặc quả cầu trợ lý, những sợi nhớt đen vươn ra đón con trỏ. Sợi không chặn chuột. Nó tự tắt khi bạn giảm chuyển động, tiết kiệm pin, dùng tương phản cao, xem toàn màn hình, chơi game hoặc khi trợ lý đang điều khiển máy. Bật hiệu ứng làm app tốn thêm CPU trong lúc sợi đang động.
+**Hiệu ứng Venom.** Bật ở Cài đặt › Giao diện (mặc định tắt): đưa chuột lại gần viên thuốc thu nhỏ, những sợi nhớt đen vươn ra đón con trỏ. Sợi không chặn chuột. Nó tự tắt khi bạn giảm chuyển động, tiết kiệm pin, dùng tương phản cao, xem toàn màn hình, chơi game hoặc khi trợ lý đang điều khiển máy. Bật hiệu ứng làm app tốn thêm CPU trong lúc sợi đang động.
 
 ## Không bỏ lỡ tin quan trọng
 

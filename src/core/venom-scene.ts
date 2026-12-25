@@ -76,16 +76,13 @@ export function opaqueColor(css: string): string | null {
 
 export interface VenomGate {
   on: boolean; mode: "pill" | "notice" | "expanded"; orbPhase: string;
-  orbReason: "none" | "live" | "chat" | "assistant-unpinned" | "user" | "game" | "fullscreen" | "cu";
-  flipping: boolean; dragging: boolean; reduced: boolean; saving: boolean; forcedColors: boolean; ghost: boolean; hidden: boolean; cuBusy: boolean;
+  flipping: boolean; reduced: boolean; saving: boolean; forcedColors: boolean; ghost: boolean; hidden: boolean; cuBusy: boolean;
 }
 
-export const venomKind = (g: Pick<VenomGate, "orbPhase">): VenomKind => (g.orbPhase === "off" ? "pill" : "orb");
-
 export function venomEligible(g: VenomGate): boolean {
-  if (!g.on || g.flipping || g.dragging || g.reduced || g.saving || g.forcedColors || g.ghost || g.hidden || g.cuBusy) return false;
-  if (g.orbPhase === "off") return g.mode === "pill";
-  return g.orbPhase === "orb" && g.orbReason !== "game" && g.orbReason !== "fullscreen" && g.orbReason !== "cu";
+  if (!g.on || g.flipping || g.reduced || g.saving || g.forcedColors || g.ghost || g.hidden || g.cuBusy) return false;
+  // chỉ đảo thu nhỏ: bóng trợ lý không có hiệu ứng (chủ máy bỏ vì giật)
+  return g.orbPhase === "off" && g.mode === "pill";
 }
 
 /** Hình bao các thân (toạ độ màn hình) nới `halo`, cắt gọn trong `display`. null nếu không có thân. */

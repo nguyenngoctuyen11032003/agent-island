@@ -354,17 +354,16 @@ npx electron . --user-data-dir="$env:TEMP\ai-qa-userdata" --remote-debugging-por
 3. Rê vào viên thuốc: đảo mở như cũ, sợi rút trước khi đảo đổi hình.
 4. Tắt "mở khi rê chuột": chỗ phồng giữ nguyên khi chuột nằm trên thân.
 5. Hai bong bóng: sợi mọc từ bong bóng gần chuột.
-6. Bóng trợ lý: sợi mọc từ quả cầu đang thấy; ở cạnh dưới thì mọc lên trên.
-7. Bóng chat: đưa chuột vào bong bóng hội thoại, sợi không bám.
-8. Kéo bóng sang cạnh khác: không có sợi khi kéo; đứng yên thì có lại.
+6. Bóng trợ lý (quả cầu): không có sợi nào.
+7. Đang nói chuyện rồi thu về viên thuốc: sợi có lại.
+8. Đang chơi game hay toàn màn hình: không có sợi.
 9. Hai màn hình khác tỉ lệ, viên thuốc căn trái và phải: sợi không tràn, không lệch gốc.
 10. Giảm chuyển động, tiết kiệm pin, toàn màn hình, trò chơi: không có sợi.
 11. Tắt công tắc khi sợi đang bám: sợi biến mất. Mở lại app với công tắc bật: hiệu ứng chạy ngay.
 12. Kính mờ bật/tắt, có bìa nhạc: màu sợi khớp nền thân.
-13. Bóng nói nhỏ: sợi mọc từ viên; nút mic, ô gõ và thẻ quyền bấm như cũ; sợi không đè lên câu trả lời.
 
 ```
-(dán kết quả G8: từng mục 1–13 đạt/không đạt, độ phóng đại màn hình, % CPU khi sợi đang động)
+(dán kết quả G8: từng mục 1–12 đạt/không đạt, độ phóng đại màn hình, % CPU khi sợi đang động)
 ```
 
 ## H. Cập nhật ma trận

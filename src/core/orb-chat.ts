@@ -18,8 +18,6 @@ export interface OrbChatSettings {
   hotkey: string;
   /** Bắt đầu nghe ngay khi mở (nếu giọng nói khả dụng). Tắt: luôn mở ô nhập gọn. */
   listen: boolean;
-  /** Bóng nói nhỏ luôn hiện thay cho viên thuốc (core/bubble.ts). */
-  persist: boolean;
   /** Nói xong chờ ngắn hơn rồi làm luôn. */
   quickEnd: boolean;
   /** Tốc độ giọng đọc (phần trăm). */
@@ -27,7 +25,7 @@ export interface OrbChatSettings {
 }
 export const VOICE_RATES: readonly number[] = [100, 115, 130];
 export const validRate = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 80 && v <= 150;
-export const DEFAULT_ORB_CHAT: Readonly<OrbChatSettings> = { enabled: true, hotkey: ORB_CHAT_HOTKEY, listen: true, persist: true, quickEnd: true, rate: 115 };
+export const DEFAULT_ORB_CHAT: Readonly<OrbChatSettings> = { enabled: true, hotkey: ORB_CHAT_HOTKEY, listen: true, quickEnd: true, rate: 115 };
 
 /** Đọc cài đặt từ `settings.features.orbchat` của snapshot (dữ liệu KHÔNG tin cậy): sai/thiếu → mặc định. */
 export function parseOrbChatSettings(raw: unknown): OrbChatSettings {
@@ -36,7 +34,6 @@ export function parseOrbChatSettings(raw: unknown): OrbChatSettings {
     enabled: typeof r.enabled === "boolean" ? r.enabled : DEFAULT_ORB_CHAT.enabled,
     hotkey: typeof r.hotkey === "string" && r.hotkey.length <= 64 ? r.hotkey : DEFAULT_ORB_CHAT.hotkey,
     listen: typeof r.listen === "boolean" ? r.listen : DEFAULT_ORB_CHAT.listen,
-    persist: typeof r.persist === "boolean" ? r.persist : DEFAULT_ORB_CHAT.persist,
     quickEnd: typeof r.quickEnd === "boolean" ? r.quickEnd : DEFAULT_ORB_CHAT.quickEnd,
     rate: validRate(r.rate) ? r.rate : DEFAULT_ORB_CHAT.rate,
   };

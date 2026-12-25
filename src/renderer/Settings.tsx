@@ -416,9 +416,6 @@ export function Settings() {
           </Row>
         </Group>
         <Group title={vi ? "Khi thu gọn" : "When collapsed"}>
-          <Row title={vi ? "Luôn hiện bóng nhỏ" : "Always show the small bubble"} kw="bong noi|bubble|pill|micro|mic|dynamic island|vien thuoc|viên thuốc" desc={vi ? "Bật: bóng nhỏ có nút micro đứng thay viên thuốc; bấm chấm tròn để mở island. Tắt: dùng viên thuốc Dynamic Island như trước." : "On: a small bubble with a mic button replaces the pill; click the dot to open the island. Off: use the Dynamic Island pill."}>
-            <Toggle on={orbChat.persist} onChange={(v) => void setOrbChat({ persist: v })} label="bubble-persist" />
-          </Row>
           <Row title={appearanceText[L].venom} kw="venom|soi|sợi|hieu ung" desc={appearanceText[L].venomD}>
             <Toggle on={(s.features?.ui as { venom?: boolean } | undefined)?.venom === true} onChange={(v) => void set({ features: { ui: { venom: v } } } as unknown as Partial<S>)} label={appearanceText[L].venom} />
           </Row>
