@@ -41,3 +41,17 @@ describe("nét vẽ venom", () => {
   });
   it("trang phủ không dùng lại tệp vào của con trỏ trợ lý", () => expect(read("src/renderer/venom-overlay-main.ts")).not.toContain("cu-pointer"));
 });
+
+describe("đảo báo thân", () => {
+  it("App.tsx gọi useVenomBody đúng một lần và đọc công tắc venom", () => {
+    const a = read("src/renderer/App.tsx");
+    expect(a.match(/useVenomBody\(/g)).toHaveLength(1);
+    expect(a).toContain('from "./venom/useVenomBody"'); expect(a).toMatch(/on:\s*uiState\.ui\.venom/);
+  });
+  it("hook: công tắc tắt thì không gắn bộ quan sát nào; gửi bằng kênh nguyên văn; nghe venom:ask", () => {
+    const h = read("src/renderer/venom/useVenomBody.ts");
+    expect(h).toMatch(/island\??\.venom\??\.invoke\(\s*"body"/); expect(h).toMatch(/\.on\(\s*"ask"/);
+    expect(h).toMatch(/if\s*\(\s*!i\.on\s*\)/);
+    expect(h).not.toMatch(/screenX|screenY/); // main cộng gốc cửa sổ, renderer chỉ gửi toạ độ trong cửa sổ
+  });
+});
