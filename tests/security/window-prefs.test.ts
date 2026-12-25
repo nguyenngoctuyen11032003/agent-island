@@ -50,8 +50,8 @@ describe("quét mã: mọi new BrowserWindow", () => {
     }
   }
 
-  it("tìm thấy cả 5 cửa sổ của app (island, Cài đặt, launcher, con trỏ của điều khiển máy và lớp phủ venom) và không thêm cửa sổ lạ", () => {
-    expect(wins.map((w) => w.file).sort()).toEqual(["src/main/cu/pointer-window.ts", "src/main/launcher.ts", "src/main/venom/overlay-window.ts", "src/main/window.ts", "src/main/window.ts"]);
+  it("tìm thấy cả 6 cửa sổ của app (island, Cài đặt, launcher, con trỏ của điều khiển máy và hai lớp phủ venom, thú cưng) và không thêm cửa sổ lạ", () => {
+    expect(wins.map((w) => w.file).sort()).toEqual(["src/main/cu/pointer-window.ts", "src/main/launcher.ts", "src/main/symbi/window.ts", "src/main/venom/overlay-window.ts", "src/main/window.ts", "src/main/window.ts"]);
   });
 
   it("mỗi cửa sổ dùng secureWebPreferences(...) hoặc (ngoại lệ có tên) literal đủ cờ", () => {

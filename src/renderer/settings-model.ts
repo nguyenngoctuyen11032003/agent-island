@@ -92,7 +92,7 @@ export const PAGE_KEYWORDS: Readonly<Record<string, string[]>> = {
   general: ["ngôn ngữ", "language", "màn hình", "display", "khởi động", "startup", "autostart", "pin", "battery", "tiết kiệm", "power saver"],
   features: ["module", "tính năng", "bật tắt", "chức năng", "features", "on off"],
   backup: ["xuất", "nhập", "export", "import", "sao lưu", "backup", "đặt lại", "reset", "chuyển máy", "json"],
-  appearance: ["chủ đề", "theme", "màu", "colour", "kính", "glass", "liquid glass", "hover", "rê chuột", "hoạt ảnh", "motion", "tab", "dock", "cỡ chữ", "text size", "sáng", "tối", "light", "dark", "scheme", "venom", "sợi", "hiệu ứng"],
+  appearance: ["chủ đề", "theme", "màu", "colour", "kính", "glass", "liquid glass", "hover", "rê chuột", "hoạt ảnh", "motion", "tab", "dock", "cỡ chữ", "text size", "sáng", "tối", "light", "dark", "scheme", "venom", "sợi", "hiệu ứng", "thú cưng", "pet", "mèo", "cat", "con trỏ", "cursor"],
   smart: ["island thông minh", "smart island", "orb", "chụp màn hình", "screenshot", "quay màn hình", "recording", "game", "ẩn khi chụp", "trợ lý bỏ ghim"],
   notify: ["âm báo", "sound", "cpu", "ram", "cảnh báo", "alert", "tập trung", "focus", "pomodoro", "ghi chú", "notes", "thông báo", "notifications", "vip", "otp", "dnd", "không làm phiền"],
   inbox: ["hộp thư", "mail", "tin nhắn", "message", "nguồn", "source", "retention", "lưu trữ", "từ khóa"],

@@ -12,6 +12,7 @@ import notes from "./notes";
 import orbchat from "./orbchat";
 import quick from "./quick";
 import shelf from "./shelf";
+import symbi from "./symbi";
 import tasks from "./tasks";
 import inbox from "./inbox";
 import media from "./media";
@@ -30,7 +31,7 @@ import updates from "./updates";
 import work from "./work";
 
 /** Danh sách mảnh cài đặt. File CHUNG: chỉ Phase 0 / người tích hợp sửa. */
-export const FRAGMENTS: readonly SettingsFragment<object>[] = [assistant, codex, calendar, controls, peeks, notifications, media, updates, inbox, profiles, ent, agents, ui, pairing, lnc, focus, tasks, notes, clip, shelf, quick, priv, smart, startup, cu, work, orbchat, sound];
+export const FRAGMENTS: readonly SettingsFragment<object>[] = [assistant, codex, calendar, controls, peeks, notifications, media, updates, inbox, profiles, ent, agents, ui, pairing, lnc, focus, tasks, notes, clip, shelf, quick, priv, smart, startup, cu, work, orbchat, sound, symbi];
 
 export type FeatureSettings = Record<string, object>;
 

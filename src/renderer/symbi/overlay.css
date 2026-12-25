@@ -1,0 +1,2 @@
+html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+#symbi { position: fixed; left: 0; top: 0; pointer-events: none; }

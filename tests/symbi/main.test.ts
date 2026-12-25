@@ -1,0 +1,79 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { FEATURE_EXPORT } from "../../src/core/settings-export";
+import { DEFAULT_SYMBI, type SymbiSettings } from "../../src/core/symbi/types";
+import { createSymbiController, WINDOW, type SymbiEnv, type SymbiShot } from "../../src/main/symbi/controller";
+import { createSymbiInput, parseSignal, type InputProcess } from "../../src/main/symbi/input";
+import dict from "../../src/renderer/symbi/i18n";
+
+const ON: SymbiSettings = { ...DEFAULT_SYMBI, pet: true };
+function setup() {
+  const st = { cursor: { x: 900, y: 500 }, blocked: false, now: 0, opened: 0, alive: true }, log: string[] = [], shots: SymbiShot[] = [];
+  let timers: { at: number; fn: () => void; id: number }[] = [], seq = 0;
+  const env: SymbiEnv = {
+    open: () => { st.opened++; st.alive = true; return { bounds: (b) => log.push(`bounds ${b.width}`), look: (l) => log.push(`look ${l.kind}`), frame: (f) => shots.push({ ...f }), show: () => log.push("show"), hide: () => log.push("hide"), destroy: () => log.push("destroy"), alive: () => st.alive }; },
+    cursor: () => st.cursor, display: () => ({ x: 0, y: 0, width: 1920, height: 1080 }), blocked: () => st.blocked, calm: () => false, now: () => st.now,
+    setTimer: (fn, ms) => { const id = ++seq; timers.push({ at: st.now + ms, fn, id }); return id; }, clearTimer: (h) => { timers = timers.filter((t) => t.id !== h); },
+  };
+  const advance = (ms: number) => { const end = st.now + ms; for (;;) { const n = timers.filter((t) => t.at <= end).sort((a, b) => a.at - b.at)[0]; if (!n) break; timers = timers.filter((t) => t !== n); st.now = Math.max(st.now, n.at); n.fn(); } st.now = end; };
+  const c = createSymbiController(env);
+  /** chạy như thật: lớp phủ gọi beat mỗi khung màn hình 60 Hz */
+  const live = (ms: number) => { for (let t = 0; t < ms; t += 16) { advance(16); c.beat(); } };
+  return { st, log, shots, c, advance, live, pending: () => timers.length };
+}
+
+describe("vòng đời thú cưng", () => {
+  it("tắt: không cửa sổ, không hẹn giờ", () => { const k = setup(); k.c.apply(DEFAULT_SYMBI); k.advance(1000); expect([k.st.opened, k.pending()]).toEqual([0, 0]); });
+  it("bật: mở một cửa sổ, một hẹn giờ; tắt: tan rồi đóng, hết hẹn giờ", () => {
+    const k = setup(); k.c.apply(ON); k.live(1500); expect(k.st.opened).toBe(1); expect(k.pending()).toBe(1); expect(k.log).toContain("show");
+    k.c.apply(DEFAULT_SYMBI); k.live(2000); expect(k.log).toContain("destroy"); expect(k.pending()).toBe(0); expect(k.c.running).toBe(false);
+  });
+  it("nhịp theo lớp phủ khi đang chạy; beat dồn không vẽ dồn; mất beat vẫn chạy bằng hẹn giờ", () => {
+    const k = setup(); k.c.apply(ON); k.live(1000);
+    let n = k.shots.length; for (let i = 0; i < 60; i++) { k.st.cursor = { x: 900 + i * 5, y: 500 }; k.advance(16); k.c.beat(); k.c.beat(); } expect(k.shots.length - n).toBeGreaterThanOrEqual(58); expect(k.shots.length - n).toBeLessThanOrEqual(62); expect(k.shots.at(-1)!.live).toBe(true);
+    n = k.shots.length; for (let i = 0; i < 50; i++) { k.st.cursor = { x: 1200 - i * 5, y: 500 }; k.advance(20); } expect(k.shots.length - n).toBeGreaterThan(20);
+  });
+  it("chuột đứng yên: vẽ thưa dần, ngủ sâu thì ngừng, beat không đánh thức", () => {
+    const k = setup(); k.c.apply(ON); k.live(80_000); const n = k.shots.length; k.live(5000); expect(k.shots.length).toBe(n);
+    k.st.cursor = { x: 960, y: 520 }; k.advance(200); expect(k.shots.at(-1)!.act).toBe("wake");
+  });
+  it("bị chặn (toàn màn hình, khóa máy): ẩn và ngừng hẳn; hết chặn thì hiện lại", () => {
+    const k = setup(); k.c.apply(ON); k.live(500); k.st.blocked = true; k.c.refresh(); k.advance(100); expect(k.log).toContain("hide"); expect(k.pending()).toBe(0);
+    const n = k.shots.length; k.c.beat(); k.c.signal({ kind: "volume" }); k.advance(500); expect(k.shots.length).toBe(n);
+    k.st.blocked = false; k.c.refresh(); k.advance(100); expect(k.log.filter((l) => l === "show")).toHaveLength(2);
+  });
+  it("đổi cỡ và nhân vật tại chỗ, không mở lại cửa sổ; trang vẽ chết thì mở lại", () => {
+    const k = setup(); k.c.apply(ON); k.live(300); k.c.apply({ ...ON, size: 200, kind: "cat" }); k.live(100);
+    expect(k.log).toContain(`bounds ${WINDOW * 2}`); expect(k.log).toContain("look cat"); expect(k.st.opened).toBe(1);
+    k.st.alive = false; k.live(100); expect(k.st.opened).toBe(2);
+  });
+});
+
+describe("tín hiệu chuột từ Windows", () => {
+  it("đọc đúng dòng, bỏ dòng lạ", () => {
+    expect(parseSignal("L1\r")).toEqual({ kind: "button", button: "left", down: true }); expect(parseSignal("W -240")).toEqual({ kind: "wheel", notches: -2 }); expect(parseSignal("C w")).toEqual({ kind: "shape", shape: "wait" }); expect(parseSignal("K 0")).toEqual({ kind: "cursors", on: false });
+    for (const s of ["", "L2", "W abc", "C z", "rm"]) expect(parseSignal(s)).toBeNull();
+  });
+  const helper = () => {
+    const made: { sent: string[]; ended: boolean; out(s: string): void; exit(): void }[] = [], timers: (() => void)[] = [], got: unknown[] = [];
+    const spawn = (): InputProcess => { let data = (_: string) => {}, exit = (_: number | null) => {}; const p = { sent: [] as string[], ended: false, out: (s: string) => data(s), exit: () => exit(1) }; made.push(p);
+      return { stdout: { setEncoding: () => 0, on: (_e, fn) => { data = fn; } }, stderr: { on: () => 0 }, stdin: { on: () => 0, write: (s: string) => p.sent.push(s.trim()), end: () => { p.ended = true; } }, on: ((e: string, fn: never) => { if (e === "exit") exit = fn; }) as InputProcess["on"] }; };
+    return { made, timers, got, i: createSymbiInput({ platform: "win32", spawn, onSignal: (s) => got.push(s), now: () => 0, setTimer: (fn) => timers.push(fn), clearTimer: () => { timers.length = 0; } }) };
+  };
+  it("chỉ chạy khi cần; tắt thì đóng stdin để tiến trình tự trả con trỏ", () => {
+    const h = helper(); expect(h.made).toHaveLength(0); h.i.watch(true); h.i.cursors({ dir: "D", size: 32 }); expect(h.made).toHaveLength(1); expect(h.made[0]!.sent).toEqual(["watch 1", "cur 32 D"]);
+    h.made[0]!.out("L1\nR"); h.made[0]!.out("1\n"); expect(h.got).toHaveLength(2);
+    h.i.watch(false); expect(h.made[0]!.ended).toBe(false); h.i.cursors(null); expect(h.made[0]!.ended).toBe(true); expect(h.i.running()).toBe(false);
+  });
+  it("chết thì chạy lại có giới hạn", () => { const h = helper(); h.i.watch(true); for (let k = 0; k < 12; k++) { h.made.at(-1)!.exit(); h.timers.shift()?.(); } expect(h.made.length).toBeLessThanOrEqual(6); });
+});
+
+describe("nối dây", () => {
+  const read = (p: string) => readFileSync(p, "utf8");
+  it("cửa sổ: trong suốt, chuột xuyên qua, không lấy tiêu điểm, cấu hình an toàn", () => {
+    const w = read("src/main/symbi/window.ts"); for (const s of ["transparent: true", "focusable: false", "skipTaskbar: true", "keepTransparent(", "secureWebPreferences(", "setIgnoreMouseEvents(true)"]) expect(w, s).toContain(s);
+  });
+  it("trang phủ có trong bản dựng, không script nội tuyến", () => { expect(read("vite.config.ts")).toContain("symbi-overlay.html"); expect(read("src/renderer/symbi-overlay.html")).not.toMatch(/<script(?![^>]*src=)/); });
+  it("thoát app: tắt phần nghe chuột (con trỏ gốc được trả lại)", () => expect(read("src/main/features/symbi.ts")).toMatch(/before-quit[^\n]*input\.dispose\(\)/));
+  it("được xuất, nhập; hai ngôn ngữ đủ chuỗi", () => { expect(FEATURE_EXPORT.symbi).toBeTruthy(); expect(Object.keys(dict.en).sort()).toEqual(Object.keys(dict.vi).sort()); });
+});
