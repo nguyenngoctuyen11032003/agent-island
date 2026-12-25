@@ -29,6 +29,7 @@ export function useVenomBody(refs: Refs, i: VenomBodyInput): void {
     const forced = window.matchMedia("(forced-colors: active)");
     let settle: number | null = null;
     let prevBubbles = "";
+    const watched = new WeakSet<Element>();
     const orbRoot = () => refs.orb.current?.closest<HTMLElement>(".sorb-root") ?? null;
     const miniRoot = () => (i.mini ? document.querySelector<HTMLElement>(".mb") : null);
     const padded = (el: Element): VenomRect => { const r = rectOf(el); return { x: r.x - AVOID_PAD, y: r.y - AVOID_PAD, w: r.w + 2 * AVOID_PAD, h: r.h + 2 * AVOID_PAD }; };
@@ -83,7 +84,8 @@ export function useVenomBody(refs: Refs, i: VenomBodyInput): void {
     }
 
     function update() {
-      for (const el of miniRoot()?.querySelectorAll(".mb-pill, .mb-card, .mb-say") ?? []) ro.observe(el);
+      // observe() lại một phần tử đã theo dõi là kích thêm một lần đo: thành vòng lặp theo khung hình.
+      for (const el of miniRoot()?.querySelectorAll(".mb-pill, .mb-card, .mb-say") ?? []) if (!watched.has(el)) { watched.add(el); ro.observe(el); }
       const next = measure();
       if (!next || sameVenomReport(last.current, next)) return;
       last.current = next;

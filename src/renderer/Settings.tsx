@@ -38,6 +38,7 @@ import { collectEntries, createRowFlash, createSaveGate, hotkeyModuleOff, optimi
 import { searchSettings, type SearchEntry, type SearchHit } from "./settings-ui-search";
 import { themeOf } from "./themes";
 import logoUrl from "./logo.png";
+import appearanceText from "./settings-tabs/appearance-i18n";
 
 
 const tileStyle = (h: Hue) => ({ ["--c1" as string]: h[0], ["--c2" as string]: h[1] });
@@ -300,9 +301,6 @@ export function Settings() {
       {orbChat.enabled && <Row title={vi ? "Nghe ngay khi mở bóng" : "Listen as soon as the orb opens"} desc={vi ? "Tắt: bóng luôn mở ô nhập gọn, mic không tự mở." : "Off: the orb always opens the compact input and the mic never opens by itself."}>
         <Toggle on={orbChat.listen} onChange={(v) => void setOrbChat({ listen: v })} label="orb-chat-listen" />
       </Row>}
-      <Row title={vi ? "Luôn hiện bóng nhỏ" : "Always show the small bubble"} kw="bong noi|bubble|pill|micro|mic" desc={vi ? "Thay viên thuốc bằng bóng nhỏ có nút micro: thấy đang nghe, đang nói hay đang làm; bấm vào chữ để gõ; bấm chấm tròn để mở island." : "Replaces the pill with a small bubble with a mic button: shows listening, speaking or working; click the text to type; click the dot to open the island."}>
-        <Toggle on={orbChat.persist} onChange={(v) => void setOrbChat({ persist: v })} label="bubble-persist" />
-      </Row>
       <Row title={vi ? "Nói xong làm ngay" : "Act as soon as you stop talking"} desc={vi ? "Chỉ chờ 0,9 giây im lặng. Tắt nếu bạn hay bị cắt giữa câu." : "Waits only 0.9 s of silence. Turn off if your sentences get cut."}>
         <Toggle on={orbChat.quickEnd} onChange={(v) => void setOrbChat({ quickEnd: v })} label="voice-quick-end" />
       </Row>
@@ -415,6 +413,14 @@ export function Settings() {
           </>}
           <Row title={vi ? "Nền island theo ảnh bìa" : "Tint the island from album art"} def={dv("artTint")} desc={vi ? "Áp dụng khi đang phát nhạc hoặc video." : "While music or video plays."}>
             <Toggle on={s.artTint} onChange={(v) => set({ artTint: v })} label="art tint" />
+          </Row>
+        </Group>
+        <Group title={vi ? "Khi thu gọn" : "When collapsed"}>
+          <Row title={vi ? "Luôn hiện bóng nhỏ" : "Always show the small bubble"} kw="bong noi|bubble|pill|micro|mic|dynamic island|vien thuoc|viên thuốc" desc={vi ? "Bật: bóng nhỏ có nút micro đứng thay viên thuốc; bấm chấm tròn để mở island. Tắt: dùng viên thuốc Dynamic Island như trước." : "On: a small bubble with a mic button replaces the pill; click the dot to open the island. Off: use the Dynamic Island pill."}>
+            <Toggle on={orbChat.persist} onChange={(v) => void setOrbChat({ persist: v })} label="bubble-persist" />
+          </Row>
+          <Row title={appearanceText[L].venom} kw="venom|soi|sợi|hieu ung" desc={appearanceText[L].venomD}>
+            <Toggle on={(s.features?.ui as { venom?: boolean } | undefined)?.venom === true} onChange={(v) => void set({ features: { ui: { venom: v } } } as unknown as Partial<S>)} label={appearanceText[L].venom} />
           </Row>
         </Group>
         <Group title={vi ? "Cách dùng" : "Behaviour"}>
