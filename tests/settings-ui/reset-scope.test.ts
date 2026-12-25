@@ -22,8 +22,8 @@ describe("phạm vi của nút Đặt lại", () => {
     expect(r.changed.sort()).toEqual(["features.startup.delaySec", "powerSaver"]);
   });
   it("Giao diện: gồm cách dùng, tab, vị trí, vùng rê chuột và cử chỉ", () => {
-    const r = resetSection("appearance", make({ openOnHover: false, passThrough: true, hiddenTabs: ["notes"] }, { ui: { bubbles: true, placement: { align: "left", offsetX: 1, offsetY: 1, avoidNotch: true, pushWindows: false }, focusHotkey: "Ctrl+Alt+F" } }), ENV);
-    expect(r.changed).toEqual(expect.arrayContaining(["openOnHover", "passThrough", "hiddenTabs", "features.ui.bubbles", "features.ui.placement"]));
+    const r = resetSection("appearance", make({ openOnHover: false, passThrough: true, hiddenTabs: ["notes"] }, { ui: { bubbles: true, venom: true, placement: { align: "left", offsetX: 1, offsetY: 1, avoidNotch: true, pushWindows: false }, focusHotkey: "Ctrl+Alt+F" } }), ENV);
+    expect(r.changed).toEqual(expect.arrayContaining(["openOnHover", "passThrough", "hiddenTabs", "features.ui.bubbles", "features.ui.venom", "features.ui.placement"]));
     expect(r.changed).not.toContain("features.ui.focusHotkey");
   });
   it("Phím tắt gồm Ctrl hai lần; Riêng tư gồm Kệ và hai tùy chọn riêng tư", () => {

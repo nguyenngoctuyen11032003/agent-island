@@ -22,6 +22,7 @@ const ui = defineFragment<UiSettings>({
       textScale: int(r.textScale, 100, 200, fb.textScale),
       scheme: oneOf(r.scheme, SCHEMES, fb.scheme),
       bubbles: bool(r.bubbles, fb.bubbles),
+      venom: bool(r.venom, fb.venom),
       urgentSound: bool(r.urgentSound, fb.urgentSound),
       haptics: bool(r.haptics, fb.haptics),
       hotzone: {

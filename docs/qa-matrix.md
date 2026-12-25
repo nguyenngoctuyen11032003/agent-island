@@ -125,6 +125,7 @@ Ràng buộc: **không chèn DLL, không hook DirectX/bộ nhớ game** (Prompt 
 | FX-13 | **Lyrics** — lời chạy theo nhạc đang phát, ảnh bìa album | ⚠️ | chưa thử | 0.1.0 | chưa có | `NOTES/e2e.md`: "máy không có bài nào đang phát". Cần phát nhạc thật (Spotify/trình duyệt). | G6 |
 | FX-14 | **Khôi phục khi renderer sập** (`render-process-gone`, `unresponsive`) | ✅ | 2026-12-18 | 0.1.0 · Electron 45.7.0 | AI (E2E cô lập) | Đo thật trên app cô lập (`tests/qa/recover/e2e-renderer.mjs`, `NOTES/qa-recover.md`): `Page.crash` 10 vòng trung vị 641 ms đo ngoài (396 ms trong app); `process.kill` renderer 537 ms; bão crash lần tạo lại thứ 3 = 1401 ms (< 2 s); hàng đợi quyền giữ nguyên 20/20 vòng và hook nhận đúng trả lời; renderer treo (`unresponsive`) tạo lại sau ~1 s kể từ sự kiện (Chromium báo sự kiện này chậm 16–27 s, ngoài tầm kiểm soát). Chưa đo riêng launcher/Cài đặt (dùng chung tiến trình renderer). | G7 |
 | FX-15 | Bản cài NSIS (cài/gỡ thật) | ⚠️ | 2026-12-16 | 0.1.0 · Electron 38 | AI | Đã build, cài im lặng, chạy, gỡ im lặng thật (`NOTES/release.md`); hai hộp thoại hỏi khi gỡ có giao diện chưa thử; bản Electron 45 chưa cài thử; phát hành đầu tiên chưa có. | A4 |
+| FX-16 | **Venom** — sợi nhớt ở bóng nói nhỏ, viên thuốc và bóng trợ lý trên máy thật | ⚠️ | chưa thử | 0.1.0 | chưa có | Đã chụp lớp phủ trên app build cô lập với con trỏ giả lập; chưa thử bằng chuột thật, click xuyên, hai màn hình, CPU trên app thật. | G8 |
 
 ## 8. Cổng tự động (không phải máy thật, để đối chiếu)
 

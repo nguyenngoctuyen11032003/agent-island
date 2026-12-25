@@ -65,6 +65,7 @@ describe("normalizeUi", () => {
     expect(n.textScale).toBe(175);
     expect(n.scheme).toBe("light");
     expect(n.bubbles).toBe(false);
+    expect(normalizeUi({ venom: true }).venom).toBe(true);
     expect(n.hotzone.widthPx).toBe(4000);
     expect(n.hotzone.heightPx).toBe(1);
     expect(n.hotzone.delayMs).toBe(DEFAULT_UI_SETTINGS.hotzone.delayMs);

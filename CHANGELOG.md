@@ -6,6 +6,15 @@
 
 ## [Chưa phát hành]
 
+### Hiệu ứng Venom cho đảo thu nhỏ và bóng trợ lý (2026-12-25)
+
+Kiểm bằng test tự động và bản thử đo; **chưa kiểm đủ trên máy thật**.
+
+- **Công tắc** ở Cài đặt › Giao diện, mặc định tắt. Bật lên thì những sợi nhớt đen vươn từ bóng nói nhỏ, viên thuốc thu nhỏ, hai bong bóng hoặc quả cầu trợ lý về phía con trỏ, quấn lấy rồi đứt khi bạn kéo ra xa.
+- **Tự tắt** khi giảm chuyển động, tiết kiệm pin, tương phản cao, toàn màn hình, trò chơi, chế độ ẩn danh, đang điều khiển máy, đang kéo bóng hoặc đảo đang mở.
+- **Không chặn chuột:** sợi vẽ trên một cửa sổ phủ riêng cho chuột xuyên qua hoàn toàn.
+- **Chi phí khi bật:** vẽ 30 khung/giây bằng CPU, đo trên bản thử khoảng 15–20% một lõi trong lúc sợi đang động; dừng vẽ khi chuột ở xa hoặc đứng yên quá 4 giây.
+
 ### Bóng nói nhỏ luôn hiện (2026-12-25)
 
 Kiểm bằng test tự động và chụp trên app đã build; **chưa kiểm bằng micro và giọng thật**.

@@ -34,6 +34,7 @@ export function normalizeUi(raw: unknown): UiSettings {
     textScale: Math.round(num(r.textScale, d.textScale, TEXT_SCALE_MIN, TEXT_SCALE_MAX)),
     scheme: SCHEMES.includes(r.scheme as Scheme) ? (r.scheme as Scheme) : d.scheme,
     bubbles: bool(r.bubbles, d.bubbles),
+    venom: bool(r.venom, d.venom),
     urgentSound: bool(r.urgentSound, d.urgentSound),
     haptics: bool(r.haptics, d.haptics),
     hotzone: { widthPx: num(hz.widthPx, d.hotzone.widthPx, 40, 4000), heightPx: num(hz.heightPx, d.hotzone.heightPx, 1, 64), delayMs: num(hz.delayMs, d.hotzone.delayMs, 0, 2000) },
