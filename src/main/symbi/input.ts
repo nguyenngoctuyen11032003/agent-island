@@ -31,6 +31,8 @@ export interface InputProcess {
 }
 export interface InputOptions {
   onSignal(s: SymbiSignal): void;
+  /** trả bộ con trỏ gốc bằng một tiến trình riêng: dùng khi tiến trình chính chết mà chưa kịp trả */
+  restore?(): void;
   log?(m: string): void;
   spawn?: () => InputProcess;
   platform?: NodeJS.Platform;
@@ -56,6 +58,9 @@ export function createSymbiInput(o: InputOptions): SymbiInput {
   const platform = o.platform ?? process.platform, now = o.now ?? Date.now;
   const setTimer = o.setTimer ?? ((fn: () => void, ms: number) => setTimeout(fn, ms)), clearTimer = o.clearTimer ?? ((h: unknown) => clearTimeout(h as NodeJS.Timeout));
   const spawnProc = o.spawn ?? (() => nodeSpawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", writeScript("symbi-input.ps1", INPUT_SCRIPT)], { windowsHide: true, stdio: ["pipe", "pipe", "pipe"] }) as unknown as InputProcess);
+  /** bộ con trỏ của ta có thể còn trên máy; chỉ hết khi tiến trình phụ báo đã trả hoặc thoát êm */
+  let dirty = false;
+  const recover = () => { if (!dirty) return; dirty = false; o.restore?.(); };
   let proc: InputProcess | null = null, watching = false, set: CursorSet | null = null, restart: unknown = null, crashes: number[] = [], disposed = false;
 
   const wanted = () => !disposed && (watching || set !== null);
@@ -79,20 +84,21 @@ export function createSymbiInput(o: InputOptions): SymbiInput {
         const line = buf.slice(0, i); buf = buf.slice(i + 1);
         if (line.startsWith("E")) { o.log?.(`symbi: lỗi Windows ${line.slice(1).trim()}`); continue; }
         const s = parseSignal(line);
+        if (s?.kind === "cursors") dirty = s.on;
         if (s) try { o.onSignal(s); } catch (e) { o.log?.(`symbi: ${(e as Error).message}`); }
       }
     });
     p.stderr.on("data", () => { /* im lặng */ });
     p.stdin.on("error", () => { /* tiến trình đã thoát */ });
     p.on("error", (e) => end(`lỗi tiến trình: ${e.message}`));
-    p.on("exit", (code) => end(`tiến trình thoát (mã ${code ?? "?"})`));
+    p.on("exit", (code) => { if (set === null) { if (code === 0) dirty = false; else recover(); } end(`tiến trình thoát (mã ${code ?? "?"})`); });
     if (watching) say("watch 1");
-    if (set) say(curLine());
+    if (set) { dirty = true; say(curLine()); }
   }
   function died(): void {
     const t = now();
     crashes = crashes.filter((x) => t - x < RESTART_WINDOW_MS); crashes.push(t);
-    if (crashes.length > MAX_RESTARTS) { o.log?.("symbi: lỗi liên tục, tạm dừng tới lần bật lại"); return; }
+    if (crashes.length > MAX_RESTARTS) { o.log?.("symbi: lỗi liên tục, tạm dừng tới lần bật lại"); recover(); return; }
     if (restart === null) restart = setTimer(launch, 1000 * 2 ** (crashes.length - 1));
   }
   /** đóng stdin chứ không giết: tiến trình tự trả con trỏ rồi mới thoát */
@@ -108,11 +114,12 @@ export function createSymbiInput(o: InputOptions): SymbiInput {
     cursors(c) {
       if (c?.dir === set?.dir && c?.size === set?.size) return;
       set = c;
-      if (proc && wanted()) say(curLine());
+      if (proc && wanted()) { if (set) dirty = true; say(curLine()); }
+      else if (!proc && !set) recover();
       sync();
     },
     reapply() { if (proc && set) say(curLine()); },
-    dispose() { disposed = true; stop(); },
+    dispose() { disposed = true; if (!proc) recover(); stop(); },
     running: () => proc !== null,
   };
 }

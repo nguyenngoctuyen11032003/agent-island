@@ -120,7 +120,9 @@ public static class AiSymbi {
       IntPtr h = LoadImage(IntPtr.Zero, p, 2, size, size, 0x10);
       if (h != IntPtr.Zero && SetSystemCursor(h, Ids[i])) ok++;
     }
-    cursorsOn = ok > 0; Say(ok > 0 ? "K 1" : "E 9");
+    // nạp hỏng thì giữ nguyên cờ: bộ đặt lần trước vẫn có thể còn trên máy
+    if (ok > 0) cursorsOn = true;
+    Say(ok > 0 ? "K 1" : "E 9");
   }
   static void Command(string c) {
     if (c == "watch 1") Watch(true);

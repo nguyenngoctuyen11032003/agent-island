@@ -3,6 +3,7 @@ import { createSymbiBrain, type SymbiBrain } from "../../core/symbi/brain";
 import { createCues } from "../../core/symbi/cues";
 import { SYMBI_DEMOS, type SymbiButton, type SymbiDemo, type SymbiSettings } from "../../core/symbi/types";
 import { Segmented } from "../design";
+import { useMotionPrefs } from "../design/motion";
 import type { Lang } from "../i18n";
 import dict from "./i18n";
 import { createPet, type Pet } from "./pets";
@@ -19,18 +20,19 @@ export function PetStage({ settings, lang }: { settings: SymbiSettings; lang: La
   const canvas = useRef<HTMLCanvasElement>(null);
   const [speed, setSpeed] = useState<"0.25" | "0.5" | "1">("1");
   const [bones, setBones] = useState(false);
-  const live = useRef({ settings, speed: 1, bones: false });
-  live.current = { settings, speed: Number(speed), bones };
+  const calm = useMotionPrefs().reduced;
+  const live = useRef({ settings, speed: 1, bones: false, calm });
+  live.current = { settings, speed: Number(speed), bones, calm };
   const brain = useRef<SymbiBrain | null>(null);
   const scale = Math.min(MAX_SCALE, settings.size / 100);
 
-  useEffect(() => { brain.current?.options({ scale, sleepSec: settings.sleepSec, mode: "follow", calm: false }); }, [scale, settings.sleepSec]);
+  useEffect(() => { brain.current?.options({ scale, sleepSec: settings.sleepSec, mode: "follow", calm }); }, [scale, settings.sleepSec, calm]);
   useEffect(() => {
     const el = canvas.current, g = el?.getContext("2d");
     if (!el || !g) return;
     const player = createPlayer(), cues = createCues();
     let pet: Pet | null = null, raf = 0, last = 0, seen = true, w = 0, h = 0, dpr = 1;
-    const b = createSymbiBrain({ scale, sleepSec: live.current.settings.sleepSec, mode: "follow", calm: false });
+    const b = createSymbiBrain({ scale, sleepSec: live.current.settings.sleepSec, mode: "follow", calm: live.current.calm });
     brain.current = b;
     const fit = () => {
       const r = el.getBoundingClientRect(), first = w === 0;
@@ -51,19 +53,24 @@ export function PetStage({ settings, lang }: { settings: SymbiSettings; lang: La
       for (const c of cues(f, s.sound, t)) player.play(s.kind, c, s.sound);
     };
     const run = () => { cancelAnimationFrame(raf); if (seen && !document.hidden) { last = performance.now(); raf = requestAnimationFrame(loop); } };
-    const at = (e: PointerEvent) => { const r = el.getBoundingClientRect(); b.pointer(e.clientX - r.left, e.clientY - r.top, e.timeStamp); };
-    const down = (e: PointerEvent) => { const q = BUTTONS[e.button]; if (!q) return; at(e); el.setPointerCapture(e.pointerId); b.button(q, true); };
-    const up = (e: PointerEvent) => { const q = BUTTONS[e.button]; if (q) b.button(q, false); };
-    const cancel = () => b.button("left", false);
-    const wheel = (e: WheelEvent) => { e.preventDefault(); b.wheel(-e.deltaY / 100); };
+    // lăn chuột chỉ bị giữ lại sau khi đã bấm vào khung; chưa bấm thì trang vẫn cuộn bình thường
+    let engaged = false, held = false;
+    const letGo = () => { if (held) { held = false; b.button("left", false); } };
+    const at = (e: PointerEvent) => { if ((e.buttons & 1) === 0) letGo(); const r = el.getBoundingClientRect(); b.pointer(e.clientX - r.left, e.clientY - r.top, e.timeStamp); };
+    const down = (e: PointerEvent) => { const q = BUTTONS[e.button]; if (!q) return; at(e); engaged = true; if (q === "left") held = true; el.setPointerCapture(e.pointerId); b.button(q, true); };
+    const up = (e: PointerEvent) => { const q = BUTTONS[e.button]; if ((e.buttons & 1) === 0) letGo(); if (q && q !== "left") b.button(q, false); };
+    const leave = () => { engaged = false; };
+    // bấm giữa không bật chế độ tự cuộn của Chromium
+    const press = (e: MouseEvent) => { if (e.button === 1) e.preventDefault(); };
+    const wheel = (e: WheelEvent) => { if (!engaged || e.ctrlKey) return; e.preventDefault(); b.wheel(-e.deltaY / 100); };
     const stop = (e: Event) => e.preventDefault();
     const io = new IntersectionObserver((es) => { seen = es.some((x) => x.isIntersecting); run(); }), ro = new ResizeObserver(fit);
     fit(); io.observe(el); ro.observe(el);
-    el.addEventListener("pointermove", at); el.addEventListener("pointerdown", down); el.addEventListener("pointerup", up); el.addEventListener("pointercancel", cancel);
+    el.addEventListener("pointermove", at); el.addEventListener("pointerdown", down); el.addEventListener("pointerup", up); el.addEventListener("pointercancel", letGo); el.addEventListener("pointerleave", leave); el.addEventListener("mousedown", press);
     el.addEventListener("wheel", wheel, { passive: false }); el.addEventListener("contextmenu", stop); document.addEventListener("visibilitychange", run);
     return () => {
       cancelAnimationFrame(raf); io.disconnect(); ro.disconnect(); player.dispose(); brain.current = null;
-      el.removeEventListener("pointermove", at); el.removeEventListener("pointerdown", down); el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", cancel);
+      el.removeEventListener("pointermove", at); el.removeEventListener("pointerdown", down); el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", letGo); el.removeEventListener("pointerleave", leave); el.removeEventListener("mousedown", press);
       el.removeEventListener("wheel", wheel); el.removeEventListener("contextmenu", stop); document.removeEventListener("visibilitychange", run);
     };
     // cỡ và thời gian ngủ đổi thì cập nhật ở effect trên, không dựng lại khung

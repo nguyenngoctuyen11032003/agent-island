@@ -1,8 +1,11 @@
-import { readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { FEATURE_EXPORT } from "../../src/core/settings-export";
 import { DEFAULT_SYMBI, type SymbiSettings } from "../../src/core/symbi/types";
 import { createSymbiController, WINDOW, type SymbiEnv, type SymbiShot } from "../../src/main/symbi/controller";
+import { ensureCursors } from "../../src/main/symbi/cursor-store";
 import { createSymbiInput, parseSignal, type InputProcess } from "../../src/main/symbi/input";
 import dict from "../../src/renderer/symbi/i18n";
 
@@ -42,6 +45,11 @@ describe("vòng đời thú cưng", () => {
     const n = k.shots.length; k.c.beat(); k.c.signal({ kind: "volume" }); k.advance(500); expect(k.shots.length).toBe(n);
     k.st.blocked = false; k.c.refresh(); k.advance(100); expect(k.log.filter((l) => l === "show")).toHaveLength(2);
   });
+  it("đang ẩn vẫn nhận hình con trỏ và nhả nút: hiện lại không kẹt ở chờ máy hay đang kéo", () => {
+    const k = setup(); k.c.apply(ON); k.live(1000); k.c.signal({ kind: "shape", shape: "wait" }); k.c.signal({ kind: "button", button: "left", down: true }); k.live(600);
+    k.st.blocked = true; k.c.refresh(); k.advance(50); k.c.signal({ kind: "shape", shape: "arrow" }); k.c.signal({ kind: "button", button: "left", down: false }); expect(k.pending()).toBe(0);
+    k.st.blocked = false; k.c.refresh(); k.live(3000); expect(k.shots.at(-1)!.act).toBe("idle");
+  });
   it("đổi cỡ và nhân vật tại chỗ, không mở lại cửa sổ; trang vẽ chết thì mở lại", () => {
     const k = setup(); k.c.apply(ON); k.live(300); k.c.apply({ ...ON, size: 200, kind: "cat" }); k.live(100);
     expect(k.log).toContain(`bounds ${WINDOW * 2}`); expect(k.log).toContain("look cat"); expect(k.st.opened).toBe(1);
@@ -55,17 +63,37 @@ describe("tín hiệu chuột từ Windows", () => {
     for (const s of ["", "L2", "W abc", "C z", "rm"]) expect(parseSignal(s)).toBeNull();
   });
   const helper = () => {
-    const made: { sent: string[]; ended: boolean; out(s: string): void; exit(): void }[] = [], timers: (() => void)[] = [], got: unknown[] = [];
-    const spawn = (): InputProcess => { let data = (_: string) => {}, exit = (_: number | null) => {}; const p = { sent: [] as string[], ended: false, out: (s: string) => data(s), exit: () => exit(1) }; made.push(p);
+    const made: { sent: string[]; ended: boolean; out(s: string): void; exit(code?: number): void }[] = [], timers: (() => void)[] = [], got: unknown[] = [], restored = { n: 0 };
+    const spawn = (): InputProcess => { let data = (_: string) => {}, exit = (_: number | null) => {}; const p = { sent: [] as string[], ended: false, out: (s: string) => data(s), exit: (code = 1) => exit(code) }; made.push(p);
       return { stdout: { setEncoding: () => 0, on: (_e, fn) => { data = fn; } }, stderr: { on: () => 0 }, stdin: { on: () => 0, write: (s: string) => p.sent.push(s.trim()), end: () => { p.ended = true; } }, on: ((e: string, fn: never) => { if (e === "exit") exit = fn; }) as InputProcess["on"] }; };
-    return { made, timers, got, i: createSymbiInput({ platform: "win32", spawn, onSignal: (s) => got.push(s), now: () => 0, setTimer: (fn) => timers.push(fn), clearTimer: () => { timers.length = 0; } }) };
+    return { made, timers, got, restored, i: createSymbiInput({ restore: () => { restored.n++; }, platform: "win32", spawn, onSignal: (s) => got.push(s), now: () => 0, setTimer: (fn) => timers.push(fn), clearTimer: () => { timers.length = 0; } }) };
   };
   it("chỉ chạy khi cần; tắt thì đóng stdin để tiến trình tự trả con trỏ", () => {
     const h = helper(); expect(h.made).toHaveLength(0); h.i.watch(true); h.i.cursors({ dir: "D", size: 32 }); expect(h.made).toHaveLength(1); expect(h.made[0]!.sent).toEqual(["watch 1", "cur 32 D"]);
     h.made[0]!.out("L1\nR"); h.made[0]!.out("1\n"); expect(h.got).toHaveLength(2);
     h.i.watch(false); expect(h.made[0]!.ended).toBe(false); h.i.cursors(null); expect(h.made[0]!.ended).toBe(true); expect(h.i.running()).toBe(false);
   });
+  it("tiến trình phụ bị giết khi đang đổi con trỏ: tắt công tắc, thoát app hay hết lượt chạy lại đều trả con trỏ gốc", () => {
+    const D = { dir: "D", size: 32 };
+    for (const pet of [false, true]) { const h = helper(); h.i.watch(pet); h.i.cursors(D); h.made[0]!.exit(); expect(h.restored.n).toBe(0); h.i.cursors(null); expect(h.restored.n).toBe(1); }
+    const q = helper(); q.i.cursors(D); q.made[0]!.exit(); q.i.dispose(); expect(q.restored.n).toBe(1);
+    const x = helper(); x.i.cursors(D); for (let k = 0; k < 12; k++) { x.made.at(-1)!.exit(); x.timers.shift()?.(); } expect(x.restored.n).toBeGreaterThanOrEqual(1);
+    const r = helper(); r.i.cursors(D); r.i.cursors(null); r.made[0]!.exit(); expect(r.restored.n).toBe(1);
+  });
+  it("tắt êm thì không cần trả thêm lần nữa", () => { const h = helper(); h.i.cursors({ dir: "D", size: 32 }); h.i.cursors(null); h.made[0]!.exit(0); h.i.dispose(); expect(h.restored.n).toBe(0); });
   it("chết thì chạy lại có giới hạn", () => { const h = helper(); h.i.watch(true); for (let k = 0; k < 12; k++) { h.made.at(-1)!.exit(); h.timers.shift()?.(); } expect(h.made.length).toBeLessThanOrEqual(6); });
+});
+
+describe("tệp con trỏ", () => {
+  it("chọn màu dồn dập: chỉ bộ cuối được trả và còn nguyên trên đĩa", async () => {
+    const root = mkdtempSync(join(tmpdir(), "ai-cur-")); let turn = 0;
+    const ask = (e: "gold" | "white" | "blue") => { const t = ++turn; return ensureCursors(root, 32, e, () => t !== turn); };
+    try {
+      const blue = await ask("blue"); const [a, b] = await Promise.all([ask("gold"), ask("white")]);
+      expect(a).toBeNull(); expect(existsSync(join(b!, "ok"))).toBe(true); expect(existsSync(blue!)).toBe(false);
+      const [, c] = await Promise.all([ask("gold"), ask("white")]); expect(existsSync(join(c!, "arrow.cur"))).toBe(true);
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
 });
 
 describe("nối dây", () => {

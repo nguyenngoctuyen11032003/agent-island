@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { normalizeSymbi, SYMBI_ENERGIES, SYMBI_ENERGY, SYMBI_LIMITS, type SymbiKind, type SymbiSettings } from "../../core/symbi/types";
 import { Segmented, Slider } from "../design";
+import { keyToNav, moveIndex } from "../design/nav";
 import { Group, Row, Toggle, useFlushOnUnload } from "../settings-ui";
 import type { SettingsTabProps } from "../settings-tabs/types";
 import { css } from "./draw-ink";
@@ -28,6 +29,15 @@ export function SymbiSettingsGroup({ settings, lang, setFeature, setMsg }: Pick<
   const s: SymbiSettings = { ...saved, ...draft };
   const pick = (kind: SymbiKind) => save(s.energy === NATURAL[s.kind] ? { kind, energy: NATURAL[kind] } : { kind });
 
+  const dotKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const nav = keyToNav(e.key, "both");
+    if (!nav) return;
+    e.preventDefault();
+    const to = moveIndex(SYMBI_ENERGIES.map(() => false), SYMBI_ENERGIES.indexOf(s.energy), nav);
+    save({ energy: SYMBI_ENERGIES[to]! });
+    (e.currentTarget.children[to] as HTMLElement | undefined)?.focus();
+  };
+
   return (
     <Group title={k.group}>
       <Row title={k.pet} desc={k.petD}><Toggle on={s.pet} onChange={(v) => save({ pet: v })} label={k.pet} /></Row>
@@ -38,8 +48,8 @@ export function SymbiSettingsGroup({ settings, lang, setFeature, setMsg }: Pick<
       <Row title={k.size}><Slider label={k.size} value={s.size} min={SYMBI_LIMITS.size[0]} max={SYMBI_LIMITS.size[1]} step={5} format={(v) => `${v}%`} onChange={(size) => slide({ size })} /></Row>
       {s.kind === "ink" && <Row title={k.tendrils}><Slider label={k.tendrils} value={s.tendrils} min={SYMBI_LIMITS.tendrils[0]} max={SYMBI_LIMITS.tendrils[1]} onChange={(tendrils) => slide({ tendrils })} /></Row>}
       <Row title={k.energy}>
-        <div className="pet-dots" role="radiogroup" aria-label={k.energy}>
-          {SYMBI_ENERGIES.map((e) => <button key={e} type="button" className="pet-dot" role="radio" aria-checked={s.energy === e} aria-label={k[e]} title={k[e]} style={{ "--dot": css(e === "white" ? SYMBI_ENERGY[e].light : SYMBI_ENERGY[e].deep) } as React.CSSProperties} onClick={() => save({ energy: e })} />)}
+        <div className="pet-dots" role="radiogroup" aria-label={k.energy} onKeyDown={dotKey}>
+          {SYMBI_ENERGIES.map((e) => <button key={e} type="button" className="pet-dot" role="radio" tabIndex={s.energy === e ? 0 : -1} aria-checked={s.energy === e} aria-label={k[e]} title={k[e]} style={{ "--dot": css(e === "white" ? SYMBI_ENERGY[e].light : SYMBI_ENERGY[e].deep) } as React.CSSProperties} onClick={() => save({ energy: e })} />)}
         </div>
       </Row>
       <Row title={k.mode}><Segmented<SymbiSettings["mode"]> label={k.mode} value={s.mode} onChange={(mode) => save({ mode })} options={[{ value: "follow", label: k.follow }, { value: "corner", label: k.corner }]} /></Row>

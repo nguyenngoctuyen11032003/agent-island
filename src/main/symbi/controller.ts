@@ -91,13 +91,15 @@ export function createSymbiController(env: SymbiEnv): SymbiController {
       brain.options(options(s)); win.look(look(s)); arm(0);
     },
     signal(s) {
-      if (!brain || hidden) return;
-      if (s.kind === "button") brain.button(s.button, s.down);
+      if (!brain) return;
+      // đang ẩn vẫn phải nhận trạng thái (hình con trỏ, nhả nút): tiến trình phụ chỉ báo khi có thay đổi
+      if (s.kind === "shape") brain.shape(s.shape);
+      else if (s.kind === "button" && (!hidden || !s.down)) brain.button(s.button, s.down);
+      else if (hidden) return;
       else if (s.kind === "wheel") brain.wheel(s.notches);
-      else if (s.kind === "shape") brain.shape(s.shape);
       else if (s.kind === "volume") brain.volume();
       else return;
-      if (brain.pace() === 16) arm(0);
+      if (!hidden && brain.pace() === 16) arm(0);
     },
     beat() { if (brain && win && !hidden && timer !== null && brain.pace() === 16 && env.now() - drawn >= 11) { stop(); tick(); } },
     refresh() {

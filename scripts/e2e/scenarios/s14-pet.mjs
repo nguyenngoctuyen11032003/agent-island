@@ -66,9 +66,12 @@ await S.run(async () => {
   S.ok("tắt: cửa sổ đóng hẳn", (await pet()) === null);
   // trang Cài đặt: khung thử vẽ được, bấm nút hành động có phản ứng, không tràn ngang
   const all = (patch) => S.c.eval(`window.island.invoke("settings:set", ${JSON.stringify(patch)}).then(() => true)`);
-  const st = await S.openSettings("#appearance");
+  const st = await S.openSettings();
   const stage = `document.querySelector(".pet-stage canvas")`;
-  await S.waitFor(st, `!!${stage}`, 15_000, "khung thử trong Cài đặt"); await sleep(600);
+  await S.waitFor(st, "document.querySelectorAll('button.nav').length === 8", 15_000, "trang Cài đặt");
+  await st.eval(`[...document.querySelectorAll("button.nav")].find((b) => /Giao diện|Appearance/.test(b.textContent)).click(), true`);
+  await S.waitFor(st, `!!${stage}`, 15_000, "khung thử trong Cài đặt");
+  await sleep(600);
   const seen = () => st.eval(`(()=>{ const c = ${stage}; if (!c) return -1; const d = c.getContext("2d").getImageData(0,0,c.width,c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 200) n++; return n; })()`);
   await st.eval(`${stage}?.scrollIntoView({ block: "center" }), true`); await sleep(900);
   S.ok("Cài đặt: khung thử có hình", (await seen()) > 800, String(await seen()));

@@ -23,19 +23,21 @@ export function register(ctx: FeatureContext): void {
   const settings = () => fragmentOf(ctx.settings(), symbiFragment);
   /** có tệp này = đang đổi con trỏ; còn sót lúc khởi động nghĩa là lần trước chết giữa chừng */
   const marker = join(DATA_DIR, "symbi-cursor.on");
-  let locked = false, fullscreen = false;
+  let locked = false, asleep = false, fullscreen = false;
 
   const controller = createSymbiController({
     open: (size) => createSymbiWindow({ url: rendererUrl("symbi-overlay.html"), preload: join(__dirname, "../preload.js"), size }),
     cursor: () => screen.getCursorScreenPoint(),
     display: (p) => screen.getDisplayNearestPoint(p).bounds,
-    blocked: () => locked || (fullscreen && settings().hideFullscreen) || controlView().phase !== "idle",
+    blocked: () => locked || asleep || (fullscreen && settings().hideFullscreen) || controlView().phase !== "idle",
     calm: () => { const m = ctx.settings().motion; return m === "reduced" || (m === "system" && systemPreferences.getAnimationSettings().prefersReducedMotion); },
     now: () => performance.now(),
     setTimer: (fn, ms) => setTimeout(fn, ms),
     clearTimer: (h) => clearTimeout(h as NodeJS.Timeout),
   });
+  const restore = (): void => { void runPs(writeScript("symbi-restore.ps1", RESTORE_SCRIPT)).then(() => { if (!settings().cursor) rmSync(marker, { force: true }); }).catch(() => { /* lần khởi động sau thử lại */ }); };
   const input = createSymbiInput({
+    restore,
     log: (m) => ctx.log(m),
     onSignal: (s) => {
       if (s.kind !== "cursors") { controller.signal(s); return; }
@@ -57,7 +59,7 @@ export function register(ctx: FeatureContext): void {
     const s = settings(), turn = ++drawing;
     if (!s.cursor || process.platform !== "win32") { input.cursors(null); return; }
     const size = Math.min(128, Math.max(32, Math.round((32 * screen.getPrimaryDisplay().scaleFactor) / 8) * 8));
-    try { const dir = await ensureCursors(DATA_DIR, size, s.energy); if (turn === drawing) input.cursors({ dir, size }); } catch (e) { ctx.log(`symbi: không tạo được bộ con trỏ (${(e as Error).message})`); }
+    try { const dir = await ensureCursors(DATA_DIR, size, s.energy, () => turn !== drawing); if (dir && turn === drawing) input.cursors({ dir, size }); } catch (e) { ctx.log(`symbi: không tạo được bộ con trỏ (${(e as Error).message})`); }
   };
   const apply = (): void => {
     const s = settings();
@@ -67,15 +69,18 @@ export function register(ctx: FeatureContext): void {
     void applyCursors();
   };
 
-  const lock = (v: boolean) => () => { locked = v; controller.refresh(); if (!v) setTimeout(() => input.reapply(), 1500); };
+  // hai cờ riêng: máy thức dậy vẫn có thể đang ở màn hình khóa
+  const back = (): void => { controller.refresh(); setTimeout(() => { void applyCursors().then(() => input.reapply()); }, 1500); };
   const power = powerMonitor as unknown as { on(e: string, f: () => void): void };
-  for (const ev of ["lock-screen", "suspend"]) power.on(ev, lock(true));
-  for (const ev of ["unlock-screen", "resume"]) power.on(ev, lock(false));
+  power.on("lock-screen", () => { locked = true; controller.refresh(); });
+  power.on("suspend", () => { asleep = true; controller.refresh(); });
+  power.on("unlock-screen", () => { locked = false; back(); });
+  power.on("resume", () => { asleep = false; back(); });
   screen.on("display-metrics-changed", () => { void applyCursors().then(() => input.reapply()); });
   onControlChange(() => controller.refresh());
   ctx.onSettings((next, prev) => { if (fragmentOf(next, symbiFragment) !== fragmentOf(prev, symbiFragment) && JSON.stringify(fragmentOf(next, symbiFragment)) !== JSON.stringify(fragmentOf(prev, symbiFragment))) apply(); else if (next.motion !== prev.motion) controller.refresh(); });
 
-  if (existsSync(marker) && !settings().cursor && process.platform === "win32") void runPs(writeScript("symbi-restore.ps1", RESTORE_SCRIPT)).then(() => rmSync(marker, { force: true }), () => { /* lần khởi động sau thử lại */ });
+  if (existsSync(marker) && !settings().cursor && process.platform === "win32") restore();
   apply();
   // tệp đánh dấu để nguyên: tiến trình phụ trả con trỏ sau khi app đã đóng, không kịp báo lại
   app.once("before-quit", () => { controller.dispose(); fs.stop(); input.dispose(); });
