@@ -104,7 +104,6 @@ export interface StoredSession {
   state: AgentState;
   pid?: number;
   endedBy?: "probe";
-  hidden?: boolean;
   envLabel?: string;
   agent?: string;
   source: AgentSource;
@@ -121,7 +120,8 @@ export function planLive(list: readonly LiveClaudeSession[], stored: readonly St
   const listed = new Set(list.map((s) => s.sessionId));
   for (const s of list) {
     const cur = byId.get(s.sessionId);
-    const revive = cur?.state === "ended" && cur.endedBy === "probe" && !cur.hidden;
+    // Phiên đã ẩn cũng sống lại (vẫn ẩn): nếu không nó không có trong số "Đã ẩn" và không lấy lại được.
+    const revive = cur?.state === "ended" && cur.endedBy === "probe";
     const moved = !!cur && cur.state !== "ended" && cur.pid !== undefined && cur.pid !== s.pid && !alive(cur.pid);
     if (cur ? !(revive || moved) : added.has(s.sessionId)) continue;
     added.add(s.sessionId);

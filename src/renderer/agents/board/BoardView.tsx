@@ -32,6 +32,8 @@ export interface BoardActions {
   ackMany?(sessionIds: string[]): void | Promise<unknown>;
   /** Ẩn nhiều phiên khỏi danh sách. */
   hideMany?(sessionIds: string[]): void | Promise<unknown>;
+  /** Hiện lại mọi phiên đã ẩn. Thiếu = không có nút. */
+  unhide?(): void;
 }
 
 export interface BoardViewProps {
@@ -362,6 +364,11 @@ export function BoardView(p: BoardViewProps) {
         <div className="ab-empty" role="status">
           {searching ? bt("noMatch", { q: query.trim() }) : bt("emptyFilter")}
           {searching ? <button type="button" className="ab-link" onClick={() => { setQuery(""); searchRef.current?.focus(); }}>{bt("searchClear")}</button> : <button type="button" className="ab-link" onClick={() => p.onFilter("all")}>{bt("showAll")}</button>}
+        </div>
+      )}
+      {board.hidden > 0 && p.actions.unhide && (
+        <div className="ab-bg-note">
+          <button type="button" className="ab-link" onClick={(e) => { e.stopPropagation(); p.actions.unhide!(); }}>{bt("hiddenShow", { n: board.hidden })}</button>
         </div>
       )}
       {(board.background > 0 || p.showBackground) && (

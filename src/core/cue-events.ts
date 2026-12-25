@@ -3,6 +3,7 @@
  * Khóa của việc cần bạn luôn bắt đầu bằng `need:` để gỡ theo tiền tố khi đã được trả lời.
  */
 import type { AgentRunState, AgentRunView } from "./agent-mode";
+import { waitingBackground } from "./agent-roster";
 import type { CueCenter } from "./cue-center";
 import type { CuStatusView } from "./cu";
 import { needStamp } from "./snooze";
@@ -29,9 +30,10 @@ export function sessionCue(prev: Session | undefined, s: Session, o: { now: numb
     return { cue: "need", key: `need:${s.id}:${at}`, remind: true };
   }
   if (s.state === "ended") {
-    // Chỉ khi tiến trình biến mất GIỮA việc; bạn tự đóng phiên (SessionEnd) thì im.
+    // Chỉ khi tiến trình biến mất GIỮA việc (kể cả lúc đang đợi việc nền); bạn tự đóng phiên (SessionEnd) thì im.
     const at = s.endedAt ?? s.lastEventAt;
-    if (s.endedBy !== "probe" || (prev?.state !== "running" && prev?.state !== "waiting") || !fresh(at)) return undefined;
+    const busy = !!prev && (prev.state === "running" || prev.state === "waiting" || !!waitingBackground(prev));
+    if (s.endedBy !== "probe" || !busy || !fresh(at)) return undefined;
     return { cue: "stopped", key: `stopped:${s.id}:${at}` };
   }
   if (s.state !== "done") return undefined;
@@ -41,7 +43,8 @@ export function sessionCue(prev: Session | undefined, s: Session, o: { now: numb
   if (s.failure && s.failure.at >= at - 1000) return { cue: "error", key: `error:${s.id}:${at}` };
   if (s.followUp) return { cue: "need", key: `need:${s.id}:ask:${at}`, remind: false };
   if (!prev) return undefined; // thấy lần đầu đã xong: không biết có phải việc mới không
-  if (s.turnStartedAt !== undefined && at - s.turnStartedAt < o.doneMinMs) return undefined;
+  const began = s.jobStartedAt ?? s.turnStartedAt;
+  if (began !== undefined && at - began < o.doneMinMs) return undefined;
   return { cue: "done", key: `done:${s.id}:${at}` };
 }
 

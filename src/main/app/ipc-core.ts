@@ -51,6 +51,7 @@ export function registerCoreIpc() {
   // Đã nhảy tới ĐÚNG cửa sổ của phiên thì kết quả/câu hỏi của nó coi như đã xem (không chắc thì không đánh dấu: session-focus.ts).
   h("session:focus", (_e, id: unknown) => (typeof id === "string" && id.length > 0 && id.length <= 200 ? focusSession(id) : { ok: false, message: "Phiên không còn tồn tại" }));
   h("session:hide", (_e, id: string) => store.hide(id));
+  h("session:unhide", () => store.unhideAll());
   h("history:clear", () => store.clearHistory());
   h("perm:decide", (_e, id: number, d: Decision, opts?: { picked?: unknown; always?: boolean; alwaysChoice?: unknown }) =>
     broker.decide(id, d, { picked: opts?.picked as never, always: opts?.always === true, alwaysChoice: opts?.alwaysChoice as never, by: "island" }));

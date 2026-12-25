@@ -2,7 +2,7 @@
 import { useMemo } from "react";
 import { buildBoard, EMPTY_BOARD, type AgentBoard, type BoardItem, type BoardStatus } from "../../../core/agent-board";
 import { identityLabel } from "../../../core/agent-identity";
-import type { AgentRoster } from "../../../core/agent-roster";
+import { backgroundDesc, type AgentRoster } from "../../../core/agent-roster";
 import type { AgentSource, AgentState, Snapshot } from "../../../core/types";
 import { duration } from "../../format";
 import type { Lang } from "../../i18n";
@@ -53,6 +53,10 @@ export function statusLine(it: BoardItem, bt: Bt): { head: string; text?: string
     case "running":
       if (it.quietMs !== undefined && it.quietMs >= 60_000) return { head: bt("quiet", { t: duration(it.quietMs) }) };
       if (it.awaitingChildren) return { head: bt("awaiting", { n: Math.max(1, it.helpers) }) };
+      if (it.background) {
+        const desc = backgroundDesc(it.background);
+        return { head: desc ? bt("awaitingBg", { desc }) : bt("awaitingBgBare") };
+      }
       return { head: it.detail ?? bt("thinking") };
     case "done":
       if (it.failed) return { head: bt("failedLine"), ...(it.detail ? { text: it.detail } : {}) };

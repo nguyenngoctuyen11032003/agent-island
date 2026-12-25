@@ -147,7 +147,11 @@ export function normalizeHook(env: HookEnvelope, opts: NormalizeOptions = { stor
   switch (hook) {
     case "UserPromptSubmit":
       ev.message = opts.storePrompt ? shorten(promptSummary(str(p.prompt) ?? "")) : "(prompt ẩn)";
-      if (/^\s*(<system-reminder>[\s\S]*?<\/system-reminder>\s*)*<task-notification>/.test(str(p.prompt) ?? "")) ev.synthetic = true;
+      if (/^\s*(<system-reminder>[\s\S]*?<\/system-reminder>\s*)*<task-notification>/.test(str(p.prompt) ?? "")) {
+        ev.synthetic = true;
+        const done = finishedInNotice(str(p.prompt)!);
+        if (done.length) ev.finishedTasks = done;
+      }
       break;
     case "PreToolUse":
     case "PostToolUse":
@@ -160,6 +164,8 @@ export function normalizeHook(env: HookEnvelope, opts: NormalizeOptions = { stor
         ev.durationMs = num(p.duration_ms);
         ev.ok = hook === "PostToolUseFailure" ? false : toolFailed(obj(p.tool_response)) ? false : true;
         if (hook === "PostToolUseFailure" && p.is_interrupt === true) ev.interrupted = true;
+        const stopped = toolName === "TaskStop" && ev.ok ? ident(input.task_id) ?? ident(input.shell_id) : undefined;
+        if (stopped) ev.finishedTasks = [stopped];
       }
       break;
     case "Notification":
@@ -184,6 +190,16 @@ export function normalizeHook(env: HookEnvelope, opts: NormalizeOptions = { stor
   }
   // Subagent: agent_id trên các hook khác cũng đánh dấu bên trong subagent.
   return ev;
+}
+
+/** Id của các khối `<task-notification>` có status KẾT THÚC. Khối chỉ có `<event>` (việc vẫn chạy) bị bỏ qua. */
+function finishedInNotice(prompt: string): string[] {
+  const out: string[] = [];
+  for (const [, block] of prompt.matchAll(/<task-notification>([\s\S]*?)<\/task-notification>/g)) {
+    const id = /<task-id>\s*([^<\s]+)\s*<\/task-id>/.exec(block!)?.[1];
+    if (id && id.length <= 200 && /<status>\s*(completed|failed|stopped|killed)\s*<\/status>/.test(block!)) out.push(id);
+  }
+  return out;
 }
 
 /** Tối đa số việc nền đọc từ một hook Stop (chống payload khổng lồ). */

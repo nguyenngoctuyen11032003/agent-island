@@ -1,5 +1,5 @@
 import type { Session, AgentEvent as CoreEvent } from "../../core/types";
-import { sessionsAwaitingChildren } from "../../core/agent-roster";
+import { holdsDone, sessionsAwaitingChildren } from "../../core/agent-roster";
 import { isBackgroundSession } from "../../core/agent-identity";
 import { ackKey, DedupeGate, newsKind, permNeedsOwnNotice, stalePermsFor } from "../../core/notify-class";
 import { sessionCue } from "../../core/cue-events";
@@ -35,6 +35,8 @@ const taskOf = (s: Session | undefined): string | undefined => (s?.taskTitle && 
 
 export function createAgentNotices(cues = createAppCues()) {
   const doneDeferred = new Set<string>();
+  /** `doneAt` của lượt đã báo: agent phụ xin quyền rồi được trả lời đưa phiên về đúng lượt đó, không phải tin mới. */
+  const toldDoneAt = new Map<string, number | undefined>();
   const gate = new DedupeGate(CHIME_WINDOW_MS);
   /** Phiên người dùng không muốn nghe: ẩn, dự án bị ẩn, chạy nền (do agent khác sinh ra). */
   const muted = (s: Session) => isBackgroundSession(s) || !!s.hidden || ctx.settings.hiddenProjects.includes(s.projectName);
@@ -66,7 +68,7 @@ export function createAgentNotices(cues = createAppCues()) {
 
   return {
     onStoreChange(before: Map<string, Session>) {
-      // Agent chính đã Stop nhưng subagent còn chạy: chưa phải "xong", đừng phát tiếng/thông báo (M7, roster).
+      // Agent chính đã Stop nhưng subagent hoặc việc nền còn chạy: chưa phải "xong", đừng phát tiếng/thông báo (M7, roster).
       const holding = modOn("agents") ? sessionsAwaitingChildren(agentRoster()) : new Set<string>();
       const notifyOnDone = fragmentOf(ctx.settings, agentsFragment).notify.onDone;
       let names: Map<string, string> | undefined;
@@ -80,14 +82,20 @@ export function createAgentNotices(cues = createAppCues()) {
           // Vừa được trả lời: yêu cầu kế tiếp là việc MỚI, phải có tiếng ngay (cửa sổ chống trùng không được nuốt).
           if (prev && needStamp(prev) !== undefined) gate.forget(`${s.id}|chime|need`);
         }
-        // Đã hoãn "xong" vì subagent còn chạy: báo khi subagent cuối cùng xong (trạng thái phiên không đổi nữa nên tự nhận biết ở đây).
+        const held = holdsDone(s, holding);
+        // Việc nền vừa bị bỏ vì QUÁ HẠN (không có tín hiệu xong): bỏ luôn tin đã hoãn, không reo "xong" muộn hàng giờ.
+        if (!holding.has(s.id) && s.background?.some((x) => x.expired && prev?.background?.some((y) => y.id === x.id && !y.expired))) doneDeferred.delete(s.id);
+        // Đã hoãn "xong" vì subagent/việc nền còn chạy: báo khi cái cuối cùng xong (trạng thái phiên không đổi nữa nên tự nhận biết ở đây).
         const deferred = doneDeferred.has(s.id) && s.state === "done" && !holding.has(s.id);
-        if (deferred) doneDeferred.delete(s.id);
+        // Đã báo ở lượt này (hết hoãn, hoặc lượt mới hỏi/lỗi) thì tin "xong" đang hoãn hết hiệu lực: không báo lần hai.
+        if (s.state === "done" && !held) doneDeferred.delete(s.id);
+        const told = s.state === "done" && toldDoneAt.has(s.id) && toldDoneAt.get(s.id) === s.doneAt;
+        if (s.state === "done" && !held) toldDoneAt.set(s.id, s.doneAt);
         // Âm báo xét riêng với hộp thư/popup: xong thường vẫn có tiếng dù không có thông báo.
-        if (!(s.state === "done" && holding.has(s.id))) cueFor(prev, s, deferred);
+        if (!held && !told) cueFor(prev, s, deferred);
         // Phiên mới thấy mà đã cần bạn ngay từ sự kiện đầu (island bật sau, hook vừa cài) vẫn được báo.
         if (!deferred && ((!before.has(s.id) && !newsKind(s, false)) || was === s.state)) { if (s.state !== "done") doneDeferred.delete(s.id); continue; }
-        if (s.state === "done" && holding.has(s.id)) { doneDeferred.add(s.id); continue; }
+        if (held) { doneDeferred.add(s.id); continue; }
         if (s.state === "ended") {
           hub.perm?.engine.endSession(s.id); // quy tắc "hết phiên" chấm dứt cùng phiên
           snoozer.cancel(s.id);
@@ -95,13 +103,14 @@ export function createAgentNotices(cues = createAppCues()) {
           releaseSession(s.id);
           inboxTap.agentMark?.(s.id, ["perm", "waiting", "ask", "done"], "handled");
           gate.forget(`${s.id}|`);
+          toldDoneAt.delete(s.id);
           continue;
         }
         // Rời trạng thái chờ/hỏi sang chạy lại (đã trả lời ở terminal/island): các mục chờ của phiên đã qua.
         if (was === "waiting" && s.state !== "waiting" && !broker.list().some((p) => p.sessionId === s.id)) inboxTap.agentMark?.(s.id, ["perm", "waiting"], "handled");
         if (s.state === "running" && was === "done") inboxTap.agentMark?.(s.id, ["ask", "done"], "handled");
         // Phiên chạy nền (claude -p / codex exec do agent khác sinh ra): không âm báo, không mục hộp thư (thẻ quyền của nó vẫn hiện qua onPermission).
-        if (isBackgroundSession(s)) continue;
+        if (isBackgroundSession(s) || told) continue;
         const kind = newsKind(s, notifyOnDone);
         if (!kind) continue; // THÔNG TIN (xong không cần bạn, nhàn rỗi…): chỉ cập nhật trạng thái, không popup/âm/hộp thư
         const at = Date.now();

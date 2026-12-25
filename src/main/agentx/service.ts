@@ -1,4 +1,5 @@
 import type { AgentsSettings, SessionInsight, TurnSummary } from "../../core/agent-types";
+import { waitingBackground } from "../../core/agent-roster";
 import { detectInsights, turnSummary } from "../../core/session-insight";
 import type { AgentEvent, Session } from "../../core/types";
 import type { UsageInfo } from "../../core/usage";
@@ -152,7 +153,9 @@ export function createAgentxService(deps: AgentxDeps): AgentxService {
       // Lượt mới đã bắt đầu sau tóm tắt: tóm tắt cũ không còn mô tả phiên (không hiện nó trên phiên đang chạy).
       return [...summaryBy.values()].filter((m) => {
         const s = byId.get(m.sessionId);
-        return !!s && !(s.turnStartedAt !== undefined && s.turnStartedAt > m.at);
+        if (!s || (s.turnStartedAt !== undefined && s.turnStartedAt > m.at)) return false;
+        // Việc nền còn chạy: chưa tổng kết "xong" (câu hỏi/lỗi thì vẫn hiện).
+        return !!s.followUp || !!s.failure || !waitingBackground(s);
       });
     },
 

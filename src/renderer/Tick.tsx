@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { waitingBackground } from "../core/agent-roster";
 import type { Snapshot } from "../core/types";
 import { useClock } from "./useSnapshot";
 
@@ -14,7 +15,7 @@ export function pomoRunning(snap: Snapshot): boolean {
 /** Có thứ gì đang đếm theo giây không (phiên đang chạy, Pomodoro, cuộc gọi, nhạc đang phát)? */
 export function needsSeconds(snap: Snapshot): boolean {
   if (pomoRunning(snap)) return true;
-  if (snap.sessions.some((s) => !s.hidden && (s.state === "running" || s.state === "waiting" || s.state === "stale"))) return true;
+  if (snap.sessions.some((s) => !s.hidden && (s.state === "running" || s.state === "waiting" || s.state === "stale" || !!waitingBackground(s)))) return true;
   const calls = snap.data.calls as { apps?: unknown[] } | undefined;
   if (calls?.apps && calls.apps.length > 0) return true;
   const media = snap.data.media as { status?: string } | undefined;

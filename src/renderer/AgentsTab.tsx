@@ -136,6 +136,7 @@ export function AgentsTabView({ snap, now, setToast, detailId, setDetailId, agen
     // Thao tác hàng loạt: chỉ gọi đúng các kênh sẵn có cho từng phiên (ack = đã xem; ẩn = session:hide). Danh sách do giao diện chọn từ phiên Xong, không bao giờ từ Cần bạn.
     ackMany: (ids) => { for (const id of ids) sendAck({ kind: "agent", sessionId: id }); },
     hideMany: async (ids) => { await Promise.all(ids.map((id) => window.island.invoke("session:hide", id))); },
+    unhide: () => void window.island.invoke("session:unhide"),
     ...(actions.snooze ? { snooze: async (id: string, minutes: number) => { const ok = await actions.snooze!(id, minutes); setToast(ok ? (minutes > 0 ? bt("snoozeSet", { n: minutes }) : bt("snoozeCleared")) : bt("snoozeFail")); } } : {}),
     pin: async (id, on) => { if (!(await actions.pin(id, on))) setToast(te("saveFail")); },
     rename: (id, name) => actions.rename(id, name),
@@ -182,7 +183,7 @@ export function AgentsTabView({ snap, now, setToast, detailId, setDetailId, agen
           showBackground={showBackground} onToggleBackground={() => setShowBackground((v) => !v)} actions={boardActions} jumping={jumping} summaries={summaries} sort={sort} onSort={setSort} meta={metaOf}
           focusNote={focusNote} onDismissFocusNote={() => setFocusNote(null)} onCopyName={(name) => { void navigator.clipboard?.writeText(name).then(() => setToast(bt("copied")), () => setToast(te("saveFail"))); }} />
       </div>
-      {board.items.length === 0 && snap.permissions.length === 0 && <div className="ax-state"><EmptyState icon="agent" title={t("noAgents")} hint={t("noAgentsHint")} /></div>}
+      {board.items.length === 0 && board.hidden === 0 && snap.permissions.length === 0 && <div className="ax-state"><EmptyState icon="agent" title={t("noAgents")} hint={t("noAgentsHint")} /></div>}
       <LaunchArea snap={snap} now={now} setToast={setToast} />
       {model.ended.length > 0 && (
         <div className="history">
