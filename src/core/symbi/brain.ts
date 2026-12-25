@@ -1,0 +1,179 @@
+// Não của thú cưng: nhận chuột và vài tín hiệu của Windows, quyết định đang làm gì, thân ở đâu, và bao lâu nữa cần vẽ tiếp.
+// Thuần, chạy được cả ở main (màn hình thật) lẫn khung thử trong Cài đặt.
+import { ShakeDetector } from "./shake";
+import type { SymbiAct, SymbiButton, SymbiDemo, SymbiFrame, SymbiMode, SymbiShape } from "./types";
+
+export interface Box { x: number; y: number; width: number; height: number }
+export interface BrainOptions { scale: number; sleepSec: number; mode: SymbiMode; calm: boolean }
+
+export const BRAIN = {
+  /** thân giữ cách con trỏ chừng này (px, cỡ 100%) */
+  leash: 66,
+  calmSec: 3, curlSec: 10,
+  /** ngủ lâu hơn mức này thì ngừng vẽ hẳn */
+  deepSec: 45,
+  chargeAfter: 0.35, dragPx: 8,
+  roar: 1.3, purr: 2.6, dizzy: 3.4, wake: 0.9,
+  runOn: 620, runOff: 380,
+} as const;
+
+/** các hành động có thời lượng riêng: chạy hết mới tới việc khác */
+const TIMED: Partial<Record<SymbiAct, number>> = { roar: BRAIN.roar, purr: BRAIN.purr, dizzy: BRAIN.dizzy, wake: BRAIN.wake };
+const approach = (v: number, to: number, rate: number, dt: number) => v + (to - v) * (1 - Math.exp(-rate * dt));
+const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
+
+export interface SymbiBrain {
+  readonly frame: SymbiFrame;
+  options(o: BrainOptions): void;
+  /** vùng thân được phép ở trong (màn hình đang có chuột) */
+  room(b: Box): void;
+  pointer(x: number, y: number, t: number): void;
+  button(b: SymbiButton, down: boolean): void;
+  wheel(notches: number): void;
+  shape(s: SymbiShape): void;
+  /** âm lượng vừa đổi */
+  volume(): void;
+  demo(d: SymbiDemo): void;
+  /** hiện dần ra hoặc tan đi */
+  alive(on: boolean): void;
+  step(dt: number): SymbiFrame;
+  /** ms tới khung kế; 0 = không cần vẽ cho tới khi có việc */
+  pace(): number;
+}
+
+export function createSymbiBrain(first: BrainOptions): SymbiBrain {
+  let o = first;
+  let bounds: Box | null = null;
+  const f: SymbiFrame = { dt: 0, x: 0, y: 0, vx: 0, vy: 0, cx: 0, cy: 0, act: "idle", at: 0, life: 0, curl: 0, small: 0, spin: 0, charge: 0, hits: [], calm: first.calm };
+  const shake = new ShakeDetector();
+  let seen = false, living = true, shape: SymbiShape = "arrow";
+  let idle = 0, moved = 0, busy = 0, running = false;
+  let held: { at: number; x: number; y: number; far: boolean } | null = null;
+  let hits: SymbiButton[] = [];
+  let wheel = 0, dodge = 0;
+  let timed: SymbiAct | null = null;
+  let forced: { act: SymbiAct; left: number } | null = null;
+  let stroll: { t: number; x: number; y: number } | null = null;
+
+  const go = (a: SymbiAct) => { if (f.act !== a) { f.act = a; f.at = 0; } };
+  const start = (a: SymbiAct) => { timed = a; f.act = a; f.at = 0; busy = 0.4; };
+  /** có người dùng: hết nghỉ; đang ngủ thì tỉnh dậy */
+  const rouse = () => {
+    const slept = f.act === "sleep" || (idle >= o.sleepSec && !timed);
+    idle = 0;
+    if (slept) start("wake");
+  };
+
+  function decide(dt: number): SymbiAct {
+    if (timed) { if (f.at < TIMED[timed]!) return timed; timed = null; }
+    if (forced) { forced.left -= dt; if (forced.left > 0) return forced.act; forced = null; }
+    if (held && !held.far) held.at += dt;
+    if (held?.far) return "grip";
+    if (held && held.at > BRAIN.chargeAfter) return "charge";
+    if (Math.abs(f.spin) > 0.25) return "scroll";
+    if (shape === "wait") return "load";
+    const v = Math.hypot(f.vx, f.vy);
+    running = v > (running ? BRAIN.runOff : BRAIN.runOn);
+    if (running) return "run";
+    if (v > 14) return "move";
+    return idle >= o.sleepSec ? "sleep" : idle >= BRAIN.curlSec ? "rest" : "idle";
+  }
+
+  /** thân bám sau con trỏ như bị một sợi dây kéo; trong tầm dây thì đứng yên */
+  function follow(dt: number): void {
+    const leash = BRAIN.leash * o.scale * (1 + 0.35 * f.small);
+    let tx = f.x, ty = f.y;
+    if (o.mode === "corner" && bounds) {
+      tx = bounds.x + bounds.width - 92 * o.scale; ty = bounds.y + bounds.height - 74 * o.scale;
+    } else {
+      let dx = f.x - f.cx, dy = f.y - f.cy;
+      let d = Math.hypot(dx, dy);
+      if (d < 1) { dx = -0.7; dy = -0.7; d = 1; }
+      // có menu chuột phải (mở về phía dưới phải): lùi sang trên trái
+      if (dodge > 0) { dx = -0.86 * leash; dy = -0.5 * leash; d = leash; }
+      if (d > leash || d < leash * 0.6 || dodge > 0) { const k = (d < leash * 0.6 ? leash * 0.75 : leash) / d; tx = f.cx + dx * k; ty = f.cy + dy * k; }
+    }
+    if (bounds) {
+      const m = 34 * o.scale;
+      tx = clamp(tx, bounds.x + m, bounds.x + bounds.width - m); ty = clamp(ty, bounds.y + m, bounds.y + bounds.height - m);
+    }
+    const far = Math.hypot(tx - f.x, ty - f.y), w = f.act === "dizzy" ? 3 : 8.5 + Math.min(9, far * 0.035), n = Math.max(1, Math.ceil(dt / 0.008)), h = dt / n;
+    for (let i = 0; i < n; i++) {
+      f.vx += ((tx - f.x) * w * w - f.vx * 1.8 * w) * h; f.vy += ((ty - f.y) * w * w - f.vy * 1.8 * w) * h;
+      f.x += f.vx * h; f.y += f.vy * h;
+    }
+    if (far < 0.3 && Math.hypot(f.vx, f.vy) < 2) { f.vx = 0; f.vy = 0; }
+  }
+
+  return {
+    get frame() { return f; },
+    options(n) { o = n; f.calm = n.calm; busy = 0.6; },
+    room(b) { bounds = b; },
+    pointer(x, y, t) {
+      if (!seen) { seen = true; f.cx = x; f.cy = y; f.x = x - 48 * o.scale; f.y = y - 40 * o.scale; return; }
+      const d = Math.hypot(x - f.cx, y - f.cy);
+      if (d === 0) return;
+      f.cx = x; f.cy = y; busy = 0.25; stroll = null; dodge = dodge > 0 && d > 30 ? 0 : dodge;
+      // rung một hai điểm ảnh không đánh thức
+      moved += d;
+      if (moved > 5) { moved = 0; rouse(); }
+      if (held && !held.far && Math.hypot(x - held.x, y - held.y) > BRAIN.dragPx) held.far = true;
+      const s = held ? null : shake.add(x, y, t);
+      if (s && !o.calm && timed !== "dizzy") start(s === "hard" ? "dizzy" : "purr");
+    },
+    button(b, down) {
+      busy = 0.7;
+      if (!down) { if (b === "left") held = null; return; }
+      rouse();
+      if (timed === "wake" || timed === "purr") timed = null;
+      if (b === "left") held = { at: 0, x: f.cx, y: f.cy, far: false };
+      dodge = b === "right" ? 4 : 0;
+      if (hits.length < 3) hits.push(b);
+    },
+    wheel(n) { rouse(); wheel = clamp(wheel + n, -8, 8); busy = 0.5; },
+    shape(s) { if (s !== shape) { shape = s; busy = 0.5; } },
+    volume() { rouse(); if (timed !== "dizzy") start("roar"); },
+    demo(d) {
+      idle = 0; held = null; forced = null; stroll = null; busy = 1;
+      if (d === "left" || d === "right" || d === "middle") hits.push(d);
+      else if (d === "roar" || d === "purr" || d === "dizzy") start(d);
+      else if (d === "sleep") { timed = null; idle = o.sleepSec; }
+      else if (d === "move") stroll = { t: 0, x: f.cx, y: f.cy };
+      else { timed = null; if (d === "scroll") wheel = 8; forced = { act: d, left: d === "charge" ? 1.6 : 2.4 }; }
+    },
+    alive(on) { living = on; busy = 1; },
+    step(dt) {
+      dt = clamp(dt, 0.001, 0.25);
+      f.dt = dt; f.at += dt;
+      busy = Math.max(0, busy - dt); dodge = Math.max(0, dodge - dt);
+      if (stroll) {
+        stroll.t += dt;
+        const a = stroll.t * 2.6, r = Math.min(1, stroll.t * 2) * 85;
+        f.cx = stroll.x + Math.sin(a) * r; f.cy = stroll.y + Math.sin(2 * a) * r * 0.35; busy = 0.3;
+        if (stroll.t > 4.8) { f.cx = stroll.x; f.cy = stroll.y; stroll = null; }
+      }
+      // giữ chuột, chờ máy, đang làm trò: không tính là nghỉ
+      if (!held && !timed && !forced && !stroll && shape !== "wait") idle += dt;
+      wheel *= Math.exp(-3.2 * dt);
+      f.spin = approach(f.spin, forced?.act === "scroll" ? 2.2 : clamp(wheel * 0.7, -3.5, 3.5), 10, dt);
+      if (Math.abs(f.spin) < 0.02 && Math.abs(wheel) < 0.02) { f.spin = 0; wheel = 0; }
+      go(decide(dt));
+      follow(dt);
+      f.charge = f.act === "charge" ? Math.min(1, f.charge + dt / 1.2) : approach(f.charge, 0, 14, dt);
+      f.life = approach(f.life, living ? 1.02 : -0.03, living ? 4.5 : 9, dt); f.life = clamp(f.life, 0, 1);
+      f.curl = approach(f.curl, f.act === "sleep" ? 1 : f.act === "rest" ? 0.5 : 0, f.act === "wake" ? 6 : 2.4, dt);
+      f.small = approach(f.small, shape === "hidden" ? 1 : dodge > 0 ? 0.6 : shape === "text" ? 0.45 : 0, 6, dt);
+      f.hits = hits; hits = [];
+      return f;
+    },
+    pace() {
+      if (!living) return f.life > 0 ? 16 : 0;
+      if (busy > 0 || timed || forced || held || stroll || f.life < 1 || f.spin !== 0 || hits.length || Math.hypot(f.vx, f.vy) > 6) return 16;
+      if (shape === "wait") return 25;
+      if (idle < BRAIN.calmSec) return 33;
+      if (idle < BRAIN.curlSec) return 50;
+      if (idle < o.sleepSec) return 80;
+      return idle < o.sleepSec + BRAIN.deepSec ? 125 : 0;
+    },
+  };
+}

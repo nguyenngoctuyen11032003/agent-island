@@ -26,7 +26,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 /** Ô ghi phím tắt tạo ra chuỗi này khi bấm Ctrl+Alt+Shift+Space: 32 ký tự liền, từng bị lớp chặn "chuỗi đặc dài" tưởng là khóa bí mật. */
 const LONG_KEY = "CommandOrControl+Alt+Shift+Space";
 /** Các giá trị liệt kê không suy ra được từ mặc định (LONG_KEY đứng đầu để mọi khóa phím tắt đều được thử với nó). */
-const STRINGS = [LONG_KEY, "tool-project", "light", "dark", "left", "right", "orb", "hide", "ask", "session", "project", "once", "always", "copy", "path", "auto", "claude", "codex", "low", "high", "recent", "name", "status", "state", "project-name", "activity", "1h", "today", "opus", "sonnet", "gpt-5", "haiku", "Control+Alt+Shift+F9", "never", "day", "week", "7d", "30d"];
+const STRINGS = [LONG_KEY, "tool-project", "light", "dark", "left", "right", "orb", "hide", "ask", "session", "project", "once", "always", "copy", "path", "auto", "claude", "codex", "low", "high", "recent", "name", "status", "state", "project-name", "activity", "1h", "today", "opus", "sonnet", "gpt-5", "haiku", "Control+Alt+Shift+F9", "never", "day", "week", "7d", "30d", "cat", "corner", "gold", "subtle"];
 const ARRAYS: unknown[] = [["alpha.exe", "beta.exe"], ["alpha", "beta"], [5, 15], [1, 2, 3], [5], ["coder"], ["dev"], ["clocks", "units"], ["Asia/Tokyo", "Europe/London"], ["gaming", "meeting"], ["meeting", "gaming", "movie"], []];
 function candidates(d: unknown): unknown[] {
   if (typeof d === "boolean") return [!d];

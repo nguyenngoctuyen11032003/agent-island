@@ -6,6 +6,15 @@
 
 ## [Chưa phát hành]
 
+### Thú cưng theo chuột và bộ con trỏ mực (2026-12-26)
+
+Kiểm bằng test tự động và trên app đã build, vị trí chuột giả lập. Mặc định tắt.
+
+- **Thú cưng theo chuột** ở Cài đặt › Giao diện: chọn Mực (sinh vật xúc tu, thiết kế riêng của Agent Island) hoặc mèo đen. Phản ứng khi bấm, kéo, nhấn giữ, cuộn, lắc chuột, đổi âm lượng, máy bận; ngủ khi bạn nghỉ tay. Cú bấm xuyên qua thú cưng.
+- **Tùy chỉnh:** cỡ 50–200%, số xúc tu, màu, vị trí, thời gian ngủ, âm thanh (tắt, nhỏ, đầy đủ), ẩn khi toàn màn hình. Có khung thử ngay trong Cài đặt.
+- **Bộ con trỏ mực** thay 13 con trỏ của Windows; tắt công tắc hoặc thoát app là trả lại bộ cũ.
+- **Nhịp vẽ theo màn hình** khi thú cưng cử động, thưa dần khi nghỉ và ngừng hẳn khi ngủ lâu.
+
 ### Thanh trạng thái dưới quả cầu, Venom mượt hơn (2026-12-25)
 
 - **Thanh trạng thái** nằm dưới quả cầu trợ lý.

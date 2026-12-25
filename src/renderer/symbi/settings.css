@@ -1,0 +1,10 @@
+.pet-stage { display: grid; gap: 10px; }
+.pet-stage canvas { display: block; width: 100%; height: 260px; border-radius: 12px; background: color-mix(in srgb, var(--ai-wash) 9%, transparent); cursor: crosshair; touch-action: none; }
+.pet-actions, .pet-tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.pet-tools { justify-content: space-between; }
+.sc .pet-stage .pet-tools .ghost[aria-pressed="true"] { border-color: var(--ai-accent); }
+.pet-dots { display: flex; gap: 8px; }
+/* đủ nặng để thắng kiểu nút chung của trang Cài đặt, cả giao diện sáng */
+.sc .pet-dots .pet-dot[role="radio"] { width: 26px; height: 26px; padding: 0; border-radius: 50%; border: 2px solid transparent; background: var(--dot); background-clip: padding-box; cursor: pointer; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ai-wash) 25%, transparent); }
+.sc .pet-dots .pet-dot[role="radio"][aria-checked="true"] { border-color: var(--ai-accent); }
+.sc .pet-dots .pet-dot[role="radio"]:focus-visible { outline: 2px solid var(--ai-accent); outline-offset: 2px; }

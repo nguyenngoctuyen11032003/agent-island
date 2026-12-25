@@ -32,6 +32,7 @@ export const NS_NOT_A_SOURCE: Readonly<Record<string, string>> = {
   peeks: "đọc trạng thái pin/phím khóa, không lưu",
   quick: "chỉ chạy khi bạn bấm, ảnh lưu vào thư mục bạn chọn",
   startup: "chỉ dấu vết lần chạy (thời điểm, phiên bản, thoát êm hay không) trong ~/.agent-island/run-state.json, không nội dung",
+  symbi: "đọc vị trí và nút chuột để thú cưng phản ứng, không lưu, không gửi",
   ui: "chỉ lựa chọn hiển thị",
   updates: "xem mục kết nối: cập nhật",
 };

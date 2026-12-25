@@ -7,6 +7,7 @@ import type { UiPlacement } from "../placement";
 import { Group, Row, Toggle, useFlushOnUnload } from "../settings-ui";
 import type { Key } from "../i18n";
 import { applySchemeNow } from "../settings-model";
+import { SymbiSettingsGroup } from "../symbi/SymbiSettings";
 import dict from "./appearance-i18n";
 import type { SettingsTabDef, SettingsTabProps } from "./types";
 
@@ -44,6 +45,7 @@ function AppearancePage(p: SettingsTabProps) {
   const display = (settings.display ?? "primary") as "primary" | "cursor" | number;
   return (
     <>
+      <SymbiSettingsGroup settings={settings} lang={lang} setFeature={setFeature} setMsg={setMsg} />
       <Group title={k.group}>
         <Row title={k.scheme} desc={k.schemeD}>
           <Segmented<Scheme> label={k.scheme} value={ui.scheme} onChange={(v) => save({ scheme: v })}

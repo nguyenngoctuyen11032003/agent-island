@@ -27,6 +27,7 @@ import * as clipF from "./clip";
 import * as shfF from "./shf";
 import * as qtF from "./qt";
 import * as quotaF from "./quota";
+import * as symbiF from "./symbi";
 import * as venomF from "./venom";
 import * as privF from "./priv";
 import * as healthF from "./health";
@@ -76,6 +77,7 @@ export const FEATURES: readonly FeatureDef[] = [
   { id: "orb", prefixes: ["orb:"], register: orbF.register }, // ux-smart-ui
   { id: "work", prefixes: ["work:"], register: workF.register }, // h-agent: chế độ làm việc
   { id: "quota", prefixes: ["quota:"], register: quotaF.register }, // i-quota: hạn mức Claude/Codex
+  { id: "symbi", prefixes: ["symbi:"], register: symbiF.register },
   { id: "venom", prefixes: ["venom:"], register: venomF.register },
   { id: "trouble", prefixes: ["trouble:"], register: troubleF.register }, // g12-docs
   { id: "cu", prefixes: ["cu:"], register: cuF.register }, // h-cu
