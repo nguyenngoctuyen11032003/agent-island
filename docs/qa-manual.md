@@ -363,7 +363,9 @@ npx electron . --user-data-dir="$env:TEMP\ai-qa-userdata" --remote-debugging-por
 12. Kính mờ bật/tắt, có bìa nhạc: màu sợi khớp nền thân.
 13. Bóng nói nhỏ: sợi mọc từ viên; nút mic, ô gõ và thẻ quyền bấm như cũ; sợi không đè lên câu trả lời.
 
-(dán kết quả …)
+```
+(dán kết quả G8: từng mục 1–13 đạt/không đạt, độ phóng đại màn hình, % CPU khi sợi đang động)
+```
 
 ## H. Cập nhật ma trận
 
