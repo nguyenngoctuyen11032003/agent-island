@@ -82,7 +82,7 @@ function bubble(o: Partial<OrbChatCtl> = {}) {
   const calls: string[] = [];
   const oc: OrbChatCtl = {
     open: true, on: true, closing: false, mode: "live", control: "idle", status: "idle", caption: null, captionShown: false, canEnd: true, tip: "", live: false, mic: () => { calls.push("mic"); },
-    toggle() {}, close() {}, interrupt() {}, end() {}, dismiss() {}, release() {}, handleEnd: () => false, submit: async () => true, ...o,
+    toggle() {}, close() {}, interrupt() {}, end() {}, dismiss() {}, hold() {}, release() {}, handleEnd: () => false, submit: async () => true, ...o,
   };
   const h = rt.mount(() => OrbBubble({ oc, spot: { side: "below", room: { left: 260, right: 260 } } }));
   const get = (cls: string) => find(h.out, cls);
@@ -133,13 +133,18 @@ describe("thanh: chế độ gõ và nút mic", () => {
     (b.get("ocb")!.props.onKeyDown as (e: unknown) => void)(esc);
     expect(closed).toBe(1);
   });
-  it("đang mở ô nhập: trạng thái đang diễn ra hiện thành chữ, lúc rảnh chỉ cho trình đọc màn hình", () => {
+  it("đang mở ô nhập trống: trạng thái nằm trong ô (không chen nhãn); đang gõ dở mới hiện nhãn", () => {
     const b = bubble({ mode: "text", status: "thinking" });
     const status = (cls: string) => b.get(cls)?.props;
+    expect(status("ocb-state")).toBeUndefined();
+    expect(status("ocb-who")).toMatchObject({ role: "status", children: L.thinking });
+    expect(b.get("ocb-input")!.props.placeholder).toBe(L.thinking);
+    (b.get("ocb-input")!.props.onChange as (e: unknown) => void)({ target: { value: "còn nữa" } });
+    b.set({});
     expect(status("ocb-state")).toMatchObject({ role: "status", children: L.thinking });
     b.set({ status: "idle" });
     expect(status("ocb-state")).toBeUndefined();
-    expect(status("ocb-who")).toMatchObject({ role: "status" });
+    expect(b.get("ocb-input")!.props.placeholder).toBe(L.placeholder);
   });
 });
 

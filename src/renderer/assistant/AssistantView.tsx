@@ -134,7 +134,8 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
   }, [chatWorkBusy, chatWorkId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void wk.refresh(); }, [focusSignal]); // eslint-disable-line react-hooks/exhaustive-deps
   const [speaking, setSpeaking] = useState(false);
-  const [caption, setCaption] = useState({ you: "", ai: "" });
+  // `md`: câu trả lời còn nguyên markdown cho bong bóng cạnh Orb (`ai` là bản để đọc/hiện ở màn Live). Đặt `ai` mới thì bỏ `md` cũ.
+  const [caption, setCaption] = useState<{ you: string; ai: string; md?: string }>({ you: "", ai: "" });
   /** Lệnh "mở <ứng dụng>" bằng giọng đang chờ người dùng đồng ý (nói "đồng ý"/"thôi"); hết hạn sau OPEN_APP_TTL_MS. */
   const pendingApp = useRef<{ label: string; at: number } | null>(null);
   /** Cùng mốc với pendingApp.at, giữ trong state để câu hỏi này cũng được tự mở một lượt nghe (0 = không hỏi). */
@@ -287,7 +288,7 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
       if (p.silent) {
         quiet.current.add(p.msgId);
         // Màn nói trực tiếp chỉ hiện phụ đề: đưa chữ lên đó (đường đọc to, nơi thường đặt phụ đề, bỏ qua tin này).
-        if (p.t === "done" && p.convId === live$.current.convId && live$.current.live) setCaption({ you: lastUser(live$.current.msgs)?.content ?? "", ai: plainForSpeech(visibleText(p.text), voiceLangRef.current) });
+        if (p.t === "done" && p.convId === live$.current.convId && live$.current.live) setCaption({ you: lastUser(live$.current.msgs)?.content ?? "", ai: plainForSpeech(visibleText(p.text), voiceLangRef.current), md: visibleText(p.text) });
       } else if (p.t === "start" && p.convId === live$.current.convId) fresh.current.add(p.msgId);
       push({ type: "stream", p });
       if (p.t === "done" || p.t === "error") scheduleRefresh();
@@ -363,7 +364,7 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
         // lỗi thoáng qua (mạng, hết giờ) ⇒ GIỮ Live, báo ngay trên màn Live, bạn nói lại là thử lại.
         liveErrs.current++;
         if (liveErrorPolicy(m.errorCode, liveErrs.current) === "end") { setLive(false); setToast(m.content); announceActivityEnd(m.content); }
-        else { setCaption((c) => ({ ...c, ai: t("assistant.liveErrKeep") })); setToast(m.content); }
+        else { setCaption((c) => ({ ...c, ai: t("assistant.liveErrKeep"), md: undefined })); setToast(m.content); }
       }
       return;
     }
@@ -374,7 +375,7 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
     const chunks = sp.chunker.push(vis.slice(sp.len)); sp.len = vis.length;
     if (chunks.length) traceMark("chunk1");
     say(chunks);
-    if (live) setCaption((c) => ({ ...c, ai: plainForSpeech(vis, voiceLang) }));
+    if (live) setCaption((c) => ({ ...c, ai: plainForSpeech(vis, voiceLang), md: vis }));
     if (!m.streaming) { say(sp.chunker.flush()); sp.id = null; liveErrs.current = 0; }
   }, [st.msgs, st.activeId]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -722,7 +723,7 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
     notice: (key) => {
       const msg = t(`assistant.${key}`);
       if (!live$.current.live || work) setToast(msg);
-      if (live$.current.live) setCaption((c) => ({ ...c, ai: msg }));
+      if (live$.current.live) setCaption((c) => ({ ...c, ai: msg, md: undefined }));
       // Âm báo "cần bạn" đang kêu: đọc sau nó, kẻo giọng đọc cắt mất tiếng.
       const speak = () => { if (micMode.current === null) say([msg]); }; // bạn đang nói dở (hay đang đọc chính tả): không đọc đè lên
       const cue = cueEndsAt() - performance.now();

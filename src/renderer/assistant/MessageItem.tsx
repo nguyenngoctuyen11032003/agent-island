@@ -140,7 +140,7 @@ export const MessageItem = memo(function MessageItem({ m, lang, isLastUser, isLa
       {showModel && modelLabel && <div className="aix-model-tag">{fmt(t("assistant.answeredBy"), { m: modelLabel })}</div>}
       {m.thinking && <Thinking text={m.thinking} live={!!m.streaming && !body} />}
       {m.error && m.errorText && body && (
-        <div className="bubble assistant sens aix-partial">
+        <div className="bubble assistant sens aix-partial" data-md={body}>
           <Markdown text={body} copyLabel={t("assistant.copy")} copiedLabel={t("assistant.copied")} />
           <div className="sub" role="note">{t("assistant.partialCut")}</div>
         </div>
@@ -150,7 +150,7 @@ export const MessageItem = memo(function MessageItem({ m, lang, isLastUser, isLa
       ) : waitingFirst ? (
         <div className="aix-skel" role="status" aria-label={t("assistant.waitingFirst")}><i /><i /><i /></div>
       ) : (
-        <div className="bubble assistant sens">
+        <div className="bubble assistant sens" data-md={body}>
           {body && <Markdown text={body} copyLabel={t("assistant.copy")} copiedLabel={t("assistant.copied")} />}
           {m.streaming && <span className="aix-caret" aria-hidden="true" />}
         </div>

@@ -172,8 +172,8 @@ export function createOrbWindowController(deps: OrbWindowDeps): OrbWindowControl
       const base = anchorBounds(a, d, size);
       const cr = chat ? chatRect(base, d.workArea, chat) : null;
       const to = cr ? cr.rect : base;
-      // Trượt với bố cục cũ (quả cầu đứng yên trong cửa sổ), tới nơi mới đổi phía khung chữ nếu cần.
-      const glide = chat ? chatWindow(base, chat, from.height) : base;
+      // Trượt với bố cục cũ (quả cầu đứng yên trong cửa sổ), tới nơi mới đổi phía khung chữ nếu cần. Ngang: nhắm đúng chỗ đã dịch khỏi mép, kẻo quả cầu nhảy sau cú trượt.
+      const glide = cr ? { ...chatWindow(base, chat!, from.height), x: cr.rect.x } : base;
       cur = a;
       const n = Math.max(1, Math.round(snapMs / frameMs));
       const frames = snapFrames(from, glide, n);

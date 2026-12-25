@@ -27,7 +27,7 @@ export function LiveView({ idleSeconds = null, perms = null, voice, phase, level
   idleSeconds?: number | null;
   /** Hộp quyền đang chờ (PermQueue): vẫn hiện ngay trên màn Live, KHÔNG ngắt âm thanh, không bao giờ tự duyệt. */
   perms?: ReactNode;
-  voice: VoiceStatus | null; phase: LivePhase; /** Mức mic cố định (harness); app dùng `levelSource`. */ level?: number; levelSource?: LevelSource; micFailed?: boolean; caption: { you: string; ai: string }; canSpeak: boolean; ttsLoading: number | null; barge: boolean;
+  voice: VoiceStatus | null; phase: LivePhase; /** Mức mic cố định (harness); app dùng `levelSource`. */ level?: number; levelSource?: LevelSource; micFailed?: boolean; caption: { you: string; ai: string; md?: string }; canSpeak: boolean; ttsLoading: number | null; barge: boolean;
   last: ChatMessage | undefined; lang: Lang; onOrb(): void; onEnd(): void; onDecide(m: ChatMessage, i: number, d: "confirm" | "dismiss"): void;
 }) {
   const t = useT();
@@ -63,7 +63,7 @@ export function LiveView({ idleSeconds = null, perms = null, voice, phase, level
           <div className="aix-live-feed sens" ref={feedRef} onScroll={onFeedScroll} hidden={!hasFeed}>
             {perms && <div className="aix-live-perms" role="region" aria-label={t("assistant.livePerm")}><div className="sub">{t("assistant.livePerm")}</div>{perms}</div>}
             {caption.you && <div className="aix-lv-you">{caption.you}</div>}
-            {caption.ai && <div className="aix-lv-ai">{caption.ai}</div>}
+            {caption.ai && <div className="aix-lv-ai" data-md={caption.md ?? caption.ai}>{caption.ai}</div>}
             {warn && ttsLoading !== null && <div className="ai-warn">{t("assistant.ttsLoading")} {ttsLoading}%</div>}
             {warn && ttsLoading === null && <div className="ai-warn">{t("assistant.noTts")} <button type="button" className="link" onClick={() => void window.island.invoke("app:settings", "#voice")}>{t("assistant.getVoice")}</button></div>}
             {pending && last && (

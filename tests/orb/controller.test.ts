@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { ORB_CHAT_H, ORB_CHAT_W, ORB_EDGES, ORB_WINDOW, orbBoxOf, orbCenter, type OrbRect } from "../../src/core/orb-geometry";
+import { ORB_CHAT_EDGE, ORB_CHAT_H, ORB_CHAT_W, ORB_EDGES, ORB_WINDOW, orbBoxOf, orbCenter, type OrbRect } from "../../src/core/orb-geometry";
 import { createPlacementController, type DisplayLike, type PlaceConfig, type ScreenLike } from "../../src/main/placement/controller";
 import { createOrbWindowController, toOrbDisplays, type OrbDisplayLike, type OrbScreenLike, type OrbWindowLike } from "../../src/main/placement/orb";
 
@@ -271,6 +271,13 @@ describe("bóng trò chuyện (enter chat)", () => {
   const NEG: OrbDisplayLike = { id: 3, bounds: { x: -1920, y: -200, width: 1920, height: 1080 }, workArea: { x: -1920, y: -200, width: 1920, height: 1040 }, scaleFactor: 1.5 };
   const SMALL: OrbDisplayLike = { id: 4, bounds: { x: 0, y: 0, width: 1097, height: 617 }, workArea: { x: 0, y: 0, width: 1097, height: 577 }, scaleFactor: 1.75 };
   const half = ORB_CHAT_W / 2, near = ORB_WINDOW / 2;
+  /** Quả cầu lúc trò chuyện = quả cầu thường, riêng chiều ngang cách mép ít nhất ORB_CHAT_EDGE (dịch theo bội của 4). */
+  const inward = (plain: OrbRect, d: OrbDisplayLike, got: OrbRect) => {
+    const wa = d.workArea, cx = plain.x + plain.width / 2, want = Math.min(Math.max(cx, wa.x + ORB_CHAT_EDGE), wa.x + wa.width - ORB_CHAT_EDGE);
+    expect(Math.abs(got.x + got.width / 2 - want), `x ${got.x}`).toBeLessThan(4);
+    expect((got.x - plain.x) % 4).toBeCloseTo(0, 6);
+    near1({ ...got, x: plain.x }, plain);
+  };
   type S = ReturnType<typeof setup>;
   /** Hộp quả cầu trên màn hình, suy từ cửa sổ thật và phía khung chữ hiện tại. */
   const orbNow = (s: S) => orbBoxOf(s.w.bounds(), s.c.chatSide);
@@ -293,11 +300,11 @@ describe("bóng trò chuyện (enter chat)", () => {
     expect(c.chatSide).toBeNull();
     expect(restoreIsland).toHaveBeenCalled();
   });
-  it("mọi cạnh, mọi màn hình (125/150/175%, gốc âm): Orb ở chế độ chat đứng đúng chỗ của Orb thường", () => {
+  it("mọi cạnh, mọi màn hình (125/150/175%, gốc âm): Orb ở chế độ chat đứng đúng chỗ của Orb thường, chỉ dịch khỏi mép trái/phải", () => {
     for (const d of [D1, D2, NEG, SMALL]) for (const edge of ORB_EDGES) for (const t of [0, 0.3, 0.5, 1]) {
       const a = setup({ displays: [d] }), b = setup({ displays: [d] });
       a.c.enter({ edge, t }); b.c.enter({ edge, t }, { chat: true });
-      near1(orbNow(b), a.w.bounds());
+      inward(a.w.bounds(), d, orbNow(b));
       if (edge === "bottom") expect(b.c.chatSide).toBe("above");
       if (edge === "top") expect(b.c.chatSide).toBe("below");
     }
@@ -319,11 +326,11 @@ describe("bóng trò chuyện (enter chat)", () => {
     expect(orbCenter(orbNow(s))).toEqual({ x: 200, y: 400 }); // tâm quả cầu đúng dưới con trỏ
     const d = s.c.drop();
     // Tâm Orb cách mép trái 200, mép trên 400 → mép trái. (Tâm CỬA SỔ ở y = 500, cũng trái nhưng t khác.)
-    expect(d).toMatchObject({ ok: true, anchor: { edge: "left", display: 1 }, side: "below", room: { left: near, right: half } });
+    expect(d).toMatchObject({ ok: true, anchor: { edge: "left", display: 1 }, side: "below", room: { left: ORB_CHAT_EDGE, right: half } });
     expect(d.ok && d.anchor.t).toBeCloseTo((400 - near) / (824 - ORB_WINDOW), 3);
     s.tm.tick(20);
     expect(d.ok && d.bounds).toEqual(s.w.bounds());
-    expect(orbNow(s)).toMatchObject({ x: 0, width: ORB_WINDOW, height: ORB_WINDOW });
+    expect(orbNow(s)).toMatchObject({ x: ORB_CHAT_EDGE - near, width: ORB_WINDOW, height: ORB_WINDOW });
     expect(s.tm.count).toBe(0);
   });
   it("kéo tới được sát MỌI mép màn hình rồi thả thì neo đúng cạnh đó, y như Orb thường (kể cả gốc âm, 175%)", () => {
@@ -344,10 +351,10 @@ describe("bóng trò chuyện (enter chat)", () => {
       expect(r.ok && r.anchor).toEqual(p.ok && p.anchor);
       chat.tm.tick(20); plain.tm.tick(20);
       const f = orbNow(chat);
-      near1(f, plain.w.bounds());
+      inward(plain.w.bounds(), d, f);
       const end = { top: f.y - wa.y, bottom: wa.y + wa.height - (f.y + f.height), left: f.x - wa.x, right: wa.x + wa.width - (f.x + f.width) }[edge];
       expect(end, at).toBeGreaterThanOrEqual(-1e-6);
-      expect(end, at).toBeLessThan(1); // nhiều nhất một điểm ảnh vật lý do làm tròn
+      if (edge === "top" || edge === "bottom") expect(end, at).toBeLessThan(1); // nhiều nhất một điểm ảnh vật lý do làm tròn
     }
   });
   it("thả xuống đáy: trượt với bố cục cũ (quả cầu tiến đều về đích), chỉ lần đặt cuối mới lật khung chữ lên trên", () => {
@@ -367,6 +374,22 @@ describe("bóng trò chuyện (enter chat)", () => {
     expect(last.y).toBe(824 - ORB_WINDOW);
     expect(Math.abs(prev - last.y)).toBeLessThanOrEqual(1); // lật bố cục mà quả cầu không nhúc nhích
     expect(s.tm.count).toBe(0);
+  });
+  it("thả vào góc: neo đã lưu là góc đó, cửa sổ đứng đúng chỗ khung trượt cuối (quả cầu không nhảy sau cú trượt)", () => {
+    const s = setup({ displays: [D1] });
+    s.c.enter(undefined, { chat: true });
+    drag(s, { x: 0, y: 0 });
+    const n0 = s.w.setBounds.mock.calls.length;
+    const r = s.c.drop();
+    expect(r.ok && r.anchor.t).toBe(0);
+    s.tm.tick(20);
+    const calls = s.w.setBounds.mock.calls.slice(n0).map((c) => c[0] as OrbRect);
+    expect(calls.length).toBeGreaterThan(2);
+    expect(calls.at(-1)!.x).toBe(calls.at(-2)!.x);
+    expect(s.w.bounds().x).toBe(calls.at(-1)!.x);
+    // Đóng bóng: quả cầu về đúng góc.
+    expect(s.c.enter(r.ok ? r.anchor : undefined)).toMatchObject({ ok: true });
+    expect(s.w.bounds()).toMatchObject({ x: 0, y: 0 });
   });
   it("thả ở giữa mép trái: giữ phía khung chữ đang có khi còn đủ chỗ (không lật qua lật lại)", () => {
     for (const [from, side] of [["top", "below"], ["bottom", "above"]] as const) {
@@ -392,7 +415,7 @@ describe("bóng trò chuyện (enter chat)", () => {
     expect(small.height).toBeLessThan(ORB_CHAT_H); // màn hình thấp: co lại cho vừa, không tràn
     expect(small.y + small.height).toBeLessThanOrEqual(SMALL.workArea.height + 1e-6);
     expect(s.c.chatSide).toBe("above");
-    expect(orbNow(s).x).toBeCloseTo(0, 6);
+    expect(orbNow(s).x).toBeCloseTo(ORB_CHAT_EDGE - near, 6);
     expect(s.w.bounds().y).toBeGreaterThanOrEqual(0);
   });
 

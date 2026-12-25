@@ -1,7 +1,7 @@
 /*
  * Cụm trò chuyện quanh Orb (bóng trò chuyện với AI). Lớp có tiền tố `ocb-`. Màu CHỈ từ token (--ai-*, --accent/--accent2 của chủ đề).
  * Cửa sổ orb ở chế độ chat là ORB_CHAT_W × ORB_CHAT_H (core/orb-geometry.ts), Orb ở giữa cạnh trên (data-side="below") hoặc cạnh dưới ("above").
- * Xếp dọc: Orb → thanh (đang điều khiển máy: viên dừng) → khung chữ. Sát mép màn hình thì viên và khung dịch vào vừa đủ (--ocb-l/--ocb-r: khoảng nhìn thấy được từ tâm Orb).
+ * Xếp dọc: Orb → thanh (đang điều khiển máy: viên dừng) → khung chữ. Sát mép màn hình thì main dịch cả quả cầu vào (chatRect); --ocb-l/--ocb-r (khoảng nhìn thấy được từ tâm Orb) chỉ còn để thu hẹp khung trên màn hình hẹp.
  * Chỉ chuyển tiếp opacity/transform (không @keyframes, không vòng lặp): ẩn thì không tốn CPU. Giảm chuyển động: chỉ opacity, ngắn hơn.
  */
 .sorb-root[data-chat="true"][data-side="below"] { inset: 0 auto auto calc(50% - var(--sorb-win) / 2); width: var(--sorb-win); height: var(--sorb-win); }
@@ -13,8 +13,6 @@
   --ocb-fade: 200ms;
   --ocb-shift: calc(var(--ai-sp-2) * -1);
   --ocb-pill-h: calc(var(--ai-hit-sm) * 0.94);
-  /* Dịch ngang để phần tử (đang căn giữa Orb) không lọt ra ngoài mép màn hình; 50% = nửa bề rộng của chính nó. */
-  --ocb-nudge: calc(max(0px, 50% + var(--ai-sp-3) - var(--ocb-l, 260px)) + min(0px, var(--ocb-r, 260px) - 50% - var(--ai-sp-3)));
   /* Bề ngang lớn nhất của khung chữ: 338px, hẹp lại khi quả cầu ở sát mép. */
   --ocb-max: min(338px, var(--ocb-l, 260px) + var(--ocb-r, 260px) - var(--ai-sp-6));
   position: fixed;
@@ -23,7 +21,7 @@
   flex-direction: column;
   align-items: center;
   gap: var(--ai-sp-2);
-  padding-top: calc(var(--ocb-win) - var(--ai-sp-3));
+  padding: calc(var(--ocb-win) - var(--ai-sp-3)) 0 var(--ai-sp-3);
   box-sizing: border-box;
   pointer-events: none;
   opacity: 0;
@@ -34,7 +32,7 @@
   font-family: var(--ai-font);
   color: var(--ai-fg);
 }
-.ocb[data-side="above"] { flex-direction: column-reverse; padding: 0 0 calc(var(--ocb-win) - var(--ai-sp-3)); --ocb-shift: var(--ai-sp-2); }
+.ocb[data-side="above"] { flex-direction: column-reverse; padding: var(--ai-sp-3) 0 calc(var(--ocb-win) - var(--ai-sp-3)); --ocb-shift: var(--ai-sp-2); }
 .ocb[data-shown="true"] { opacity: 1; visibility: visible; transform: none; transition-delay: 0s, 0s, 0s; }
 .ocb[data-status="error"], .ocb[data-who="error"] { --ocb-tone: var(--ai-danger); }
 
@@ -52,13 +50,12 @@
   border: var(--ai-stroke) solid var(--ai-line-strong);
   background: var(--ai-surface-3);
   box-shadow: var(--ai-shadow-1);
-  transform: translateX(var(--ocb-nudge));
 }
 .ocb-pill:has(> span.ocb-stop) { padding-right: calc(var(--ai-sp-1) * 1.25); }
 /* Đang điều khiển máy: CẢ viên là một nút dừng (cùng hình dạng, thêm trạng thái rê/nhấn/focus). */
 button.ocb-pill { margin: 0; font: inherit; color: inherit; cursor: pointer; transition: background-color var(--ai-dur-fast) var(--ai-ease-out); }
 button.ocb-pill:hover { background: var(--ai-surface-hover); }
-button.ocb-pill:active { transform: translateX(var(--ocb-nudge)) scale(var(--ai-press-scale)); }
+button.ocb-pill:active { transform: scale(var(--ai-press-scale)); }
 button.ocb-pill:focus-visible { outline: var(--ai-focus-width) solid var(--ai-focus); outline-offset: var(--ai-focus-offset); }
 .ocb-head { display: flex; align-items: center; gap: var(--ai-sp-2); min-width: 0; }
 .ocb-dot { flex: none; width: var(--ai-sp-2); height: var(--ai-sp-2); border-radius: 50%; background: var(--ocb-tone); }
@@ -123,7 +120,9 @@ button.ocb-pill:focus-visible { outline: var(--ai-focus-width) solid var(--ai-fo
 .ocb-x:focus-visible { outline: var(--ai-focus-width) solid var(--ai-focus); outline-offset: var(--ai-focus-offset); }
 
 /* ---- khung chữ ---- */
-.ocb-slot { min-height: 0; max-width: var(--ocb-max); transform: translateX(var(--ocb-nudge)); padding-top: var(--ai-sp-1); }
+/* Khung cao tối đa tới đáy cửa sổ: chỉ phần chữ (hay nội dung thẻ duyệt) cuộn. */
+.ocb-slot, .ocb-card { display: flex; flex-direction: column; min-height: 0; }
+.ocb-slot { max-width: var(--ocb-max); padding-top: var(--ai-sp-1); }
 .ocb[data-side="above"] .ocb-slot { padding: 0 0 var(--ai-sp-1); }
 .ocb-card {
   position: relative;
@@ -140,26 +139,34 @@ button.ocb-pill:focus-visible { outline: var(--ai-focus-width) solid var(--ai-fo
 }
 .ocb-slot[data-card="true"] .ocb-card { opacity: 1; visibility: inherit; transform: none; transition-delay: 0s, 0s, 0s; }
 .ocb-card[data-wide="true"] { width: var(--ocb-max); }
-/* Quá 5 dòng: đẩy phần đầu lên khỏi khung (đang nói tới đâu thấy tới đó), luôn cắt đúng ranh giới dòng. */
-.ocb-scroll { --ocb-line: calc(var(--ai-fs-title) * 1.07 * var(--ai-text-scale) * 1.45); max-height: round(down, 126px, var(--ocb-line)); display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden; }
-.ocb-scroll[data-clip="true"] { mask-image: linear-gradient(to bottom, color-mix(in srgb, var(--ai-fg) 25%, transparent), var(--ai-fg) calc(var(--ocb-line) * 0.9)); }
+/* Câu trả lời dài hơn khung: cửa sổ orb xuyên chuột nên khung phải bắt chuột thì mới lăn được. */
+.ocb[data-shown="true"] .ocb-card[data-hit] { pointer-events: auto; }
+/* Câu trả lời dài: cuộn trong khung, đọc được từ đầu (OrbBubble bám cuối khi chữ đang chảy tới). */
+.ocb-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--ai-line-strong) transparent; }
 .ocb-text {
-  flex: none;
   margin: 0;
   max-width: calc(var(--ocb-max) - var(--ai-sp-4) * 2 - var(--ai-stroke) * 2);
-  font-size: calc(var(--ai-fs-title) * 1.07 * var(--ai-text-scale));
-  font-weight: var(--ai-fw-medium);
-  line-height: var(--ocb-line);
+  font-size: calc(var(--ai-fs-body) * 1.08 * var(--ai-text-scale));
+  font-weight: var(--ai-fw-regular);
+  line-height: 1.55;
+  text-align: left;
   color: var(--ai-fg);
   overflow-wrap: anywhere;
 }
-.ocb-line { display: block; }
-/* Chữ đã đứng yên: không để một từ lẻ loi ở dòng cuối (lúc chữ còn chảy thì không, kẻo từ nhảy dòng qua lại). */
-.ocb-text[data-still="true"] { text-wrap: pretty; }
+/* Markdown trong khung hẹp: đoạn và danh sách cách nhau vừa đủ, không thanh sao chép, mã tự xuống dòng. */
+.ocb-text strong { font-weight: var(--ai-fw-semibold); }
+.ocb-text .md p, .ocb-text .md ul, .ocb-text .md ol { margin: 0 0 .5em; }
+.ocb-text .md > :last-child { margin-bottom: 0; }
+.ocb-text .md ul, .ocb-text .md ol { padding-left: 1.3em; }
+.ocb-text .md h3, .ocb-text .md h4, .ocb-text .md h5 { font-size: 1em; margin: .6em 0 .25em; }
+.ocb-text .md-code-bar { display: none; }
+.ocb-text .md pre { margin: 0 0 .5em; white-space: pre-wrap; }
+.ocb-text .md pre code { white-space: pre-wrap; }
+.ocb-text .md table { width: 100%; font-size: .9em; }
 /* Chỉ cho trình đọc màn hình: viên trạng thái và độ đậm của chữ đã cho thấy ai đang nói. */
 .ocb-who { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.ocb[data-who="you"] .ocb-text { color: var(--ai-fg-soft); font-weight: var(--ai-fw-regular); text-wrap: balance; }
-.ocb[data-who="error"] .ocb-text, .ocb[data-who="note"] .ocb-text { color: var(--ai-fg-soft); font-size: calc(var(--ai-fs-body) * 1.08 * var(--ai-text-scale)); text-wrap: balance; }
+.ocb[data-who="you"] .ocb-text { color: var(--ai-fg-soft); text-wrap: balance; }
+.ocb[data-who="error"] .ocb-text, .ocb[data-who="note"] .ocb-text { color: var(--ai-fg-soft); text-align: center; text-wrap: balance; }
 
 /* Xác nhận quyền ngay trên bong bóng (cửa sổ orb xuyên chuột: App bật bắt chuột khi con trỏ nằm trên khối này). */
 .ocb[data-shown="true"] .ocb-perm { pointer-events: auto; }
@@ -176,9 +183,6 @@ button.ocb-pill:focus-visible { outline: var(--ai-focus-width) solid var(--ai-fo
 .ocb-btn:disabled { opacity: var(--ai-disabled-opacity); cursor: default; }
 
 /* Thẻ duyệt việc rủi ro cao của Điều khiển máy: cùng khối xác nhận, cao tối đa tới đáy cửa sổ; chỉ phần nội dung cuộn, không cắt chữ, hàng nút đứng yên. */
-.ocb[data-ask="true"] { padding-bottom: var(--ai-sp-3); }
-.ocb[data-ask="true"][data-side="above"] { padding: var(--ai-sp-3) 0 calc(var(--ocb-win) - var(--ai-sp-3)); }
-.ocb[data-ask="true"] :is(.ocb-slot, .ocb-card) { display: flex; flex-direction: column; min-height: 0; }
 .ocb[data-shown="true"] .ocb-ask { display: flex; flex-direction: column; gap: var(--ai-sp-1); min-height: 0; }
 .ocb-ask p, .ocb-ask ol { margin: 0; }
 .ocb-ask-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--ai-sp-2); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); font-weight: var(--ai-fw-medium); color: var(--ai-fg-muted); }

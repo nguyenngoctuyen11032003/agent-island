@@ -57,7 +57,7 @@ export interface PartsEnv {
   agentsEnabled: boolean;
   /** Trả khối <untrusted_data kind="agent_status"> đã đóng khung. Chỉ gọi khi nguồn bật. */
   agents(): string;
-  /** Nếu có: chỉ kèm trạng thái agent khi câu hỏi (hoặc 2 tin gần nhất) khớp mẫu này — khỏi tốn token ở mọi tin. Thiếu = luôn kèm. */
+  /** Nếu có: chỉ kèm trạng thái agent khi câu hỏi (hoặc tin liền trước, xem agentsRelevant) khớp mẫu này — khỏi tốn token ở mọi tin. Thiếu = luôn kèm. */
   agentsHint?: RegExp;
   /** Module Lịch đang bật. */
   calendarEnabled: boolean;
@@ -111,12 +111,19 @@ export function buildParts(env: PartsEnv, o: PartsInput): OutgoingParts {
   return parts;
 }
 
-/** Hỏi tiếp ("còn cái kia thì sao?") vẫn tính liên quan nếu 2 tin gần nhất đang nói về agent. */
+/** Dấu hiệu câu hỏi nối tiếp câu trả lời trước ("mở nó đi", "còn cái kia?"). */
+const FOLLOW_UP = /(?<![\p{L}])(?:nó|đó|kia|còn|thế|vậy|mở|cái (?:nào|đầu|thứ)|it|that|one)(?![\p{L}])/iu;
+
+/**
+ * Hỏi tiếp vẫn tính liên quan nếu tin người dùng gần nhất nói về agent. Câu trả lời của trợ lý chỉ được tính khi câu mới
+ * là câu nối tiếp: nếu không, một lần lỡ nhắc tới phiên sẽ kéo bảng trạng thái theo mọi lượt sau.
+ */
 export function agentsRelevant(env: Pick<PartsEnv, "agentsHint">, question: string, past?: PartsInput["past"]): boolean {
   const h = env.agentsHint;
   if (!h) return true;
   if (h.test(question)) return true;
-  return (past ?? []).slice(-2).some((m) => h.test(m.content.slice(0, 600)));
+  const last = (role: "user" | "assistant") => [...(past ?? [])].reverse().find((m) => m.role === role)?.content.slice(0, 600) ?? "";
+  return h.test(last("user")) || (FOLLOW_UP.test(question) && h.test(last("assistant")));
 }
 
 function safeList(s: InboxContextSource) {

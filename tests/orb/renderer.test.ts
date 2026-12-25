@@ -63,6 +63,21 @@ describe("đầu dò hoạt động trợ lý (cầu nối giữ nghe/nói khi t
     const a = readAssistantActivity(root({ ".ai-live": el("ai-live"), '.ai-thread[aria-busy="true"]': el("ai-thread"), ".aix-sphere": el("aix-sphere") }));
     expect(a.assistant).toBe("thinking");
   });
+  it("câu trả lời: data-md (markdown thô) thắng textContent, giữ xuống dòng, không cắt phần đầu", () => {
+    const md = `Đoạn một.\n\n- mục\n\n${"dài ".repeat(400)}`;
+    const node = (attrs: Record<string, string>): ProbeEl => ({ textContent: "Đoạn một.mục", getAttribute: (k) => attrs[k] ?? null });
+    const live = (n: ProbeEl) => readAssistantActivity(root({ ".ai-live": el("ai-live"), ".aix-lv-ai": n })).ai;
+    expect(live(node({ "data-md": md }))).toBe(md.trim());
+    expect(live(node({}))).toBe("Đoạn một.mục");
+    const typed = readAssistantActivity({ querySelector: () => null, querySelectorAll: (sel) => (sel.includes(".bubble.assistant") ? [node({ "data-md": md })] : []) });
+    expect(typed.reply).toBe(md.trim());
+    expect(typed.reply.startsWith("Đoạn một.\n\n")).toBe(true);
+  });
+  it("giao diện trợ lý gắn data-md cho câu trả lời và đầu dò theo dõi thuộc tính đó", () => {
+    expect(read("src/renderer/assistant/LiveView.tsx")).toContain("data-md={caption.md ?? caption.ai}");
+    expect(read("src/renderer/assistant/MessageItem.tsx")).toContain("data-md={body}");
+    expect(read("src/renderer/orb/activity.ts")).toMatch(/attributeFilter: \[[^\]]*"data-md"/);
+  });
   it("levelFromVar: 1→0, 1.5→1, kẹp, rác→0", () => {
     expect([levelFromVar("1"), levelFromVar("1.5"), levelFromVar("9"), levelFromVar("0.2"), levelFromVar("abc"), levelFromVar(null), levelFromVar("")]).toEqual([0, 1, 1, 0, 0, 0, 0]);
   });
@@ -151,7 +166,7 @@ describe("overBubble: phần bấm được của cụm trò chuyện (chữ th�
   it("OrbBubble phát đúng data-shown, data-side; nút có data-hit, khung chữ thì không", () => {
     const oc = {
       open: true, on: true, closing: false, mode: "live", control: "idle", status: "speaking", caption: { who: "ai", text: "Xin chào bạn. Mình nghe đây." }, captionShown: true, canEnd: true, tip: "",
-      live: true, mic() {}, toggle() {}, close() {}, interrupt() {}, end() {}, dismiss() {}, release() {}, handleEnd: () => false, submit: async () => true,
+      live: true, mic() {}, toggle() {}, close() {}, interrupt() {}, end() {}, dismiss() {}, hold() {}, release() {}, handleEnd: () => false, submit: async () => true,
     } as OrbChatCtl;
     const html = (o: Partial<OrbChatCtl> = {}) => renderToStaticMarkup(createElement(OrbBubble, { oc: { ...oc, ...o }, spot: { side: "above", room: { left: 52, right: 260 } } }));
     const h = html();
@@ -169,13 +184,25 @@ describe("overBubble: phần bấm được của cụm trò chuyện (chữ th�
 
   const oc = (o: Partial<OrbChatCtl> = {}): OrbChatCtl => ({
     open: true, on: true, closing: false, mode: "live", control: "idle", status: "idle", caption: null, captionShown: false, canEnd: true, tip: "", live: false, mic() {},
-    toggle() {}, close() {}, interrupt() {}, end() {}, dismiss() {}, release() {}, handleEnd: () => false, submit: async () => true, ...o,
+    toggle() {}, close() {}, interrupt() {}, end() {}, dismiss() {}, hold() {}, release() {}, handleEnd: () => false, submit: async () => true, ...o,
   });
   const spot = { side: "below", room: { left: 260, right: 260 } } as const;
   const bubble = (o: Partial<OrbChatCtl>, extra: Record<string, unknown> = {}) => renderToStaticMarkup(createElement(OrbBubble, { oc: oc(o), spot, ...extra }));
   const buttons = (h: string) => (h.match(/<button[^>]*>/g) ?? []).map((b) => /class="([^"]*)"/.exec(b)![1]);
   const caption = { who: "ai", text: "Mình đang mở Zalo." } as const;
 
+  it("câu trả lời nhiều đoạn dựng thành đoạn và danh sách, khung rộng cố định; ngắn thì ôm chữ; lời bạn là chữ thường", () => {
+    const h = bubble({ caption: { who: "ai", text: "Đoạn một.\n\nĐoạn **hai**.\n\n- mục A\n- mục B" }, captionShown: true });
+    expect(h.match(/<p>/g)).toHaveLength(2);
+    expect(h.match(/<li>/g)).toHaveLength(2);
+    expect(h).toContain("<strong>");
+    expect(h).toContain('data-wide="true"');
+    expect(h).toContain("ocb-x ocb-hide"); // khung rộng vẫn ẩn được
+    expect(bubble({ caption, captionShown: true })).toContain('data-wide="false"');
+    const you = bubble({ caption: { who: "you", text: "- không phải danh sách" }, captionShown: true });
+    expect(you).toContain('<span class="ocb-plain">- không phải danh sách</span>');
+    expect(you).not.toContain("<li>");
+  });
   it("thanh: nhãn bấm để gõ, nút mic; nút dừng chỉ có khi đang nghĩ / nói", () => {
     for (const status of ["thinking", "speaking"] as const) expect(buttons(bubble({ status, canEnd: false })), status).toEqual(["ocb-label", "ocb-bar-btn ocb-mic", "ocb-bar-btn ocb-stop"]);
     for (const status of ["listening", "idle", "error"] as const) expect(buttons(bubble({ status, canEnd: false })), status).toEqual(["ocb-label", "ocb-bar-btn ocb-mic"]);
