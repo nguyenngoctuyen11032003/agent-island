@@ -92,7 +92,7 @@ Trên Windows, Codex chạy hook qua PowerShell. Hook ghi vào `hooks.json` có 
 - **Dock** chỉ hiện tab khi có lý do: module đang bật, có dữ liệu. Sắp xếp và ẩn tab ở Cài đặt (mục "Tab trên island").
 - **Lịch sử 24 giờ:** mục "Lịch sử" trong danh sách, có nút xoá.
 
-**Hiệu ứng Venom.** Bật ở Cài đặt › Giao diện (mặc định tắt): đưa chuột lại gần viên thuốc thu nhỏ hoặc quả cầu trợ lý, những sợi nhớt đen vươn ra đón con trỏ. Sợi không chặn chuột. Nó tự tắt khi bạn giảm chuyển động, tiết kiệm pin, dùng tương phản cao, xem toàn màn hình, chơi game hoặc khi trợ lý đang điều khiển máy. Bật hiệu ứng làm app tốn thêm CPU trong lúc sợi đang động.
+**Hiệu ứng Venom.** Bật ở Cài đặt › Giao diện (mặc định tắt): đưa chuột lại gần bóng nói nhỏ, viên thuốc thu nhỏ hoặc quả cầu trợ lý, những sợi nhớt đen vươn ra đón con trỏ. Sợi không chặn chuột. Nó tự tắt khi bạn giảm chuyển động, tiết kiệm pin, dùng tương phản cao, xem toàn màn hình, chơi game hoặc khi trợ lý đang điều khiển máy. Bật hiệu ứng làm app tốn thêm CPU trong lúc sợi đang động.
 
 ## Không bỏ lỡ tin quan trọng
 

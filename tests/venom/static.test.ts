@@ -43,6 +43,11 @@ describe("nét vẽ venom", () => {
 });
 
 describe("đảo báo thân", () => {
+  it("bóng nói nhỏ: sợi mọc từ viên .mb-pill, tránh thẻ và câu trả lời", () => {
+    const h = read("src/renderer/venom/useVenomBody.ts");
+    for (const c of [".mb-pill", ".mb-card", ".mb-say"]) expect(h).toContain(c);
+    expect(read("src/renderer/App.tsx")).toMatch(/mini: mini && orb\.view\.windowed && orb\.view\.orbShown/);
+  });
   it("App.tsx gọi useVenomBody đúng một lần và đọc công tắc venom", () => {
     const a = read("src/renderer/App.tsx");
     expect(a.match(/useVenomBody\(/g)).toHaveLength(1);

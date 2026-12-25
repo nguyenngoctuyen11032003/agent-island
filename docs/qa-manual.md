@@ -361,6 +361,7 @@ npx electron . --user-data-dir="$env:TEMP\ai-qa-userdata" --remote-debugging-por
 10. Giảm chuyển động, tiết kiệm pin, toàn màn hình, trò chơi: không có sợi.
 11. Tắt công tắc khi sợi đang bám: sợi biến mất. Mở lại app với công tắc bật: hiệu ứng chạy ngay.
 12. Kính mờ bật/tắt, có bìa nhạc: màu sợi khớp nền thân.
+13. Bóng nói nhỏ: sợi mọc từ viên; nút mic, ô gõ và thẻ quyền bấm như cũ; sợi không đè lên câu trả lời.
 
 (dán kết quả …)
 
