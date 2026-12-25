@@ -50,7 +50,7 @@ export function createVenomController(env: VenomEnv): VenomController {
   // báo cáo ở toạ độ trong cửa sổ đảo; cảnh ở toạ độ trong cửa sổ phủ
   const sceneOf = (r: VenomReport, active: boolean): VenomScene => {
     const dx = (placedFor?.x ?? 0) - origin.x, dy = (placedFor?.y ?? 0) - origin.y;
-    return { kind: r.kind, color: r.color, active, bodies: r.bodies.map((b) => shift(b, dx, dy)), avoid: r.avoid.map((a) => shift(a, dx, dy)) };
+    return { color: r.color, active, bodies: r.bodies.map((b) => shift(b, dx, dy)), avoid: r.avoid.map((a) => shift(a, dx, dy)) };
   };
 
   const forget = () => { sent = null; parked = 0; };

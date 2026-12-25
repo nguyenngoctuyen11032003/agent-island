@@ -6,6 +6,14 @@
 
 ## [Chưa phát hành]
 
+### Thanh trạng thái dưới quả cầu, Venom mượt hơn (2026-12-25)
+
+- **Thanh trạng thái** nằm dưới quả cầu trợ lý.
+- **Venom** nhiều chi tiết hơn mà vẽ nhẹ hơn.
+- **Sửa lỗi chớp hình.**
+- **Liquid Glass mặc định tắt** ở bản cài mới; ai đã lưu lựa chọn thì giữ nguyên.
+- **Sửa nhịp vẽ quả cầu:** đứng nghỉ lâu không còn làm lúc nghe/nói bị kẹt ở 30 khung/giây.
+
 ### Bỏ bóng nói nhỏ, sửa lỗi Venom (2026-12-25)
 
 Theo yêu cầu của chủ máy. Kiểm bằng test tự động và trên app đã build.

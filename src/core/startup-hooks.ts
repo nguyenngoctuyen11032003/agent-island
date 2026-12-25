@@ -28,6 +28,8 @@ export interface DriftInput {
   /** Sự kiện bản này cài chạy nền (`async`). Thiếu = agent không hỗ trợ, không kiểm. */
   asyncEvents?: ReadonlySet<string>;
   permissionEvent: string;
+  /** Người dùng đã bật Allow/Deny trên island: thiếu hook xin quyền thì cảnh báo (không coi là lệch, không tự sửa). */
+  wantPermission?: boolean;
   /** Dấu hiệu nhận diện mục của Agent Island trong lệnh. */
   mark: string;
   scriptExists(path: string): boolean;
@@ -41,6 +43,8 @@ export interface HookDrift {
   reasons: DriftReason[];
   /** Đã có hook xin quyền (giữ nguyên khi sửa). */
   withPermission: boolean;
+  /** Đã bật Allow/Deny mà chưa có hook xin quyền: chỉ cảnh báo, người dùng tự bấm cài lại. */
+  missingPermission?: true;
   /** Đường dẫn hook.js đang được trỏ tới (khử trùng). */
   paths: string[];
   /** Dấu tay của đúng tình trạng lệch này: người dùng đã chọn "đừng hỏi lại" cho dấu tay nào thì chỉ hỏi lại khi dấu tay đổi. */
@@ -115,6 +119,7 @@ export function analyzeHooks(i: DriftInput): HookDrift {
   const list = [...reasons].sort();
   return {
     agent: i.agent, state: list.length ? "drift" : "ok", reasons: list, withPermission, paths,
+    ...(i.wantPermission && !withPermission && found.length > 0 ? { missingPermission: true as const } : {}),
     fingerprint: fnv1a(`${i.agent}|${list.join(",")}|${paths.map((p) => p.toLowerCase()).sort().join(",")}|${i.expectedCommand}`),
   };
 }

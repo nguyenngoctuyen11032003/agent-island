@@ -1,5 +1,6 @@
 import { readDesktopSessions } from "../../adapters/desktop";
 import { codexThreadNames } from "../../adapters/codex-titles";
+import { readCodexRollout } from "../../adapters/codex-discover";
 import { isInstalled, readSettings } from "../../cli/hooks-config";
 import { CLAUDE_SETTINGS } from "../paths";
 import { fragmentOf } from "../settings-fragments";
@@ -56,7 +57,11 @@ export async function endDeadCodexSessions() {
   if (codexSweeping || !modOn("agents")) return;
   codexSweeping = true;
   try {
-    const ids = await codexSessionsToEnd(store.all().map((s) => ({ ...s, lastEventAt: Math.max(s.lastEventAt, store.awakeSince) })), fragmentOf(ctx.settings, codexSettings).quietMin);
+    const sessions = store.all().map((s) => {
+      const r = s.source === "codex" && s.state !== "ended" && s.transcriptPath ? readCodexRollout(s.transcriptPath) : null;
+      return { ...s, lastEventAt: Math.max(s.lastEventAt, store.awakeSince), ...(r ? { transcriptMtime: r.mtime } : {}), openTool: !!r?.openTool || s.timeline.some((t) => t.open) };
+    });
+    const ids = await codexSessionsToEnd(sessions, fragmentOf(ctx.settings, codexSettings).quietMin);
     const now = Date.now();
     for (const id of ids) if (store.get(id)?.state !== "ended") store.apply({ sessionId: id, type: "session_end", ts: now, source: "codex", inferred: true });
   } catch (e) { log(`codex sweep: ${(e as Error).message}`); }

@@ -123,3 +123,17 @@ describe("driftNotice", () => {
     expect(driftNotice(d, "x", true).detail).not.toContain("/hooks");
   });
 });
+
+describe("thiếu hook xin quyền khi đã bật Allow/Deny", () => {
+  it("chỉ cảnh báo, không thành lệch (không bao giờ tự ghi vào hook của người dùng)", () => {
+    for (const d of [
+      analyzeHooks(claudeIn(addHooks({}, hookCommand(TARGET), false), { wantPermission: true })),
+      analyzeHooks(codexIn(addCodexHooks({}, TARGET, false), { wantPermission: true, expectedCommand: extractCommand() })),
+    ]) expect(d.missingPermission).toBe(true);
+    expect(analyzeHooks(claudeIn(addHooks({}, hookCommand(TARGET), false), { wantPermission: true })).state).toBe("ok");
+    expect(analyzeHooks(claudeIn(addHooks({}, hookCommand(TARGET), true), { wantPermission: true })).missingPermission).toBeUndefined();
+    expect(analyzeHooks(claudeIn(addHooks({}, hookCommand(TARGET), false))).missingPermission).toBeUndefined();
+    expect(analyzeHooks(claudeIn({}, { wantPermission: true })).missingPermission).toBeUndefined();
+  });
+});
+const extractCommand = () => codexHookCommand(TARGET, "win32");

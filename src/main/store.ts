@@ -1,4 +1,5 @@
 import { existsSync, rmSync, statSync } from "node:fs";
+import { newestTranscriptMtime } from "../adapters/claude-live";
 import { closeDenied, holdWaiting, reduce, resolveOne, resolvePermissionWait, shiftClock, tick, type HeldPermission } from "../core/reducer";
 import { stalePermsFor } from "../core/notify-class";
 import { HISTORY_MS, type AgentEvent, type AgentSource, type Session } from "../core/types";
@@ -138,11 +139,11 @@ export class SessionStore {
   }
 
   /** Bổ sung thông tin từ adapter khác (desktop) mà không tạo sự kiện. */
-  patch(id: string, p: { source?: AgentSource; title?: string; cloudTurnAt?: number }) {
+  patch(id: string, p: { source?: AgentSource; title?: string; cloudTurnAt?: number; cloudSettledAt?: number; cloudPending?: boolean }) {
     const s = this.sessions.get(id);
     if (!s) return;
     const before = new Map(this.sessions);
-    this.sessions.set(id, { ...s, ...(p.source ? { source: p.source } : {}), ...(p.title ? { title: p.title } : {}), ...(p.cloudTurnAt ? { cloudTurnAt: p.cloudTurnAt } : {}) });
+    this.sessions.set(id, { ...s, ...(p.source ? { source: p.source } : {}), ...(p.title ? { title: p.title } : {}), ...(p.cloudTurnAt ? { cloudTurnAt: p.cloudTurnAt } : {}), ...(p.cloudSettledAt ? { cloudSettledAt: p.cloudSettledAt } : {}), ...(p.cloudPending !== undefined ? { cloudPending: p.cloudPending } : {}) });
     this.changed(before);
   }
 
@@ -208,6 +209,8 @@ export class SessionStore {
       let mtime: number | undefined;
       if (s.transcriptPath) {
         try { mtime = statSync(s.transcriptPath).mtimeMs; } catch { /* không đọc được */ }
+        // Phiên đang chạy mà transcript chính đứng yên: agent phụ / workflow có thể vẫn đang ghi.
+        if (mtime !== undefined && (s.state === "running" || s.state === "stale") && now - mtime > this.staleMs / 2) mtime = newestTranscriptMtime(s.transcriptPath, mtime);
       }
       // Phiên từ xa (WSL/SSH/container) mang PID của máy khác: không kiểm PID cục bộ.
       const n = tick(s, { now, staleMs: this.staleMs, pidAlive: s.pid && !s.envLabel && !s.pidSuspect ? this.pidAlive(s.pid) : undefined, transcriptMtime: mtime, ...(this.awakeSince ? { awakeSince: this.awakeSince } : {}) });

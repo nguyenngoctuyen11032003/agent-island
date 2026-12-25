@@ -603,7 +603,7 @@ input:placeholder-shown { text-overflow: ellipsis; } /* chữ gợi ý dài hơn
 .gicon { width: 32px; height: 32px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; flex: none;
   background: var(--m-fill); border: 1px solid var(--mirror-rim); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ai-fg-on-deny) 22%, transparent); }
 .banner { border-radius: 16px; border: 1px solid color-mix(in srgb, var(--wait) 30%, transparent); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ai-fg-on-deny) 12%, transparent); }
-.toast { border: 1px solid var(--mirror-rim); background: color-mix(in srgb, var(--bg) 92%, var(--ai-wash)); backdrop-filter: blur(16px) saturate(1.5); box-shadow: var(--m-shadow); border-radius: var(--ai-r-pill); }
+.toast { border: 1px solid var(--mirror-rim); background: color-mix(in srgb, var(--bg) 92%, var(--ai-wash)); box-shadow: var(--m-shadow); border-radius: var(--ai-r-pill); } /* nền đã đặc: làm mờ phía sau không thấy gì, chỉ tốn CPU */
 .empty { color: var(--mut); }
 
 /* Quyền: khối lệnh như khung code của ChatGPT */

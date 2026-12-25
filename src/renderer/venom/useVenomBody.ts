@@ -58,7 +58,7 @@ export function useVenomBody(refs: Refs, i: VenomBodyInput): void {
         flipping: !!box.parentElement?.hasAttribute("data-flip"),
         reduced: i.reduced, saving: i.saving, forcedColors: forced.matches, ghost: i.ghost, hidden: i.hidden || document.hidden, cuBusy: i.cuBusy,
       });
-      return { kind: "pill", bodies, color: color ?? "", avoid, eligible };
+      return { bodies, color: color ?? "", avoid, eligible };
     }
 
     function update() {
@@ -83,6 +83,8 @@ export function useVenomBody(refs: Refs, i: VenomBodyInput): void {
       late = window.setTimeout(() => { late = null; update(); }, THEME_MS);
     });
     if (refs.stage.current) theme.observe(refs.stage.current, { attributes: true, attributeFilter: ["style", "class"] });
+    // Đổi căn lề: thân dời chỗ trong cửa sổ mà không đổi cỡ, phải đo lại.
+    if (refs.stage.current) mo.observe(refs.stage.current, { attributes: true, attributeFilter: ["data-align"] });
     if (refs.bubble.current) mo.observe(refs.bubble.current, { attributes: true, attributeFilter: ["data-shown"] });
     window.addEventListener("resize", update);
     document.addEventListener("visibilitychange", update);

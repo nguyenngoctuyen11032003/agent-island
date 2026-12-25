@@ -1,6 +1,6 @@
 import type { DisplayInfo } from "../../core/m7-types";
 import {
-  DEFAULT_HOT_ZONE, DEFAULT_WINDOW, computePlacement, normalizePrefs, sameRect,
+  DEFAULT_HOT_ZONE, DEFAULT_WINDOW, computePlacement, normalizePrefs, resolveDisplay, sameRect,
   type DisplayChoice, type HotZoneSize, type PlaceDisplay, type PlacementPrefs, type PlaceRect, type PlaceResult, type WindowSize,
 } from "../../core/placement";
 
@@ -107,6 +107,8 @@ export interface ControllerDeps {
   hold?(): boolean;
   /** Khi `hold()` đang chặn mà màn hình/cài đặt đổi: để orb tự đặt lại theo neo của nó. */
   onHeld?(): void;
+  /** Chọn "màn hình có chuột": false = đừng dời lúc này (island đang bung). */
+  canFollow?(): boolean;
 }
 
 export interface PlacementController {
@@ -114,6 +116,10 @@ export interface PlacementController {
   refresh(): PlaceResult | null;
   /** Lên lịch áp (debounce): gọi từ sự kiện màn hình / lưu cài đặt. */
   schedule(): void;
+  /** Màn hình đổi / máy dậy / mở khóa: áp sớm, rồi áp thêm một lượt sau khi Windows xếp xong cửa sổ. */
+  wake(): void;
+  /** Khóa máy / ngủ: dừng dò chuột. */
+  pause(on: boolean): void;
   /** Áp một cấu hình tạm (xem trực tiếp khi người dùng chỉnh, chưa lưu). Lần làm mới sau trở về cấu hình lưu. */
   applyOverride(cfg: PlaceConfig): PlaceResult | null;
   preview(cfg: PlaceConfig): PlaceResult | null;
@@ -121,6 +127,22 @@ export interface PlacementController {
   last(): PlaceResult | null;
   start(): void;
   stop(): void;
+}
+
+/** Nhịp dò "con trỏ sang màn khác chưa" (chỉ chạy khi chọn "màn hình có chuột"). */
+const FOLLOW_MS = 400;
+/** Lượt áp thứ hai sau sự kiện màn hình / máy dậy. */
+const SECOND_PASS_MS = 1500;
+
+export interface PowerEvents { on(ev: string, cb: () => void): unknown; removeListener(ev: string, cb: () => void): unknown }
+
+/** Ngủ/khóa: dừng dò chuột. Dậy/mở khóa: đặt lại chỗ. Trả hàm gỡ. */
+export function wirePlacementPower(power: PowerEvents, c: Pick<PlacementController, "wake" | "pause">): () => void {
+  const sleep = () => c.pause(true);
+  const awake = () => { c.pause(false); c.wake(); };
+  const list: Array<[string, () => void]> = [["suspend", sleep], ["lock-screen", sleep], ["resume", awake], ["unlock-screen", awake]];
+  for (const [e, f] of list) power.on(e, f);
+  return () => { for (const [e, f] of list) power.removeListener(e, f); };
 }
 
 const EVENTS = ["display-added", "display-removed", "display-metrics-changed"] as const;
@@ -133,8 +155,32 @@ export function createPlacementController(deps: ControllerDeps): PlacementContro
   let timer: unknown = null;
   let started = false;
   let lastResult: PlaceResult | null = null;
+  let late: unknown = null;
+  let poll: unknown = null;
+  let following = false;
+  let paused = false;
+
+  /** Chỉ có hẹn giờ dò chuột khi đang chọn "màn hình có chuột"; lựa chọn khác thì không tốn gì. */
+  const syncFollow = () => {
+    const want = started && !paused && following;
+    if (want && poll === null) poll = set(follow, FOLLOW_MS);
+    else if (!want && poll !== null) { clear(poll); poll = null; }
+  };
+  function follow() {
+    poll = null;
+    try {
+      const cfg = deps.getConfig();
+      if (cfg.choice === "cursor" && lastResult && !deps.hold?.() && deps.canFollow?.() !== false) {
+        const now = resolveDisplay(toPlaceDisplays(deps.screen), "cursor", deps.screen.getCursorScreenPoint());
+        if (now && now.display.id !== lastResult.displayId) run(cfg);
+      }
+    } catch { /* màn hình đang đổi: nhịp sau dò lại */ }
+    syncFollow();
+  }
 
   const run = (cfg: PlaceConfig): PlaceResult | null => {
+    following = cfg.choice === "cursor";
+    syncFollow();
     const win = deps.getWindow();
     if (!win) return null;
     if (deps.hold?.()) { try { deps.onHeld?.(); } catch { /* orb lỗi không được làm hỏng vị trí */ } return null; }
@@ -148,7 +194,12 @@ export function createPlacementController(deps: ControllerDeps): PlacementContro
     run(deps.getConfig());
     try { deps.onDisplays?.(listDisplays(deps.screen)); } catch { /* bỏ qua */ }
   };
-  const onEvent = () => schedule();
+  const wake = () => {
+    schedule();
+    if (late !== null) clear(late);
+    late = set(() => { late = null; run(deps.getConfig()); }, SECOND_PASS_MS);
+  };
+  const onEvent = () => wake();
   function schedule() {
     if (timer !== null) clear(timer);
     timer = set(fire, ms);
@@ -157,6 +208,8 @@ export function createPlacementController(deps: ControllerDeps): PlacementContro
   return {
     refresh: () => { if (timer !== null) { clear(timer); timer = null; } return run(deps.getConfig()); },
     schedule,
+    wake,
+    pause: (on) => { paused = on; syncFollow(); },
     applyOverride: (cfg) => run(cfg),
     preview: (cfg) => previewPlacement(deps.screen, cfg, size),
     displays: () => listDisplays(deps.screen),
@@ -165,12 +218,16 @@ export function createPlacementController(deps: ControllerDeps): PlacementContro
       if (started) return;
       started = true;
       for (const e of EVENTS) deps.screen.on(e, onEvent);
+      following = deps.getConfig().choice === "cursor";
+      syncFollow();
     },
     stop() {
       if (!started) return;
       started = false;
       for (const e of EVENTS) deps.screen.removeListener(e, onEvent);
       if (timer !== null) { clear(timer); timer = null; }
+      if (late !== null) { clear(late); late = null; }
+      syncFollow();
     },
   };
 }

@@ -10,7 +10,7 @@ export const CORE_DEFAULTS = {
   notchOffset: 0, language: "vi", privacyMode: false, hideFromCapture: false, cpuThreshold: 90, ramThreshold: 90, notesDir: "",
   focusMinutes: 25, breakMinutes: 5, assistantModel: "", assistantDailyTokens: 0, theme: "classic", assistantProvider: "cli",
   voiceLang: "vi", voiceQuality: "auto", voiceEngine: "auto", voiceMic: "", voiceNoise: false, voiceGpu: true, assistantWithAgents: true, bargeIn: true,
-  speak: false, assistantWeb: false, glass: true, glassBlur: 22, glassTint: 72, glassShine: 60, artTint: true, openOnHover: true,
+  speak: false, assistantWeb: false, glass: false, glassBlur: 22, glassTint: 72, glassShine: 60, artTint: true, openOnHover: true,
   passThrough: false, motion: "system", languageAuto: true, shelfKeep: true, doubleCtrl: false, approveFromIsland: false,
   hotkey: DEFAULT_HOTKEYS.hotkey, assistantHotkey: DEFAULT_HOTKEYS.assistantHotkey, liveHotkey: DEFAULT_HOTKEYS.liveHotkey,
   voiceHotkey: DEFAULT_HOTKEYS.voiceHotkey, launcherHotkey: DEFAULT_HOTKEYS.launcherHotkey,

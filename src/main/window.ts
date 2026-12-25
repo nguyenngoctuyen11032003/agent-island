@@ -82,7 +82,7 @@ export function createIslandWindow(): BrowserWindow {
   // document.hidden để các vòng poll ở renderer dừng (A8-08). backgroundThrottling:false cố định sẽ khiến document.hidden không bao giờ đúng.
   // Trừ khi trợ lý đang nói chuyện (Live): ẩn cửa sổ mà bị giảm tốc thì barge-in/hẹn giờ của Live chạy 1 lần/giây, hội thoại hỏng âm thầm.
   win.on("hide", () => { if (!win.isDestroyed()) win.webContents.setBackgroundThrottling(!keepAliveWhenHidden()); });
-  win.on("show", () => { if (!win.isDestroyed()) win.webContents.setBackgroundThrottling(false); });
+  win.on("show", () => { if (!win.isDestroyed()) { win.webContents.setBackgroundThrottling(false); settleIsland(win); } });
   return win;
 }
 
@@ -161,14 +161,37 @@ export function setIslandShape(win: BrowserWindow, rect: ShapeRect | null): void
   }
   shapeOn = true;
   shapeRect = rect;
+  setIslandIgnore(win, false);
+  win.setShape([shapeBox(rect)]);
+}
+
+function shapeBox(rect: ShapeRect): { x: number; y: number; width: number; height: number } {
   // Nới rộng vài px (định luật Fitts + vùng hysteresis ở core/hit-zone); cạnh trên luôn tới mép cửa sổ.
   // Phần nới chặn cú bấm xuống ứng dụng phía sau: chỉ đủ cho vùng hysteresis và bóng đổ (~13 px).
   const pad = HIT_EXIT_PAD + 2;
   const x = Math.max(0, Math.floor(rect.left - pad));
   const right = Math.min(WIN_TALL_W, Math.ceil(rect.right + pad));
   const bottom = Math.min(WIN_TALL_H, Math.ceil(rect.bottom + pad));
-  setIslandIgnore(win, false);
-  win.setShape([{ x, y: 0, width: Math.max(1, right - x), height: Math.max(1, bottom) }]);
+  return { x, y: 0, width: Math.max(1, right - x), height: Math.max(1, bottom) };
+}
+
+/** Đặt lại vùng hình dạng đang lưu. Windows giữ vùng theo điểm vật lý: sang màn khác tỷ lệ DPI mà không đặt lại thì island bị cắt mất. */
+export function reapplyIslandShape(win: BrowserWindow): void {
+  if (win.isDestroyed()) return;
+  win.setShape([shapeOn && shapeRect ? shapeBox(shapeRect) : { x: 0, y: 0, width: WIN_TALL_W, height: WIN_TALL_H }]);
+}
+
+let settleTimer: ReturnType<typeof setTimeout> | null = null;
+/**
+ * Sau mỗi lần đặt chỗ / hiện lại: giành lại "trên cùng" (ngủ, khóa, cắm dock có thể làm mất) và đặt lại vùng hình dạng, thêm một lần
+ * sau 150 ms khi đổi DPI đã xong. Cửa sổ đang ẩn (toàn màn hình, island thông minh) thì giữ nguyên ẩn.
+ */
+export function settleIsland(win: BrowserWindow): void {
+  if (win.isDestroyed()) return;
+  if (win.isVisible()) { win.setAlwaysOnTop(true, "screen-saver"); win.moveTop(); }
+  reapplyIslandShape(win);
+  if (settleTimer !== null) clearTimeout(settleTimer);
+  settleTimer = setTimeout(() => { settleTimer = null; reapplyIslandShape(win); }, 150);
 }
 
 /**

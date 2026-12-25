@@ -1,250 +1,534 @@
-// Máy trạng thái và mô phỏng dây Verlet cho sợi Venom. Thuần: thời gian và ngẫu nhiên nhận từ ngoài.
-import { loopDiff, nearest, perimeter, pointAt, type VenomBody, type VenomPoint, type VenomRect } from "./venom-geometry";
+// Mô phỏng sợi Venom: lò xo bậc hai khi phóng, dây Verlet, quấn vòng quanh con trỏ, kéo mảnh rồi đứt. Thuần:
+// thời gian và ngẫu nhiên nhận từ ngoài. Mọi bộ đệm cấp phát một lần khi tạo, step() không cấp phát.
+//
+// Chuyển động và hình dạng phỏng theo "venom-button" (https://exteestudio.github.io/venom-button/), vẽ lại bằng 2D.
+// MIT License. Copyright (c) 2026 exteestudio. Permission is hereby granted, free of charge, to any person obtaining
+// a copy of this software and associated documentation files (the "Software"), to deal in the Software without
+// restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense,
+// and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the
+// following conditions: The above copyright notice and this permission notice shall be included in all copies or
+// substantial portions of the Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+// NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+// SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+import { loopDiff, nearest, perimeter, pointAtInto, type VenomBody, type VenomEdge, type VenomPoint, type VenomRect } from "./venom-geometry";
 import { VENOM } from "./venom-scene";
 
-export type VenomPhase = "idle" | "seek" | "grab" | "snap" | "retract";
+export type VenomPhase = "idle" | "probe" | "seek" | "grab" | "snap" | "retract";
+export type VenomKind = "reach" | "micro" | "probe" | "piece";
 
-/** live = có con trỏ, không ở vùng tránh, cảnh đang active. settled = mọi sợi đã co hết. */
-export function nextPhase(prev: VenomPhase, i: { d: number; live: boolean; settled: boolean }): VenomPhase {
-  const near = i.live && i.d < VENOM.sense;
-  switch (prev) {
-    case "idle": return near ? "seek" : "idle";
-    case "seek": return !i.live || i.d > VENOM.seekExit ? "retract" : i.d < VENOM.reach ? "grab" : "seek";
-    case "grab": return !i.live ? "retract" : i.d > VENOM.release ? "snap" : "grab";
-    case "snap": return i.settled ? "idle" : "snap";
-    case "retract": return near ? "seek" : i.settled ? "idle" : "retract";
-  }
+export const VENOM_POINTS = 12;
+export const VENOM_COIL = 24;
+export const VENOM_REACH = 6;
+const POOL = 20, MICRO_MAX = 4, RIPPLES = 4, WEB_AT = [0.16, 0.32, 0.5, 0.68] as const;
+export const VENOM_WEBS = (VENOM_REACH - 1) * WEB_AT.length;
+export const VENOM_SPIKES = 14;
+
+export interface VenomStrand {
+  on: boolean; kind: VenomKind; state: "grow" | "held" | "recoil";
+  /** x,y xen kẽ, điểm 0 ở gốc (mảnh đầu sau khi đứt: ở con trỏ) */
+  pts: Float32Array; rad: Float32Array;
+  /** vòng quấn quanh con trỏ; coilN = 0 là không có. front[i] = 1: đoạn i nằm phía trước mũi tên */
+  coil: Float32Array; front: Uint8Array; coilN: number;
+  /** độ tách của tơ mảnh dọc sợi (px) */
+  fray: number;
+  /** chỗ gốc kéo bề mặt thành hình nón; 0 là không có */
+  flare: number; edge: VenomEdge;
+  /** dãn = khoảng cách hai đầu / chiều dài nghỉ */
+  stretch: number;
 }
-
-export interface VenomCount { thick: number; hairs: number; webs: boolean }
-export const VENOM_PILL: VenomCount = { thick: 5, hairs: 4, webs: true };
-export const VENOM_ORB: VenomCount = { thick: 4, hairs: 3, webs: true };
-export const VENOM_POINTS = 10;
-export interface VenomStrand { hair: boolean; pts: Float32Array; rad: Float32Array }
-export interface VenomSpike { x: number; y: number; nx: number; ny: number; len: number; base: number }
-export interface VenomWeb { ax: number; ay: number; bx: number; by: number }
-export interface VenomMound { x: number; y: number; nx: number; ny: number; height: number; width: number }
+export interface VenomRipple { on: boolean; age: number; s: number; height: number; a: VenomEdge; b: VenomEdge }
+/** gai nhọn còn lại trên mép sau khi đứt: đáy (x, y) ± (bx, by), đỉnh (tx, ty) */
+export interface VenomSpike { on: boolean; age: number; life: number; s: number; lean: number; max: number; half: number; x: number; y: number; bx: number; by: number; tx: number; ty: number }
+/** khối nhớt bọc đuôi mũi tên; r = 0 là không có */
+export interface VenomKnot { x: number; y: number; r: number; wob: number }
+export interface VenomStep { dt: number; t: number; body: VenomBody; cursor: VenomPoint | null; live: boolean; room: VenomRect }
 export interface VenomSim {
   readonly phase: VenomPhase;
   readonly strands: readonly VenomStrand[];
-  readonly webs: readonly VenomWeb[];
+  /** 6 số mỗi cầu: đầu, điểm điều khiển, cuối */
+  readonly webs: Float32Array;
+  readonly webCount: number;
+  readonly ripples: readonly VenomRipple[];
   readonly spikes: readonly VenomSpike[];
-  readonly mound: VenomMound | null;
-  /** Hình bao mọi thứ sẽ vẽ, đã nới 6 px; null khi không có gì để vẽ. */
+  readonly knot: VenomKnot;
+  /** đang phóng, đứt hoặc rút: cần vẽ ở nhịp nhanh */
+  readonly urgent: boolean;
+  /** Hình bao mọi thứ sẽ vẽ; null khi không có gì. Đối tượng trả về được dùng lại ở lần gọi sau. */
   bounds(): VenomRect | null;
-  /** true khi phase là idle và không còn gai: vòng vẽ được phép dừng. */
+  /** true khi không còn gì để vẽ: vòng vẽ được phép dừng. */
   atRest(): boolean;
-  step(i: { dt: number; t: number; body: VenomBody; cursor: VenomPoint | null; live: boolean; room: VenomRect }): void;
+  /** Nhú 2–3 tua ở một chỗ ngẫu nhiên, trôi dọc mép rồi lặn. */
+  probe(body: VenomBody): void;
+  step(i: VenomStep): void;
 }
-
-const N = VENOM_POINTS, LAST = N - 1, PAD = 6, SPIKE_MAX = 5, SPREAD_MAX = 46, TIP_RING = 5, WEB_DELAY = 0.3;
-const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
-const ease = (dt: number, rate: number) => 1 - Math.exp(-dt * rate);
 
 interface Strand extends VenomStrand {
-  prev: Float32Array; s: number; spread: number; ring: number; width: number; reachK: number; follow: number; wave: number;
-  /** độ dài nghỉ của một đốt */
-  seg: number;
+  prev: Float32Array; s: number; lat: number; slot: number; pin: "anchor" | "cursor";
+  u: number; ud: number; rest: number; vol: number; len: number; pinch: number;
+  neckS: number; side: number; wig: number; wave: number; snapMul: number; lenMul: number;
+  life: number; ttl: number; size: number; delay: number; back: number;
+  /** quấn: tiến độ 0..1, -1 là không quấn */
+  prog: number; turn: number;
 }
-interface Spike { s: number; max: number; base: number; age: number; life: number; out: VenomSpike }
 
-export function createVenom(count: VenomCount, rand: () => number): VenomSim {
-  let phase: VenomPhase = "idle";
-  let strands: Strand[] = [];
-  let spikes: Spike[] = [];
-  let webs: VenomWeb[] = [];
-  let mound: VenomMound | null = null;
-  let moundH = 0, moundV = 0, moundS = 0;
-  let near = 0, grabbed = 0, lastD = Infinity;
+const N = VENOM_POINTS, LAST = N - 1, W = VENOM_COIL, H = 1 / 120, ITER = 4, G = 900, PAD = 12, INSET = 6;
+const LATS = [0, 17, -17, 32, -32, 46] as const, LAT_ORDER = [4, 2, 0, 1, 3, 5] as const;
+/** Trục mũi tên chuột của Windows: từ đầu nhọn chĩa xuống hơi lệch phải. Vòng quấn nằm dọc trục, chừa đầu nhọn. */
+const AX = 0.42, AY = 0.91;
+const STATION = [12, 17, 22, 14.5, 19.5, 25] as const, WIDE = [10.5, 11.5, 9, 12.5, 10, 7.5] as const, TILT = [0.2, -0.4, 0.45, -0.15, 0.35, -0.45] as const;
+const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
+const ease = (e0: number, e1: number, x: number) => { const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
+const toward = (dt: number, rate: number) => 1 - Math.exp(-dt * rate);
+const newEdge = (): VenomEdge => ({ x: 0, y: 0, nx: 0, ny: -1 });
 
-  const span = (body: VenomBody) => Math.min(perimeter(body) / 4, SPREAD_MAX);
+function blank(): Strand {
+  return {
+    on: false, kind: "reach", state: "grow", pts: new Float32Array(2 * N), prev: new Float32Array(2 * N), rad: new Float32Array(N),
+    coil: new Float32Array(2 * W), front: new Uint8Array(W), coilN: 0, fray: 0, flare: 0, edge: newEdge(), stretch: 1,
+    s: 0, lat: 0, slot: 0, pin: "anchor", u: 0, ud: 0, rest: 0.4, vol: 0, len: 0, pinch: 0,
+    neckS: 0.5, side: 1, wig: 1, wave: 0, snapMul: 1, lenMul: 1, life: 0, ttl: 0, size: 1, delay: 0, back: 0, prog: -1, turn: 1,
+  };
+}
 
-  function spawn(body: VenomBody, cursor: VenomPoint) {
-    const total = count.thick + count.hairs;
-    const root = nearest(body, cursor).s;
-    strands = [];
-    let thick = 0, hair = 0;
-    for (let k = 0; k < total; k++) {
-      // xen kẽ dày/tơ để tơ nằm giữa các sợi dày
-      const isHair = hair < count.hairs && (k % 2 === 1 || thick >= count.thick);
-      const ring = isHair ? (hair++, -1) : (thick++ / Math.max(1, count.thick)) * Math.PI * 2;
-      const spread = (total > 1 ? (k / (total - 1)) * 2 - 1 : 0) + (rand() - 0.5) * 0.12;
-      const s = root + spread * span(body);
-      const p = pointAt(body, s);
-      const pts = new Float32Array(2 * N);
-      for (let i = 0; i < N; i++) { pts[2 * i] = p.x; pts[2 * i + 1] = p.y; }
-      strands.push({
-        hair: isHair, pts, prev: pts.slice(), rad: new Float32Array(N), s, spread, ring,
-        width: isHair ? 0.35 : 0.8 + rand() * 0.35,
-        reachK: isHair ? 0.3 + rand() * 0.15 : 0.55 + rand() * 0.35,
-        follow: 9 + rand() * 8, wave: rand() * 10, seg: 0.5,
-      });
+export function createVenom(rand: () => number): VenomSim {
+  const pool: Strand[] = Array.from({ length: POOL }, blank);
+  const ripples: VenomRipple[] = Array.from({ length: RIPPLES }, () => ({ on: false, age: 0, s: 0, height: 0, a: newEdge(), b: newEdge() }));
+  const webs = new Float32Array(VENOM_WEBS * 6);
+  let webCount = 0;
+  const spikes: VenomSpike[] = Array.from({ length: VENOM_SPIKES }, () => ({ on: false, age: 0, life: 1, s: 0, lean: 0, max: 0, half: 0, x: 0, y: 0, bx: 0, by: 0, tx: 0, ty: 0 }));
+  const knot: VenomKnot = { x: 0, y: 0, r: 0, wob: 0 };
+  let lastBurst = -1;
+  const box: VenomRect = { x: 0, y: 0, w: 0, h: 0 };
+  const tmpPts = new Float32Array(2 * N), tmpPrev = new Float32Array(2 * N), cum = new Float32Array(N);
+  const bySlot: (Strand | null)[] = [null, null, null, null, null, null];
+  const at = newEdge();
+  let clock = 0, lastSpawn = -1, lastMicro = -1, lastSnap = -1, probeFrom = rand();
+
+  const between = (a: number, b: number) => a + rand() * (b - a);
+  const free = (): Strand | null => { for (const s of pool) if (!s.on) return s; return null; };
+
+  function root(st: Strand, body: VenomBody): void {
+    pointAtInto(body, st.s, st.edge);
+  }
+
+  function spawn(kind: VenomKind, body: VenomBody, s: number): Strand | null {
+    const st = free();
+    if (!st) return null;
+    st.on = true; st.kind = kind; st.state = "grow"; st.pin = "anchor"; st.s = s;
+    st.u = 0; st.ud = 0; st.pinch = 0; st.len = 0; st.life = 0; st.back = 0;
+    st.stretch = 1; st.fray = 0; st.flare = 0; st.coilN = 0; st.prog = -1; st.rest = 0.4; st.delay = 0;
+    st.neckS = between(0.42, 0.62); st.side = rand() < 0.5 ? -1 : 1; st.wig = between(0.5, 1.2); st.wave = between(0, 100);
+    st.snapMul = between(0.8, 1.35); st.lenMul = between(0.9, 1.1);
+    root(st, body);
+    const e = st.edge;
+    for (let i = 0; i < N; i++) {
+      st.pts[2 * i] = st.prev[2 * i] = e.x + e.nx * (i * 0.4 - INSET);
+      st.pts[2 * i + 1] = st.prev[2 * i + 1] = e.y + e.ny * (i * 0.4 - INSET);
+    }
+    st.rad.fill(1);
+    return st;
+  }
+
+  function spawnReach(body: VenomBody, at_: number): void {
+    let slot = 0;
+    for (; slot < VENOM_REACH; slot++) if (!pool.some((s) => s.on && s.kind === "reach" && s.slot === slot)) break;
+    if (slot === VENOM_REACH) return;
+    const lat = LATS[slot]! + between(-3, 3);
+    const st = spawn("reach", body, at_ + lat);
+    if (!st) return;
+    st.slot = slot; st.lat = lat; st.vol = Math.PI * 3.2 * 3.2 * 75; st.turn = slot % 2 ? -1 : 1;
+  }
+
+  function probe(body: VenomBody): void {
+    const n = rand() < 0.5 ? 2 : 3, dir = rand() < 0.5 ? -1 : 1;
+    // mỗi lần một chỗ khác: cách lần trước ít nhất một phần tư vòng
+    probeFrom = (probeFrom + between(0.25, 0.75)) % 1;
+    const base = probeFrom * perimeter(body);
+    for (let i = 0; i < n; i++) {
+      const st = spawn("probe", body, base + (i - (n - 1) / 2) * 9 + between(-2, 2));
+      if (!st) return;
+      st.side = dir; st.size = between(9, 17); st.ttl = between(0.8, 1.1); st.delay = i * 0.07; st.vol = Math.PI * 1.1 * 1.1 * 18;
     }
   }
 
-  function burst() {
-    spikes = [];
-    for (const st of strands) {
-      if (st.hair || spikes.length >= SPIKE_MAX) continue;
-      spikes.push({ s: st.s, max: 5 + rand() * 7, base: 2.6, age: 0, life: 1.1 + rand() * 0.6, out: { x: 0, y: 0, nx: 0, ny: -1, len: 0, base: 2.6 } });
-    }
+  function addRipple(s: number): void {
+    let slot = ripples[0]!;
+    for (const r of ripples) { if (!r.on) { slot = r; break; } if (r.age > slot.age) slot = r; }
+    slot.on = true; slot.age = 0; slot.s = s; slot.height = 0;
   }
 
-  function stepSpikes(dt: number, body: VenomBody, room: VenomRect) {
-    spikes = spikes.filter((k) => (k.age += dt) < k.life);
+  function addSpike(s: number, max: number, lean: number): void {
+    let slot = spikes[0]!;
+    for (const k of spikes) { if (!k.on) { slot = k; break; } if (k.age > slot.age) slot = k; }
+    slot.on = true; slot.age = 0; slot.life = between(2.2, 3); slot.s = s; slot.max = max; slot.lean = lean; slot.half = between(3.8, 5.5);
+  }
+
+  /** một chùm gai: vài cái dài quanh chỗ đứt, còn lại rải khắp mép (mép trên sát màn hình nên gai nghiêng) */
+  function burst(body: VenomBody, s: number): void {
+    lastBurst = clock;
+    for (let i = 0; i < 5; i++) addSpike(s + (i - 2) * 13 + between(-3, 3), between(11, 19), (i - 2) * 0.22 + between(-0.15, 0.15));
+    const flat = body.w - 2 * Math.min(body.r, body.w / 2, body.h / 2);
+    for (let i = 0; i < 5; i++) addSpike((flat * (i + 0.5)) / 5 + between(-4, 4), between(12, 16), (i < 2 ? -1 : i > 2 ? 1 : rand() < 0.5 ? -1 : 1) * between(0.6, 0.95));
+    for (let side = -1; side <= 1; side += 2) addSpike(flat / 2 + side * (flat / 2 + body.h * 0.9), between(10, 16), side * between(0, 0.4));
+  }
+
+  function stepSpikes(dt: number, body: VenomBody, room: VenomRect): void {
     for (const k of spikes) {
-      const f = k.age / k.life;
-      const env = f < 0.15 ? 1 - Math.pow(1 - f / 0.15, 3) : f < 0.45 ? 1 : 1 - ((f - 0.45) / 0.55) ** 2 * (3 - 2 * ((f - 0.45) / 0.55));
-      const p = pointAt(body, k.s);
-      let len = k.max * clamp(env, 0, 1);
-      // mép trên viên thuốc chỉ cách mép màn hình vài px: cắt gai theo chỗ trống
-      if (p.nx > 0) len = Math.min(len, (room.x + room.w - p.x) / p.nx);
-      if (p.nx < 0) len = Math.min(len, (room.x - p.x) / p.nx);
-      if (p.ny > 0) len = Math.min(len, (room.y + room.h - p.y) / p.ny);
-      if (p.ny < 0) len = Math.min(len, (room.y - p.y) / p.ny);
-      k.out = { x: p.x, y: p.y, nx: p.nx, ny: p.ny, len: Math.max(0, len), base: k.base };
+      if (!k.on) continue;
+      k.age += dt;
+      if (k.age >= k.life) { k.on = false; continue; }
+      pointAtInto(body, k.s, at);
+      const cs = Math.cos(k.lean), sn = Math.sin(k.lean);
+      const dx = at.nx * cs - at.ny * sn, dy = at.nx * sn + at.ny * cs;
+      // vọt ra trong 90 ms, đứng yên, rồi thụt vào ở phần ba cuối đời
+      let len = k.max * ease(0, 0.09, k.age) * (1 - ease(k.life * 0.65, k.life, k.age));
+      if (dy < -0.01) len = Math.min(len, Math.max(0, at.y - room.y - 0.5) / -dy);
+      k.x = at.x; k.y = at.y; k.bx = -at.ny * k.half; k.by = at.nx * k.half;
+      k.tx = at.x + dx * len; k.ty = at.y + dy * len;
     }
   }
 
-  function stepMound(dt: number, body: VenomBody, cursor: VenomPoint | null) {
-    const target = phase === "seek" ? 3 + 9 * near : phase === "grab" ? 5 + 10 * Math.min(1, Math.max(0, lastD) / VENOM.release) : 0;
-    moundV += ((target - moundH) * 150 - moundV * 9) * dt;
-    moundH += moundV * dt;
-    if (cursor && phase !== "idle") moundS = nearest(body, cursor).s;
-    if (phase === "idle" || (Math.abs(moundH) < 0.3 && Math.abs(moundV) < 1 && target === 0)) { mound = null; return; }
-    const p = pointAt(body, moundS);
-    mound = { x: p.x, y: p.y, nx: p.nx, ny: p.ny, height: Math.max(0, moundH), width: 26 };
+  function release(st: Strand): void {
+    st.kind = "piece"; st.state = "recoil"; st.back = 0; st.pinch = 0;
   }
 
-  function stepStrand(st: Strand, dt: number, t: number, body: VenomBody, cursor: VenomPoint | null, room: VenomRect) {
+  /** giữ lại `L` px đầu của đường gấp khúc, rải lại lên mọi điểm */
+  function truncate(st: Strand, L: number): void {
     const { pts, prev } = st;
-    if (cursor && phase !== "retract") {
-      const target = nearest(body, cursor).s + st.spread * span(body);
-      st.s += loopDiff(body, st.s, target) * Math.min(1, dt * (phase === "snap" ? 1.5 : 6));
+    cum[0] = 0;
+    for (let i = 1; i < N; i++) cum[i] = cum[i - 1]! + Math.hypot(pts[2 * i]! - pts[2 * i - 2]!, pts[2 * i + 1]! - pts[2 * i - 1]!);
+    if (cum[LAST]! < 1e-3 || L >= cum[LAST]!) return;
+    let k = 0;
+    for (let j = 0; j < N; j++) {
+      const target = (L * j) / LAST;
+      while (k < N - 2 && cum[k + 1]! < target) k++;
+      const t = clamp((target - cum[k]!) / Math.max(cum[k + 1]! - cum[k]!, 1e-6), 0, 1);
+      for (let c = 0; c < 2; c++) {
+        tmpPts[2 * j + c] = pts[2 * k + c]! * (1 - t) + pts[2 * k + 2 + c]! * t;
+        tmpPrev[2 * j + c] = prev[2 * k + c]! * (1 - t) + prev[2 * k + 2 + c]! * t;
+      }
     }
-    const root = pointAt(body, st.s);
-    const damp = phase === "snap" ? 0.86 : 0.92;
-    for (let i = 1; i < N; i++) {
-      const bend = Math.sin((Math.PI * i) / LAST) * 14;
-      const x = pts[2 * i]!, y = pts[2 * i + 1]!;
-      pts[2 * i] = x + (x - prev[2 * i]!) * damp + Math.sin(t * 1.6 + st.wave + i * 0.55) * bend * dt * dt * 6;
-      pts[2 * i + 1] = y + (y - prev[2 * i + 1]!) * damp + (260 + Math.cos(t * 1.3 + st.wave * 1.3 + i * 0.45) * bend * 6) * dt * dt;
-      prev[2 * i] = x; prev[2 * i + 1] = y;
-    }
-    pts[0] = root.x; pts[1] = root.y; prev[0] = root.x; prev[1] = root.y;
+    pts.set(tmpPts); prev.set(tmpPrev);
+  }
 
-    let pinned = false;
-    if (cursor && (phase === "seek" || phase === "grab")) {
-      const inside = nearest(body, cursor);
-      let tx: number, ty: number, rate: number;
-      if (inside.dist <= 0) {
-        const edge = pointAt(body, inside.s);
-        tx = edge.x; ty = edge.y; rate = 30;
-      } else if (phase === "grab") {
-        const coil = Math.pow(Math.max(0, 1 - grabbed / WEB_DELAY), 1.6) * (st.hair ? 7 : 13);
-        const r = st.ring < 0 ? 0 : TIP_RING;
-        const a = st.wave + grabbed * 8;
-        tx = cursor.x + Math.cos(st.ring) * r + Math.cos(a) * coil;
-        ty = cursor.y + Math.sin(st.ring) * r + Math.sin(a) * coil * 0.8;
-        rate = 20 + st.follow;
+  /** ghi đoạn [a, b] (chỉ số điểm, có thể ngược) của `from` vào `to` */
+  function resample(from: Float32Array, to: Float32Array, a: number, b: number): void {
+    for (let j = 0; j < N; j++) {
+      const f = a + ((b - a) * j) / LAST, i0 = clamp(Math.floor(f), 0, N - 2), t = f - i0;
+      for (let c = 0; c < 2; c++) tmpPts[2 * j + c] = from[2 * i0 + c]! * (1 - t) + from[2 * i0 + 2 + c]! * t;
+    }
+    to.set(tmpPts);
+  }
+
+  /** thắt đứt ở cổ: gốc quất về bề mặt, nửa đầu co về vòng quấn rồi tuột ra */
+  function split(st: Strand, body: VenomBody): void {
+    if (lastBurst < 0 || clock - lastBurst > 0.7) burst(body, st.s); else addSpike(st.s + between(-6, 6), between(12, 20), between(-0.4, 0.4));
+    const k = st.neckS * LAST, len = st.len, vol = st.vol;
+    const tip = free();
+    if (tip) {
+      tip.on = true; tip.pin = "cursor"; tip.slot = st.slot; tip.lat = st.lat; tip.s = st.s; tip.turn = st.turn;
+      tip.wave = st.wave; tip.neckS = st.neckS; tip.life = st.life; tip.prog = st.prog; tip.flare = 0; tip.fray = 0; tip.coilN = 0;
+      resample(st.pts, tip.pts, LAST, k); resample(st.prev, tip.prev, LAST, k);
+      tip.len = len * (1 - st.neckS); tip.rest = tip.len / LAST; tip.vol = vol * (1 - st.neckS); tip.stretch = 1;
+      release(tip);
+    }
+    resample(st.pts, st.pts, 0, k); resample(st.prev, st.prev, 0, k);
+    st.len = len * st.neckS; st.rest = st.len / LAST; st.vol = vol * st.neckS; st.prog = -1; st.coilN = 0; st.stretch = 1;
+    release(st);
+    addRipple(st.s);
+    lastSnap = clock;
+  }
+
+  /** điểm trên vòng quấn; f = 0 là chỗ sợi tới. Vòng elip quanh trục mũi tên. */
+  function coil(st: Strand, c: VenomPoint): void {
+    const k = st.slot, turns = 1.05, prog = clamp(st.prog, 0, 1);
+    const ux = AX, uy = AY, nx = -uy, ny = ux, cs = Math.cos(TILT[k]!), sn = Math.sin(TILT[k]!);
+    // phía sợi tới
+    const th0 = (st.edge.x - c.x) * nx + (st.edge.y - c.y) * ny > 0 ? 0 : Math.PI;
+    const hw = WIDE[k]!, minor = 4;
+    for (let j = 0; j < W; j++) {
+      const f = j / (W - 1), th = th0 + st.turn * f * turns * 2 * Math.PI * prog + Math.sin(clock * 1.4 + st.wave) * 0.25;
+      const t = STATION[k]! + f * prog * 3, a = Math.cos(th) * hw, b = Math.sin(th) * minor;
+      st.coil[2 * j] = c.x + ux * t + nx * (a * cs - b * sn) + ux * (a * sn + b * cs);
+      st.coil[2 * j + 1] = c.y + uy * t + ny * (a * cs - b * sn) + uy * (a * sn + b * cs);
+      st.front[j] = Math.sin(th) > 0 ? 1 : 0;
+    }
+    st.coilN = prog > 0.04 ? W : 0;
+  }
+
+  function physics(st: Strand, h: number, i_: VenomStep, d: number, near: number, cs: number): void {
+    const { body, cursor, room } = i_;
+    st.life += h;
+    if (st.prog >= 0) {
+      if (st.state === "held") st.prog += (1 - st.prog) * toward(h, 10);
+      else if (st.state === "recoil") {
+        st.prog -= h * 5;
+        if (st.prog <= 0) { st.prog = -1; st.coilN = 0; }
+      }
+      if (st.prog >= 0 && cursor) coil(st, cursor);
+    }
+    const pts = st.pts, prev = st.prev;
+    let rx: number, ry: number;
+    if (st.pin === "anchor") {
+      root(st, body);
+      rx = st.edge.x - st.edge.nx * INSET; ry = st.edge.y - st.edge.ny * INSET;
+    } else if (st.coilN > 0) { rx = st.coil[0]!; ry = st.coil[1]!; }
+    else { st.on = false; return; }
+
+    // đầu sợi muốn tới đâu
+    let pinned = false, tx = 0, ty = 0;
+    if (st.kind === "reach" && st.state !== "recoil" && cursor) {
+      if (st.prog < 0) st.prog = 0;
+      if (st.coilN === 0) coil(st, cursor);
+      // tới mép vòng quấn: chỗ bắt đầu của cuộn
+      const th = (st.edge.x - cursor.x) * -AY + (st.edge.y - cursor.y) * AX > 0 ? 1 : -1;
+      tx = st.coilN ? st.coil[0]! : cursor.x + AX * STATION[st.slot]! - AY * th * WIDE[st.slot]!;
+      ty = st.coilN ? st.coil[1]! : cursor.y + AY * STATION[st.slot]! + AX * th * WIDE[st.slot]!;
+      const L0 = Math.hypot(tx - rx, ty - ry);
+      if (st.state === "grow") {
+        // lò xo bậc hai: f = 4,4 Hz, giảm chấn 0,5; 45 ms đầu kéo ngược lại để lấy đà
+        const z = 0.5, w = 2 * Math.PI * 4.4, goal = st.life < 0.045 ? -0.25 : 1;
+        st.ud += h * ((goal - st.u) * w * w - 2 * z * w * st.ud);
+        st.u += h * st.ud;
+        const uc = clamp(st.u, 0, 1), L2 = L0 || 1;
+        const lat = st.side * st.wig * Math.sin(Math.PI * uc) * Math.min(L2 * 0.3, 30);
+        const gx = rx + (tx - rx) * st.u - ((ty - ry) / L2) * lat;
+        ty = ry + (ty - ry) * st.u + ((tx - rx) / L2) * lat;
+        tx = gx;
+        st.rest = (Math.max(4, L0 * Math.max(st.u, 0.03)) * 1.05) / LAST;
+        if (st.u > 0.85 && Math.abs(st.ud) < 1.6) st.state = "held";
       } else {
-        const dx = cursor.x - root.x, dy = cursor.y - root.y, d = Math.hypot(dx, dy) || 1;
-        const dart = Math.pow(Math.max(0, Math.sin(t * 1.9 + st.wave * 3.1)), 10) * 0.28;
-        const len = Math.min(d - 12, Math.max(3, d * st.reachK * 0.85 * near * (1 + dart)));
-        const sway = Math.sin(t * 2.7 + st.wave) * (3 + 9 * near);
-        tx = root.x + (dx / d) * len - (dy / d) * sway + root.nx * 3;
-        ty = root.y + (dy / d) * len + (dx / d) * sway + root.ny * 3;
-        rate = 6;
+        // gốc bò dần về phía con trỏ
+        st.s += loopDiff(body, st.s, cs + st.lat) * toward(h, 1.4);
+        let Lr = st.rest * LAST;
+        if (L0 < Lr * 1.03) Lr += (L0 * 1.03 - Lr) * toward(h, 3.5); // thu phần chùng
+        else Lr += (L0 - Lr) * toward(h, 0.25); // chảy nhớt
+        st.rest = Lr / LAST;
+        st.stretch = L0 / Math.max(Lr, 1);
+        if (!st.pinch && (st.stretch > VENOM.snap * st.snapMul || L0 > VENOM.maxLen * st.lenMul)) st.pinch = 1e-4;
       }
-      const k = ease(dt, rate);
-      pts[2 * LAST] = pts[2 * LAST]! + (tx - pts[2 * LAST]!) * k;
-      pts[2 * LAST + 1] = pts[2 * LAST + 1]! + (ty - pts[2 * LAST + 1]!) * k;
-      prev[2 * LAST] = pts[2 * LAST]!; prev[2 * LAST + 1] = pts[2 * LAST + 1]!;
       pinned = true;
-      const tip = Math.hypot(pts[2 * LAST]! - root.x, pts[2 * LAST + 1]! - root.y);
-      st.seg = Math.max(0.3, (tip * (phase === "grab" ? 1.03 : 1.09)) / LAST);
-    } else {
-      st.seg *= Math.exp(-dt * (phase === "retract" ? 14 : 5.5));
+    } else if (st.kind === "micro" && st.state !== "recoil" && cursor) {
+      st.s += loopDiff(body, st.s, cs + st.lat) * toward(h, 2);
+      const dx = cursor.x - rx, dy = cursor.y - ry, dl = Math.hypot(dx, dy) || 1;
+      let ux = st.edge.nx * 0.3 + (dx / dl) * 0.7, uy = st.edge.ny * 0.3 + (dy / dl) * 0.7;
+      const ul = Math.hypot(ux, uy) || 1;
+      ux /= ul; uy /= ul;
+      const len = Math.min(INSET + (6 + 24 * near) * st.size, Math.max(INSET, dl - 10)), sway = Math.sin(clock * 3 + st.wave) * 4;
+      const k = Math.min(1, st.life * 6);
+      tx = rx + ux * len * k - uy * sway * k; ty = ry + uy * len * k + ux * sway * k;
+      st.rest = (Math.hypot(tx - rx, ty - ry) * 1.08) / LAST;
+      pinned = true;
+      if (st.life > st.ttl || d >= VENOM.sense) release(st);
+    } else if (st.kind === "probe" && st.state !== "recoil") {
+      // nhú lên, trôi dọc mép, lặn xuống
+      const f = clamp((st.life - st.delay) / st.ttl, 0, 1), wave = Math.sin(Math.PI * f);
+      const glide = st.side * (f - 0.3) * 20, out = INSET + 2 + st.size * wave;
+      tx = rx + st.edge.nx * out - st.edge.ny * glide; ty = ry + st.edge.ny * out + st.edge.nx * glide;
+      st.rest = (Math.hypot(tx - rx, ty - ry) * 1.1) / LAST;
+      pinned = true;
+      if (st.life > st.ttl + st.delay) release(st);
+    } else if (st.state === "recoil") {
+      st.back += h;
+      // co như dây chun: nhanh lúc đầu, êm khi nhập lại thân
+      const L = Math.max(0, st.len * Math.exp(-h * 9) - (st.pin === "cursor" ? 160 : 110) * h);
+      truncate(st, L);
+      st.len = L; st.rest = L / LAST;
+    } else release(st);
+
+    if (st.pinch > 0 && st.kind === "reach") {
+      st.pinch += h / 0.1;
+      if (st.pinch >= 1) { split(st, body); return; }
     }
 
-    for (let it = 0; it < 14; it++) {
-      for (let i = 1; i < N; i++) {
-        const ax = pts[2 * i - 2]!, ay = pts[2 * i - 1]!, bx = pts[2 * i]!, by = pts[2 * i + 1]!;
-        const dx = bx - ax, dy = by - ay, d = Math.hypot(dx, dy);
-        if (d === 0) continue;
-        const diff = (d - st.seg) / d;
-        const aFixed = i === 1, bFixed = pinned && i === LAST;
-        if (aFixed && bFixed) continue;
-        const wa = aFixed ? 0 : bFixed ? 1 : 0.5, wb = 1 - wa;
-        pts[2 * i - 2] = ax + dx * diff * wa; pts[2 * i - 1] = ay + dy * diff * wa;
-        pts[2 * i] = bx - dx * diff * wb; pts[2 * i + 1] = by - dy * diff * wb;
+    const damp = st.state === "recoil" ? 0.9 : 0.95;
+    const ex = pts[2 * LAST]! - rx, ey = pts[2 * LAST + 1]! - ry, el = Math.hypot(ex, ey) || 1;
+    const amp = st.state === "recoil" ? 0 : 600 * clamp(1.35 - st.stretch, 0.15, 1) * (st.state === "grow" ? 0.4 : 1);
+    const mag = (st.kind === "reach" || st.kind === "micro") && cursor ? 1400 * h * h : 0;
+    const gy = st.kind === "probe" ? 0 : G * h * h;
+    for (let i = 1; i < N; i++) {
+      const sp = i / LAST, env = Math.sin(Math.PI * sp);
+      const x = pts[2 * i]!, y = pts[2 * i + 1]!;
+      const w = Math.sin(sp * 8.5 - clock * 7.5 + st.wave) * env * amp * h * h;
+      let nx = x + (x - prev[2 * i]!) * damp - (ey / el) * w, ny = y + (y - prev[2 * i + 1]!) * damp + (ex / el) * w + gy;
+      if (mag) {
+        const mx = cursor!.x - x, my = cursor!.y - y, ml = Math.hypot(mx, my) || 1;
+        nx += (mx / ml) * mag * env; ny += (my / ml) * mag * env;
       }
+      prev[2 * i] = x; prev[2 * i + 1] = y; pts[2 * i] = nx; pts[2 * i + 1] = ny;
     }
-    for (let pass = 0; pass < 2; pass++) {
+
+    const rest = Math.max(st.rest, 0.05), end = pinned ? LAST : N;
+    for (let it = 0; it < ITER; it++) {
+      pts[0] = rx; pts[1] = ry;
+      if (pinned) { pts[2 * LAST] = tx; pts[2 * LAST + 1] = ty; }
+      for (let i = 0; i < LAST; i++) {
+        const a = 2 * i, b = a + 2;
+        const dx = pts[b]! - pts[a]!, dy = pts[b + 1]! - pts[a + 1]!, len = Math.hypot(dx, dy) || 1e-6;
+        const wa = i === 0 ? 0 : 1, wb = i + 1 === end ? 0 : 1, sum = wa + wb;
+        if (!sum) continue;
+        const diff = (((len - rest) / len) * 0.95) / sum;
+        pts[a] = pts[a]! + dx * diff * wa; pts[a + 1] = pts[a + 1]! + dy * diff * wa;
+        pts[b] = pts[b]! - dx * diff * wb; pts[b + 1] = pts[b + 1]! - dy * diff * wb;
+      }
+      // chống gãy gập
       for (let i = 1; i < LAST; i++) {
-        pts[2 * i] = pts[2 * i]! + ((pts[2 * i - 2]! + pts[2 * i + 2]!) / 2 - pts[2 * i]!) * 0.22;
-        pts[2 * i + 1] = pts[2 * i + 1]! + ((pts[2 * i - 1]! + pts[2 * i + 3]!) / 2 - pts[2 * i + 1]!) * 0.22;
+        pts[2 * i] = pts[2 * i]! + ((pts[2 * i - 2]! + pts[2 * i + 2]!) / 2 - pts[2 * i]!) * 0.08;
+        pts[2 * i + 1] = pts[2 * i + 1]! + ((pts[2 * i - 1]! + pts[2 * i + 3]!) / 2 - pts[2 * i + 1]!) * 0.08;
       }
     }
     for (let i = 0; i < N; i++) {
       pts[2 * i] = clamp(pts[2 * i]!, room.x, room.x + room.w);
       pts[2 * i + 1] = clamp(pts[2 * i + 1]!, room.y, room.y + room.h);
     }
+    if (st.state === "recoil" && (st.len < 7 || st.back > 0.7)) {
+      st.on = false;
+      if (st.pin === "anchor" && st.slot >= 0 && st.vol > 400) addRipple(st.s);
+    }
+  }
 
-    const thin = phase === "grab" ? 1 - 0.5 * Math.min(1, Math.max(0, lastD) / VENOM.release) : 1;
-    const grow = phase === "seek" ? 0.55 + 0.45 * near : 1;
+  /** bán kính: giữ thể tích nên kéo dài thì mảnh đi; loe ở gốc, thắt cổ và kết hạt khi sắp đứt */
+  function shape(st: Strand, dt: number, room: VenomRect): void {
+    const p = st.pts;
+    let L = 0;
+    for (let i = 1; i < N; i++) L += Math.hypot(p[2 * i]! - p[2 * i - 2]!, p[2 * i + 1]! - p[2 * i - 1]!);
+    st.len = L;
+    const mean = clamp(Math.sqrt(st.vol / (Math.PI * Math.max(L, 8))), st.kind === "reach" ? 2.3 : 0.55, 5);
+    const held = st.kind === "reach" && st.state === "held";
+    const neck = (held ? clamp((st.stretch - 1.2) / 1.6, 0, 0.55) : 0) * (1 - st.pinch) + st.pinch * 0.96;
+    const bead = held ? clamp((st.stretch - 1.3) / 0.6, 0, 1) : 0;
+    const freq = L / (9 * Math.max(mean, 0.8));
+    const cap = st.state === "recoil" ? Math.min(0.8, st.back * 3) : 0;
+    const thin = st.kind === "micro" || st.kind === "probe" || st.prog >= 0;
     for (let i = 0; i < N; i++) {
-      const f = i / LAST;
-      st.rad[i] = st.hair ? 0.35 : Math.max(0.5, st.width * (2.6 - 1.7 * f) * thin * grow);
+      const sp = i / LAST;
+      let r = mean * (st.pin === "cursor" ? 0.7 : 1 + 0.9 * Math.exp(-sp / 0.12));
+      r *= thin ? 1 - (st.kind === "reach" ? 0.25 : 0.55) * ease(0.5, 1, sp) : 1 + (0.5 + cap) * Math.exp(-(1 - sp) / 0.07);
+      r *= 1 - neck * Math.exp(-(((sp - st.neckS) / 0.16) ** 2));
+      r *= 1 + bead * 0.35 * Math.sin(sp * Math.PI * 2 * freq + st.wave);
+      st.rad[i] = Math.max(r, 0.35);
+    }
+    st.fray = held ? clamp((st.stretch - 0.8) * 16, 0, 8) * clamp((st.life - 0.35) * 3, 0, 1) : 0;
+    const want = st.kind === "reach" && st.pin === "anchor" ? 4 + 5 * clamp(st.stretch - 1, 0, 1) : 0;
+    st.flare += (want - st.flare) * toward(dt, 9);
+    // mép trên đảo chỉ cách mép màn hình vài px
+    if (st.coilN) for (let i = 0; i < W; i++) {
+      st.coil[2 * i] = clamp(st.coil[2 * i]!, room.x, room.x + room.w);
+      st.coil[2 * i + 1] = clamp(st.coil[2 * i + 1]!, room.y, room.y + room.h);
     }
   }
 
-  function stepWebs() {
-    webs = [];
-    if (!count.webs || phase !== "grab" || grabbed < WEB_DELAY) return;
-    const thick = strands.filter((s) => !s.hair);
-    for (let k = 1; k < thick.length; k++) {
-      const a = thick[k - 1]!.pts, b = thick[k]!.pts;
-      webs.push({ ax: a[8]!, ay: a[9]!, bx: b[10]!, by: b[11]! });
+  /** cầu tơ giữa hai sợi kề nhau đang bám, võng về phía thân */
+  function weave(): void {
+    webCount = 0;
+    bySlot.fill(null);
+    for (const s of pool) if (s.on && s.kind === "reach" && s.state === "held") bySlot[s.slot] = s;
+    let a: Strand | null = null;
+    for (const slot of LAT_ORDER) {
+      const b: Strand | null = bySlot[slot] ?? null;
+      if (!b) continue;
+      if (a && Math.min(a.life, b.life) > 0.3 && Math.max(a.stretch, b.stretch) < 2.6) {
+        for (const sp of WEB_AT) {
+          const j = 2 * Math.round(sp * LAST);
+          const ax = a.pts[j]!, ay = a.pts[j + 1]!, bx = b.pts[j]!, by = b.pts[j + 1]!;
+          const dist = Math.hypot(bx - ax, by - ay);
+          if (dist > 85 || dist < 3) continue;
+          let mx = (ax + bx) / 2, my = (ay + by) / 2;
+          const qx = (a.pts[0]! + b.pts[0]!) / 2 - mx, qy = (a.pts[1]! + b.pts[1]!) / 2 - my, ql = Math.hypot(qx, qy) || 1;
+          const sag = Math.min(ql, dist * 0.4);
+          mx += (qx / ql) * sag; my += (qy / ql) * sag;
+          const o = 6 * webCount++;
+          webs[o] = ax; webs[o + 1] = ay; webs[o + 2] = mx; webs[o + 3] = my; webs[o + 4] = bx; webs[o + 5] = by;
+        }
+      }
+      a = b;
     }
   }
+
+  const count = (kind: VenomKind) => { let n = 0; for (const s of pool) if (s.on && s.kind === kind && s.state !== "recoil") n++; return n; };
+  const active = (s: { on: boolean }) => s.on;
+  const rushing = (s: Strand) => s.on && (s.kind === "reach" ? s.state === "grow" || s.pinch > 0 : s.kind === "piece" && s.vol > 400);
+  const atRest = () => !pool.some(active) && !ripples.some(active) && !spikes.some(active);
 
   return {
-    get phase() { return phase; },
-    get strands() { return strands; },
-    get webs() { return webs; },
-    get spikes() { return spikes.map((k) => k.out); },
-    get mound() { return mound; },
-    atRest: () => phase === "idle" && spikes.length === 0,
+    get phase(): VenomPhase {
+      let grab = false, seek = false, probing = false;
+      for (const s of pool) {
+        if (!s.on || s.state === "recoil") continue;
+        if (s.kind === "reach") grab = true; else if (s.kind === "micro") seek = true; else if (s.kind === "probe") probing = true;
+      }
+      if (grab) return "grab";
+      if (lastSnap >= 0 && clock - lastSnap < 0.6 && !atRest()) return "snap";
+      return seek ? "seek" : probing ? "probe" : atRest() ? "idle" : "retract";
+    },
+    strands: pool,
+    webs,
+    get webCount() { return webCount; },
+    ripples,
+    spikes,
+    knot,
+    get urgent() { return pool.some(rushing); },
+    atRest,
+    probe,
     bounds() {
       let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
       const add = (x: number, y: number) => { if (x < x0) x0 = x; if (y < y0) y0 = y; if (x > x1) x1 = x; if (y > y1) y1 = y; };
-      for (const st of strands) for (let i = 0; i < N; i++) add(st.pts[2 * i]!, st.pts[2 * i + 1]!);
-      for (const { out: k } of spikes) { add(k.x - k.base, k.y - k.base); add(k.x + k.base, k.y + k.base); add(k.x + k.nx * k.len, k.y + k.ny * k.len); }
-      if (mound) { const e = mound.width / 2 + mound.height; add(mound.x - e, mound.y - e); add(mound.x + e, mound.y + e); }
-      if (x0 === Infinity) return null;
-      return { x: x0 - PAD, y: y0 - PAD, w: x1 - x0 + 2 * PAD, h: y1 - y0 + 2 * PAD };
-    },
-    step({ dt: rawDt, t, body, cursor, live, room }) {
-      const dt = clamp(rawDt, 1 / 240, 1 / 30);
-      const d = cursor ? nearest(body, cursor).dist : Infinity;
-      if (cursor) lastD = d;
-      const settled = strands.every((s) => s.seg * LAST <= 1.5);
-      const before = phase;
-      phase = nextPhase(before, { d, live: live && !!cursor, settled });
-      if (phase !== before) {
-        if (phase === "seek" && before === "idle" && cursor) { spawn(body, cursor); near = 0; }
-        if (phase === "grab") grabbed = 0;
-        if (phase === "snap") { burst(); moundV -= 90; }
-        if (phase === "idle") { strands = []; mound = null; moundH = 0; moundV = 0; }
+      for (const s of pool) {
+        if (!s.on) continue;
+        for (let i = 0; i < N; i++) add(s.pts[2 * i]!, s.pts[2 * i + 1]!);
+        for (let i = 0; i < s.coilN; i++) add(s.coil[2 * i]!, s.coil[2 * i + 1]!);
+        if (s.flare > 0.3) add(s.edge.x, s.edge.y);
       }
-      if (phase === "grab") grabbed += dt;
-      const want = clamp((VENOM.sense - d) / (VENOM.sense - VENOM.reach), 0, 1);
-      near += (want - near) * ease(dt, 5);
+      for (let i = 0; i < webCount; i++) add(webs[6 * i + 2]!, webs[6 * i + 3]!);
+      for (const r of ripples) if (r.on) { add(r.a.x, r.a.y); add(r.b.x, r.b.y); }
+      for (const k of spikes) if (k.on) { add(k.x, k.y); add(k.tx, k.ty); }
+      if (knot.r > 0) { add(knot.x - knot.r, knot.y - knot.r * 1.3); add(knot.x + knot.r, knot.y + knot.r * 1.3); }
+      if (x0 === Infinity) return null;
+      box.x = x0 - PAD; box.y = y0 - PAD; box.w = x1 - x0 + 2 * PAD; box.h = y1 - y0 + 2 * PAD;
+      return box;
+    },
+    step(i) {
+      const { body, cursor, live, room } = i;
+      const dt = clamp(i.dt, 1 / 240, 1 / 14);
+      const n = cursor ? nearest(body, cursor) : null;
+      const d = n ? n.dist : Infinity;
+      // con trỏ mất, vào vùng tránh hoặc chui vào thân: nuốt hết sợi
+      if (!live || !cursor || d < -4) {
+        for (const s of pool) if (s.on && s.state !== "recoil" && (s.kind === "reach" || s.kind === "micro")) release(s);
+      } else if (n) {
+        if (d < VENOM.reach) {
+          const want = Math.round(2 + (VENOM_REACH - 2) * ease(VENOM.reach, VENOM.reach * 0.4, d));
+          if (count("reach") < want && clock - lastSpawn >= between(0.03, 0.06) && (lastSnap < 0 || clock - lastSnap > 0.15)) { spawnReach(body, n.s); lastSpawn = clock; }
+        } else if (d < VENOM.sense && count("reach") === 0 && count("micro") < Math.ceil(MICRO_MAX * ease(VENOM.sense, VENOM.reach, d)) && clock - lastMicro > between(0.04, 0.08)) {
+          const lat = between(-40, 40), st = spawn("micro", body, n.s + lat);
+          if (st) { st.lat = lat; st.slot = -1; st.size = between(0.6, 1.2); st.ttl = between(0.7, 1.9); st.vol = Math.PI * 1.1 * 1.1 * 22; }
+          lastMicro = clock;
+        }
+      }
+      const near = ease(VENOM.sense, VENOM.reach, d);
+      const steps = Math.max(1, Math.ceil(dt / H - 1e-6)), h = dt / steps;
+      for (let k = 0; k < steps; k++) {
+        clock += h;
+        for (const s of pool) if (s.on) physics(s, h, i, d, near, n ? n.s : 0);
+      }
+      for (const s of pool) if (s.on) shape(s, dt, room);
+      let wound = 0;
+      for (const s of pool) if (s.on && s.coilN) wound += clamp(s.prog, 0, 1);
+      knot.r = cursor ? 11 * Math.min(1, wound / 2.5) : 0;
+      if (cursor) { knot.x = cursor.x + AX * 19; knot.y = cursor.y + AY * 19; knot.wob = clock; }
       stepSpikes(dt, body, room);
-      stepMound(dt, body, cursor);
-      for (const st of strands) stepStrand(st, dt, t, body, cursor, room);
-      stepWebs();
+      for (const r of ripples) {
+        if (!r.on) continue;
+        r.age += dt;
+        if (r.age > 0.7) { r.on = false; continue; }
+        // hai gợn chạy dọc mép về hai phía
+        pointAtInto(body, r.s + r.age * 90 + 4, r.a);
+        pointAtInto(body, r.s - r.age * 90 - 4, r.b);
+        r.height = Math.max(0, Math.min(3.5 * (1 - r.age / 0.7), r.a.y - room.y - 1));
+      }
+      weave();
     },
   };
 }

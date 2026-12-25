@@ -7,7 +7,7 @@ import { OrbBubble } from "../../../src/renderer/orb/OrbBubble";
 import type { OrbChatCtl } from "../../../src/renderer/orb/useOrbChat";
 import type { CuPromptView } from "../../../src/core/cu/types";
 import { LangContext, type Lang } from "../../../src/renderer/i18n";
-import { CAPTION_MAX, tailText, type Caption } from "../../../src/core/orb-chat";
+import { type Caption } from "../../../src/core/orb-chat";
 
 interface Cell { title: string; assistant: "idle" | "listening" | "speaking" | "thinking"; level: number; status: OrbChatCtl["status"]; caption: Caption | null; text?: boolean; lang?: Lang; reduced?: boolean; side?: "below" | "above"; room?: { left: number; right: number }; perm?: boolean; control?: "working" | "paused"; ask?: Partial<CuPromptView>; height?: number; bg: "dark" | "light" }
 
@@ -25,6 +25,7 @@ const CELLS: Cell[] = [
   { title: "Nói — hai câu ngắn", assistant: "speaking", level: 0.6, status: "speaking", caption: { who: "ai", text: "Biểu đồ đã xong. Bạn muốn xem ngay không?" }, bg: "dark" },
   { title: "Nói — ảnh người dùng gửi", assistant: "speaking", level: 0.6, status: "speaking", caption: { who: "ai", text: "Buổi chiều gửi báo cáo tuần cho phòng kế hoạch. Cuối ngày nhớ kiểm tra lại hộp thư nhé." }, bg: "dark" },
   { title: "Sát mép phải màn hình", assistant: "speaking", level: 0.6, status: "speaking", caption: { who: "ai", text: "Buổi chiều gửi báo cáo tuần cho phòng kế hoạch. Cuối ngày nhớ kiểm tra lại hộp thư nhé." }, room: { left: 260, right: 52 }, bg: "dark" },
+  { title: "Nói — trả lời nhiều đoạn (cuộn trong khung)", assistant: "speaking", level: 0.6, status: "speaking", caption: { who: "ai", text: "Hôm nay bạn có **hai cuộc họp**.\n\n- 09:30 họp nhóm\n- 14:00 duyệt thiết kế\n\nBuổi chiều còn trống từ 15:00 đến hết ngày.\n\nNhớ gửi báo cáo tuần trước 17:00 cho phòng kế hoạch, kèm bảng số liệu quý này." }, bg: "dark" },
   { title: "Xin quyền", assistant: "thinking", level: 0, status: "thinking", caption: null, perm: true, bg: "light" },
   { title: "Đang thao tác máy (chỉ còn viên bấm để dừng)", assistant: "thinking", level: 0, status: "working", control: "working", caption: { who: "ai", text: "không được hiện" }, bg: "dark" },
   { title: "Đang nhường người dùng", assistant: "idle", level: 0, status: "paused", control: "paused", caption: null, bg: "light" },
@@ -33,10 +34,13 @@ const CELLS: Cell[] = [
   { title: "Waiting for approval — English, low screen (340 px)", assistant: "thinking", level: 0, status: "working", control: "working", caption: null, lang: "en", height: 340, ask: { ...SEND, title: "Press Enter to send the message" }, bg: "dark" },
 ];
 
+// Ô nhập mở sẵn gọi main xin bàn phím: ở đây không có main.
+(window as unknown as { island: unknown }).island = { invoke: async () => null };
+
 function Box({ c }: { c: Cell }) {
   const side = c.side ?? "below";
-  const caption = c.caption && c.caption.who !== "error" ? { ...c.caption, text: tailText(c.caption.text, CAPTION_MAX) } : c.caption; // đúng như pickCaption
-  const oc = { open: true, on: true, canEnd: true, end() {}, interrupt() {}, dismiss() {}, closing: false, mode: c.text ? "text" : "live", control: c.control ?? "idle", status: c.status, caption, captionShown: !!c.caption, toggle() {}, close() {}, release() {}, handleEnd: () => false, submit() {}, tip: "" } as OrbChatCtl;
+  const caption = c.caption;
+  const oc = { open: true, on: true, canEnd: true, end() {}, interrupt() {}, dismiss() {}, hold() {}, closing: false, mode: c.text ? "text" : "live", control: c.control ?? "idle", status: c.status, caption, captionShown: !!c.caption, toggle() {}, close() {}, release() {}, handleEnd: () => false, submit() {}, tip: "" } as OrbChatCtl;
   return createElement(LangContext.Provider, { value: c.lang ?? "vi" }, createElement("div", { className: `cell${c.reduced ? " rm" : ""}` },
     createElement("div", { className: "t" }, c.title),
     createElement("div", { className: `win stage ${c.reduced ? "rm" : ""} ${c.bg}`, style: c.height ? { height: c.height } : undefined },

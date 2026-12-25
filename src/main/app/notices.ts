@@ -114,6 +114,8 @@ export function createAgentNotices(cues = createAppCues()) {
         const kind = newsKind(s, notifyOnDone);
         if (!kind) continue; // THÔNG TIN (xong không cần bạn, nhàn rỗi…): chỉ cập nhật trạng thái, không popup/âm/hộp thư
         const at = Date.now();
+        // Phiên đám mây được dò thấy khi đã xong từ lâu (vd. lúc mở app): hiện trong danh sách, không thành tin mới.
+        if (kind === "done" && s.id.startsWith("cloud-") && at - (s.doneAt ?? at) > 2 * 60_000) continue;
         // Hộp thư ghi mọi điều đáng báo (kể cả khi DND), trừ "Xin quyền" vì đã ghi qua onPermission.
         const isPerm = (s.waitingMessage ?? "").startsWith("Xin quyền");
         if (!(kind === "waiting" && isPerm) && gate.pass(`${s.id}|inbox|${kind}`, at)) {

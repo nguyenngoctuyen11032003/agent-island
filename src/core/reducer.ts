@@ -145,6 +145,14 @@ export function reduce(prev: Session | undefined, e: AgentEvent): Session {
       }
       if (closed) { closed.ts = Math.min(closed.ts, e.ts); closed.open ??= false; if (e.toolLink) closed.link = e.toolLink; }
       else addItem(s, { kind: "tool", ts: e.ts, ...(ghost ? { endTs: e.ts } : {}), label, toolName: e.toolName, toolUseId: e.toolUseId, ...(e.toolLink ? { link: e.toolLink } : {}), depth, open: !ghost, ...(e.agentId ? { agentId: e.agentId } : {}) }, e);
+      // Hai công cụ này chỉ làm một việc là chờ bạn trả lời: "cần bạn" ngay, không đợi Notification (có nơi không bắn).
+      const ask: WaitReason | undefined = e.toolName === "AskUserQuestion" ? "question" : e.toolName === "ExitPlanMode" ? "plan" : undefined;
+      if (ask && !e.agentId && !timelineOnly && !ghost && !closed?.endTs) {
+        const tools = e.toolUseId ? [e.toolUseId] : undefined;
+        if (otherWaiting) s.mainWaiting = { reason: ask, since: e.ts, tools };
+        else { s.state = "waiting"; s.waitingReason = ask; s.waitingSince = e.ts; s.waitingTools = tools; }
+        s.hidden = undefined;
+      }
       break;
     }
 

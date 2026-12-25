@@ -40,7 +40,7 @@ await S.run(async () => {
   S.ok("cửa sổ rộng ra chứa bong bóng nhưng KHÔNG phải cả island lớn", wChat > 200 && wChat < w0, `${w0} → ${wChat}`);
   S.ok("island không bung cồng kềnh", !(await has(".island.expanded .dock")) && (await c.eval("document.querySelector('.island')?.getBoundingClientRect().height ?? 0")) <= 140 || (await has(".island.sorb-disc")));
   S.ok("bong bóng hiện kèm ô nhập gọn (không có giọng)", await waitFor(bubbleShown, 4000) && await has(".ocb-input"));
-  S.ok("trạng thái rõ ràng cho trình đọc màn hình (role=status)", await has('.ocb-head[role="status"] .ocb-state'));
+  S.ok("trạng thái rõ ràng cho trình đọc màn hình (role=status)", await has('.ocb-bar [role="status"]'));
   S.ok("phiên MỚI: khung hội thoại trống, không kéo ngữ cảnh cũ", (await c.eval("document.querySelectorAll('.aix-row').length")) === 0);
   S.ok("Orb có tooltip kèm phím tắt", /Ctrl \+ Alt \+ Shift \+ O/.test(await c.eval("document.querySelector('.sorb')?.title ?? ''")), await c.eval("document.querySelector('.sorb')?.title ?? ''"));
   await sleep(500);
@@ -60,6 +60,9 @@ await S.run(async () => {
   const orbR = await rect(".sorb"), pillR = await rect(".ocb-pill"), cardR = await rect(".ocb-card");
   S.ok("viên trạng thái nằm ngay dưới quả cầu, khung chữ nằm dưới viên", pillR.y >= orbR.y + orbR.h - 14 && cardR.y >= pillR.y + pillR.h, JSON.stringify({ orbR, pillR, cardR }));
   S.ok("cả ba cân giữa cùng một trục", Math.abs(pillR.cx - orbR.cx) <= 1.5 && Math.abs(cardR.cx - orbR.cx) <= 1.5);
+  // Quả cầu lớn (chỉ có khi trợ lý đang hoạt động) phải cùng trục với thanh và khung chữ.
+  const sphereR = await rect(".sorb-sphere");
+  if (sphereR) S.ok("khối cầu cùng trục với thanh và khung chữ (≤ 1 px)", Math.abs(sphereR.cx - pillR.cx) <= 1 && Math.abs(sphereR.cx - cardR.cx) <= 1, JSON.stringify({ sphereR, pillR, cardR }));
   S.ok("khung chữ nằm gọn trong cửa sổ", cardR.x >= 0 && cardR.x + cardR.w <= wChat && cardR.y + cardR.h <= (await c.eval("window.innerHeight")));
   S.ok("có nút ✕ kết thúc với nhãn cho trình đọc màn hình", !!(await c.eval("document.querySelector('.ocb-end')?.getAttribute('aria-label')")));
 

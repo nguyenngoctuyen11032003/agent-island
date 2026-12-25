@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { join, relative, resolve, isAbsolute } from "node:path";
 import { parseCodexUsageTail, type CodexUsage } from "../core/codex-usage";
 import type { AgentState, AgentSource } from "../core/types";
+import { CODEX_TOOL_OPEN_MAX_MS } from "./codex-discover";
 
 /**
  * IO chỉ đọc quanh thư mục của Codex ($CODEX_HOME, mặc định ~/.codex):
@@ -97,20 +98,27 @@ export function codexRunning(platform: NodeJS.Platform = process.platform): Prom
 }
 
 export interface DeadProbe { now: number; codexRunning: boolean | undefined; quietMs: number }
-interface SessionLike { id: string; state: AgentState; source: AgentSource; lastEventAt: number }
+interface SessionLike {
+  id: string; state: AgentState; source: AgentSource; lastEventAt: number;
+  /** Lần ghi cuối của rollout: cũng là dấu hiệu sống. */
+  transcriptMtime?: number;
+  /** Còn công cụ chưa xong (lệnh dài im lặng). */
+  openTool?: boolean;
+}
 
 const GRACE_MS = 60_000;
 
 /**
  * Phiên Codex nên coi là đã kết thúc. Hook Codex chạy dưới PowerShell nên không có PID của Codex:
  * - không còn tiến trình codex nào (và im ≥ 60 s) → mọi phiên Codex đang mở đã chết;
- * - còn codex nhưng im lặng quá `quietMs` → kết thúc, trừ phiên đang chờ bạn duyệt.
+ * - còn codex nhưng im lặng quá `quietMs` → kết thúc, trừ phiên đang chờ bạn duyệt và lượt còn công cụ đang chạy (tối đa 4 giờ).
  */
 export function codexDeadSessions(sessions: readonly SessionLike[], p: DeadProbe): string[] {
   return sessions.filter((s) => {
     if (s.source !== "codex" || s.state === "ended") return false;
-    const quiet = p.now - s.lastEventAt;
+    const quiet = p.now - Math.max(s.lastEventAt, s.transcriptMtime ?? s.lastEventAt);
     if (p.codexRunning === false && quiet >= GRACE_MS) return true;
+    if (p.codexRunning === true && s.openTool && (s.state === "running" || s.state === "stale") && quiet <= CODEX_TOOL_OPEN_MAX_MS) return false;
     return quiet > p.quietMs && s.state !== "waiting";
   }).map((s) => s.id);
 }

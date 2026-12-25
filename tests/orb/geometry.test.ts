@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  ORB_BODY, ORB_CHAT_H, ORB_CHAT_H_MIN, ORB_CHAT_W, ORB_CORNER_SNAP, ORB_EDGES, ORB_HIT, ORB_RIPPLE_MAX, ORB_WINDOW, anchorBounds, chatRect, chatWindow, clampRect, dragRect, easeOutCubic, insideOrb,
+  ORB_BODY, ORB_CHAT_EDGE, ORB_CHAT_H, ORB_CHAT_H_MIN, ORB_CHAT_W, ORB_CORNER_SNAP, ORB_EDGES, ORB_HIT, ORB_RIPPLE_MAX, ORB_WINDOW, anchorBounds, chatRect, chatWindow, clampRect, dragRect, easeOutCubic, insideOrb,
   nearestDisplay, orbBoxOf, orbCenter, parseAnchor, pickOrbDisplay, snapAnchor, snapFrames, snapToDevice, type OrbDisplay, type OrbRect,
 } from "../../src/core/orb-geometry";
 import { DEFAULT_ORB_REPORT, parseOrbReport, sameOrbReport } from "../../src/core/orb-report";
@@ -228,7 +228,7 @@ describe("bóng trò chuyện: cửa sổ lớn quanh quả cầu, khung chữ x
   const need = ORB_CHAT_H - ORB_WINDOW;
   const same = (a: OrbRect, b: OrbRect, msg = "") => { for (const k of ["x", "y", "width", "height"] as const) expect(Math.abs(a[k] - b[k]), `${msg} ${k}: ${a[k]} ≠ ${b[k]}`).toBeLessThan(1e-6); };
 
-  it("Orb đứng nguyên chỗ: giữa-trên → khung chữ ở dưới; sát đáy → ở trên", () => {
+  it("xa mép trái/phải thì Orb đứng nguyên chỗ: giữa-trên → khung chữ ở dưới; sát đáy → ở trên", () => {
     const mid = box(716, 0);
     const a = chatRect(mid, wa);
     expect(a.side).toBe("below");
@@ -277,39 +277,44 @@ describe("bóng trò chuyện: cửa sổ lớn quanh quả cầu, khung chữ x
     expect(chatRect(box(300, 20), { x: 0, y: 0, width: 800, height: 300 }).rect.height).toBe(ORB_CHAT_H_MIN);
     expect(chatWindow(box(100, 0), "below", 340).height).toBe(340);
   });
-  it("room: khoảng nhìn thấy được từ tâm Orb sang hai bên, sát mép còn nửa hộp Orb, kẹp ở nửa cửa sổ", () => {
-    const half = ORB_CHAT_W / 2, near = ORB_WINDOW / 2;
+  it("sát mép trái/phải: quả cầu dịch vào để khung chữ cân trên cùng trục; room hai bên đủ nửa khung", () => {
+    const half = ORB_CHAT_W / 2;
+    expect(ORB_CHAT_EDGE).toBe(184);
     expect(chatRect(box(716, 0), wa).room).toEqual({ left: half, right: half });
-    expect(chatRect(box(0, 300), wa).room).toEqual({ left: near, right: half });
-    expect(chatRect(box(wa.width - ORB_WINDOW, 300), wa).room).toEqual({ left: half, right: near });
-    expect(chatRect(box(100, 300), wa).room).toEqual({ left: 100 + near, right: half });
-    // Màn hình hẹp hơn cửa sổ trò chuyện: cả hai bên đều bị giới hạn, tổng đúng bằng bề ngang màn hình.
-    expect(chatRect(box(50, 0), { x: 0, y: 0, width: 300, height: 700 }).room).toEqual({ left: 102, right: 198 });
+    const l = chatRect(box(0, 300), wa), r = chatRect(box(wa.width - ORB_WINDOW, 300), wa);
+    expect(orbBoxOf(l.rect, l.side)).toEqual(box(132, 300));
+    expect(l.room).toEqual({ left: ORB_CHAT_EDGE, right: half });
+    expect(orbBoxOf(r.rect, r.side)).toEqual(box(wa.width - ORB_WINDOW - 132, 300));
+    expect(r.room).toEqual({ left: half, right: ORB_CHAT_EDGE });
+    // Màn hình hẹp hơn hai lần ORB_CHAT_EDGE: tâm về giữa (lệch tối đa bước 4).
+    expect(chatRect(box(0, 0), { x: 0, y: 0, width: 300, height: 700 }).room).toEqual({ left: 152, right: 148 });
   });
   it("màn hình có gốc âm: room và phía tính theo gốc của màn hình đó", () => {
-    const n = D2.workArea;
+    const n = D2.workArea, dx = ORB_CHAT_EDGE - ORB_WINDOW / 2;
     const topLeft = chatRect(box(n.x, n.y), n);
-    expect(topLeft).toEqual({ rect: { x: n.x - (ORB_CHAT_W - ORB_WINDOW) / 2, y: n.y, width: ORB_CHAT_W, height: ORB_CHAT_H }, side: "below", room: { left: ORB_WINDOW / 2, right: ORB_CHAT_W / 2 } });
+    expect(topLeft).toEqual({ rect: { x: n.x + dx - (ORB_CHAT_W - ORB_WINDOW) / 2, y: n.y, width: ORB_CHAT_W, height: ORB_CHAT_H }, side: "below", room: { left: ORB_CHAT_EDGE, right: ORB_CHAT_W / 2 } });
     const br = box(n.x + n.width - ORB_WINDOW, n.y + n.height - ORB_WINDOW);
     const bottomRight = chatRect(br, n);
     expect(bottomRight.side).toBe("above");
-    expect(bottomRight.room).toEqual({ left: ORB_CHAT_W / 2, right: ORB_WINDOW / 2 });
-    expect(orbBoxOf(bottomRight.rect, bottomRight.side)).toEqual(br);
+    expect(bottomRight.room).toEqual({ left: ORB_CHAT_W / 2, right: ORB_CHAT_EDGE });
+    expect(orbBoxOf(bottomRight.rect, bottomRight.side)).toEqual({ ...br, x: br.x - dx });
   });
-  it("125/150/175%, mọi cạnh và vị trí: rơi đúng điểm ảnh vật lý, Orb đúng chỗ, không tràn trên/dưới, room nằm trong màn hình", () => {
+  it("125/150/175%, mọi cạnh và vị trí: rơi đúng điểm ảnh vật lý, Orb cách mép đủ xa, không tràn trên/dưới, room nằm trong màn hình", () => {
     const areas: OrbRect[] = [D1.workArea, D2.workArea, D4.workArea, { x: 0, y: 0, width: 1537, height: 774 }, { x: -1280, y: -100, width: 1280, height: 680 }];
     for (const s of [1.25, 1.5, 1.75]) for (const area of areas) for (const edge of ORB_EDGES) for (let i = 0; i <= 40; i++) {
       const at = `${s} ${edge} ${i / 40} ${JSON.stringify(area)}`;
       const base = anchorBounds({ edge, t: i / 40 }, { workArea: area, scaleFactor: s });
       const { rect, side, room } = chatRect(base, area);
       for (const v of [rect.x - area.x, rect.y - area.y, rect.width, rect.height]) expect(Math.abs(v * s - Math.round(v * s)), at).toBeLessThan(1e-6);
-      same(orbBoxOf(rect, side), base, at);
+      const orb = orbBoxOf(rect, side), cx = orb.x + orb.width / 2;
+      same({ ...orb, x: base.x }, base, at);
+      expect(cx - area.x, at).toBeGreaterThanOrEqual(ORB_CHAT_EDGE - 1e-6);
+      expect(area.x + area.width - cx, at).toBeGreaterThanOrEqual(ORB_CHAT_EDGE - 1e-6);
       expect(rect.y, at).toBeGreaterThanOrEqual(area.y - 1e-6);
       expect(rect.y + rect.height, at).toBeLessThanOrEqual(area.y + area.height + 1e-6);
-      const cx = base.x + base.width / 2;
       expect(cx - room.left, at).toBeGreaterThanOrEqual(area.x - 0.5 - 1e-6);
       expect(cx + room.right, at).toBeLessThanOrEqual(area.x + area.width + 0.5 + 1e-6);
-      for (const v of [room.left, room.right]) { expect(v, at).toBeGreaterThanOrEqual(ORB_WINDOW / 2 - 1); expect(v, at).toBeLessThanOrEqual(ORB_CHAT_W / 2); }
+      for (const v of [room.left, room.right]) { expect(v, at).toBeGreaterThanOrEqual(181); expect(v, at).toBeLessThanOrEqual(ORB_CHAT_W / 2); }
     }
   });
 });

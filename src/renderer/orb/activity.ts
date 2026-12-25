@@ -11,19 +11,24 @@ import type { SmartAssistantState } from "../../core/smart-types";
  */
 export interface AssistantActivity {
   live: boolean; busy: boolean; assistant: SmartAssistantState; level: number;
-  /** Phụ đề cho bóng trò chuyện: lời bạn / lời AI (màn Live), câu trả lời mới nhất (ô nhập), mic lỗi. Chữ cắt ở TEXT_CAP ký tự cuối. */
+  /** Phụ đề cho bóng trò chuyện: lời bạn / lời AI (màn Live), câu trả lời mới nhất (ô nhập), mic lỗi. `ai`/`reply` là markdown thô (giữ xuống dòng, cắt ở MD_CAP ký tự đầu); `you` cắt ở TEXT_CAP ký tự cuối. */
   you: string; ai: string; reply: string; failed: boolean;
   /** Đề xuất hành động đang CHỜ xác nhận (thẻ `.action-card.pending`): bong bóng cạnh Orb hiện nội dung để duyệt/bỏ ngay, khỏi mở island. */
   proposals: Proposal[];
 }
 export interface Proposal { text: string; detail: string }
 export const IDLE_ACTIVITY: AssistantActivity = { live: false, busy: false, assistant: "idle", level: 0, you: "", ai: "", reply: "", failed: false, proposals: [] };
-/** Chỉ đọc phần cuối của chữ dài (câu trả lời stream dài hàng nghìn ký tự): bong bóng chỉ hiện vài câu cuối. */
+/** Lời bạn và thẻ đề xuất: chỉ đọc phần cuối của chữ dài. */
 const TEXT_CAP = 600;
+/** Câu trả lời: giữ phần ĐẦU (bong bóng đọc từ đầu rồi cuộn). */
+const MD_CAP = 8000;
 
 export interface ProbeEl { className?: string; textContent?: string | null; style?: { getPropertyValue(k: string): string }; getAttribute?(k: string): string | null; querySelector?(sel: string): ProbeEl | null }
 export interface ProbeRoot { querySelector(sel: string): ProbeEl | null; querySelectorAll?(sel: string): ArrayLike<ProbeEl> }
 const textOf = (el: ProbeEl | null | undefined): string => { const t = String(el?.textContent ?? "").replace(/\s+/g, " ").trim(); return t.length > TEXT_CAP ? t.slice(t.length - TEXT_CAP) : t; };
+
+/** Markdown thô ở `data-md` (textContent của bản đã dựng dính liền các khối); thiếu thì lấy chữ. */
+const mdOf = (el: ProbeEl | null | undefined): string => String(el?.getAttribute?.("data-md") ?? el?.textContent ?? "").trim().slice(0, MD_CAP);
 
 const PHASES = ["listening", "speaking", "transcribing", "thinking"] as const;
 
@@ -54,10 +59,10 @@ export function readAssistantActivity(root: ProbeRoot): AssistantActivity {
   const ph = PHASES.find((p) => cls.includes(p));
   const assistant: SmartAssistantState = ph === "listening" ? "listening" : ph === "speaking" ? "speaking" : ph === "thinking" || ph === "transcribing" ? "thinking" : live && busy ? "thinking" : "idle";
   let reply = "";
-  if (!live && root.querySelectorAll) { const all = root.querySelectorAll(".aix-row.assistant .bubble.assistant"); reply = textOf(all[all.length - 1]); }
+  if (!live && root.querySelectorAll) { const all = root.querySelectorAll(".aix-row.assistant .bubble.assistant"); reply = mdOf(all[all.length - 1]); }
   return {
     live, busy, assistant, level: levelFromVar(orb?.style?.getPropertyValue("--lv")),
-    you: live ? textOf(root.querySelector(".aix-lv-you")) : "", ai: live ? textOf(root.querySelector(".aix-lv-ai")) : "", reply,
+    you: live ? textOf(root.querySelector(".aix-lv-you")) : "", ai: live ? mdOf(root.querySelector(".aix-lv-ai")) : "", reply,
     failed: cls.includes("failed"), proposals: readProposals(root),
   };
 }
@@ -69,20 +74,21 @@ const sameAct = (a: AssistantActivity, b: AssistantActivity) => a.live === b.liv
 /**
  * Theo dõi `root` (phần tử chứa island bung) khi `enabled`. Gom các thay đổi DOM vào một lần đọc mỗi ~66 ms.
  * `wantLevel`: có cần mức mic không (hàm: hỏi ở mỗi lần đọc); không cần thì mức mic đổi không làm bên gọi render lại.
+ * `wantText`: có ai hiện chữ (bong bóng cạnh Orb) không; không thì bỏ you/ai/reply, nếu không mỗi đoạn chữ đang tuôn lại render cả App.
  * Không bật thì không có observer/timer nào.
  */
-export function useAssistantActivity(rootRef: RefObject<HTMLElement | null>, enabled: boolean, wantLevel: boolean | (() => boolean) = true): AssistantActivity {
+export function useAssistantActivity(rootRef: RefObject<HTMLElement | null>, enabled: boolean, wantLevel: boolean | (() => boolean) = true, wantText = true): AssistantActivity {
   const [act, setAct] = useState<AssistantActivity>(IDLE_ACTIVITY);
   useEffect(() => {
     const root = rootRef.current;
     if (!enabled || !root || typeof MutationObserver === "undefined") { setAct((p) => (sameAct(p, IDLE_ACTIVITY) ? p : IDLE_ACTIVITY)); return; }
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const read = () => { timer = undefined; const n = readAssistantActivity(root); if (!(typeof wantLevel === "function" ? wantLevel() : wantLevel)) n.level = 0; setAct((p) => (sameAct(p, n) ? p : n)); };
+    const read = () => { timer = undefined; const n = readAssistantActivity(root); if (!(typeof wantLevel === "function" ? wantLevel() : wantLevel)) n.level = 0; if (!wantText) n.you = n.ai = n.reply = ""; setAct((p) => (sameAct(p, n) ? p : n)); };
     const schedule = () => { if (timer === undefined) timer = setTimeout(read, 66); };
     const mo = new MutationObserver(schedule);
-    mo.observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["class", "style", "aria-busy"] });
+    mo.observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["class", "style", "aria-busy", "data-md"] });
     read();
     return () => { mo.disconnect(); if (timer !== undefined) clearTimeout(timer); };
-  }, [rootRef, enabled, wantLevel]);
+  }, [rootRef, enabled, wantLevel, wantText]);
   return act;
 }

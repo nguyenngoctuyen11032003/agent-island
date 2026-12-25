@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  CAPTION_MAX, DEFAULT_ORB_CHAT, ORB_CHAT_FADE_MS, ORB_CHAT_FADE_MS_REDUCED, ORB_CHAT_HOTKEY, captionHoldMs, captionLines, decideOrbChat, parseOrbChatSettings, pickCaption, sameCaption, tailText, withHotkey,
+  CAPTION_MAX, DEFAULT_ORB_CHAT, ORB_CHAT_FADE_MS, ORB_CHAT_FADE_MS_REDUCED, ORB_CHAT_HOTKEY, captionHoldMs, decideOrbChat, parseOrbChatSettings, pickCaption, sameCaption, shouldFollow, withHotkey,
   type CaptionSource, type OrbChatState,
 } from "../../src/core/orb-chat";
 import { DEFAULT_HOTKEYS, captureAccelerator, isValidAccelerator, sameAccelerator } from "../../src/core/hotkey";
@@ -60,17 +60,6 @@ describe("decideOrbChat", () => {
 });
 
 describe("phụ đề", () => {
-  it("tailText giữ phần cuối, cắt ở ranh giới câu/từ", () => {
-    expect(tailText("  ngắn   thôi  ")).toBe("ngắn thôi");
-    const long = "Câu một khá dài để làm đầy chỗ. " + "Câu hai cũng dài lắm đấy nhé. ".repeat(6) + "Câu cuối cùng đây.";
-    const t = tailText(long, 80);
-    expect(t.length).toBeLessThanOrEqual(81);
-    expect(t.endsWith("Câu cuối cùng đây.")).toBe(true);
-    expect(t.startsWith("Câu một")).toBe(false);
-    const noStop = tailText("từ ".repeat(100), 50);
-    expect(noStop.startsWith("…")).toBe(true);
-    expect(noStop.length).toBeLessThanOrEqual(52);
-  });
   it("chọn dòng theo trạng thái: nói→AI, nghe→bạn, lỗi→lỗi, rảnh→lời cuối", () => {
     expect(pickCaption(src({ assistant: "speaking", ai: "Xin chào", you: "chào" }))).toEqual({ who: "ai", text: "Xin chào" });
     expect(pickCaption(src({ assistant: "listening", ai: "Xin chào", you: "tôi hỏi" }))).toEqual({ who: "you", text: "tôi hỏi" });
@@ -87,10 +76,10 @@ describe("phụ đề", () => {
     expect(sameCaption({ who: "ai", text: "a" }, { who: "you", text: "a" })).toBe(false);
     expect(sameCaption({ who: "ai", text: "a" }, null)).toBe(false);
   });
-  it("thời gian tự mờ: tỉ lệ độ dài, kẹp 2,6–9 s", () => {
+  it("thời gian tự mờ: tỉ lệ độ dài, kẹp 2,6–30 s", () => {
     expect(captionHoldMs("")).toBe(2600);
     expect(captionHoldMs("a".repeat(40))).toBe(2200 + 55 * 40);
-    expect(captionHoldMs("a".repeat(5000))).toBe(9000);
+    expect(captionHoldMs("a".repeat(5000))).toBe(30_000);
   });
   it("thời lượng mờ vào/ra trong 150–250 ms (giảm chuyển động ngắn hơn)", () => {
     expect(ORB_CHAT_FADE_MS).toBeGreaterThanOrEqual(150);
@@ -99,71 +88,29 @@ describe("phụ đề", () => {
   });
 });
 
-describe("captionLines: chia câu trả lời thành dòng", () => {
-  const squash = (s: string) => s.replace(/\s+/g, " ").trim();
-  it("xuống dòng sau câu ngắn; câu dài trở đi thì để tự ngắt", () => {
-    expect(captionLines("Vâng ạ, có ngay. Mình mở nhạc nhé! Bạn muốn nghe gì?")).toEqual(["Vâng ạ, có ngay.", "Mình mở nhạc nhé!", "Bạn muốn nghe gì?"]);
-    const long = "Câu này dài hơn hẳn một dòng của khung chữ nên không đứng riêng. Câu sau đi liền. Và câu nữa.";
-    expect(captionLines(long)).toEqual([long]);
-    expect(captionLines(`Xong rồi nhé. ${long}`)).toEqual(["Xong rồi nhé.", long]);
-  });
-  it("câu quá ngắn (\"Ừ.\", \"Dạ.\") không đứng một mình; ngoặc và nháy đóng đi theo câu", () => {
-    expect(captionLines("Dạ. Mình nghe đây. Bạn nói đi.")).toEqual(["Dạ. Mình nghe đây.", "Bạn nói đi."]);
-    expect(captionLines("Anh nói: “Được rồi.” Thế là xong nhé.")).toEqual(["Anh nói: “Được rồi.”", "Thế là xong nhé."]);
-  });
-  it("không ngắt sau số thứ tự, chữ viết tắt, số thập phân", () => {
-    expect(captionLines("1. Mở cài đặt. 2. Chọn mục Giọng nói. 3. Bấm Lưu.")).toEqual(["1. Mở cài đặt.", "2. Chọn mục Giọng nói.", "3. Bấm Lưu."]);
-    expect(captionLines("TP. Hồ Chí Minh đang nắng. Nhớ mang mũ.")).toEqual(["TP. Hồ Chí Minh đang nắng.", "Nhớ mang mũ."]);
-    expect(captionLines("Dr. An đã đến. Mời vào.")).toEqual(["Dr. An đã đến.", "Mời vào."]);
-    // Dấu chấm giữa dòng, khi dòng đã đủ dài để đứng riêng: vẫn không được ngắt.
-    expect(captionLines("Hẹn gặp Dr. An chiều nay.")).toEqual(["Hẹn gặp Dr. An chiều nay."]);
-    expect(captionLines("Mình ở TP. Hồ Chí Minh.")).toEqual(["Mình ở TP. Hồ Chí Minh."]);
-    expect(captionLines("Làm theo bước 1. Mở máy.")).toEqual(["Làm theo bước 1. Mở máy."]);
-    // Tên riêng ngắn, "AI", đơn vị viết hoa vẫn kết thúc câu.
-    expect(captionLines("Chào bạn An. Hôm nay thế nào?")).toEqual(["Chào bạn An.", "Hôm nay thế nào?"]);
-    expect(captionLines("Mình là trợ lý AI. Bạn cần gì?")).toEqual(["Mình là trợ lý AI.", "Bạn cần gì?"]);
-    expect(captionLines("Còn trống 3.5 GB. Đủ dùng.")).toEqual(["Còn trống 3.5 GB.", "Đủ dùng."]);
-    expect(captionLines("Điểm là 3.5 nhé bạn. Khá ổn.")).toEqual(["Điểm là 3.5 nhé bạn.", "Khá ổn."]);
-  });
-  it("rỗng và một câu", () => {
-    expect(captionLines("")).toEqual([]);
-    expect(captionLines("Chào")).toEqual(["Chào"]);
-  });
-  const answers = [
-    "Dạ. Mình tìm thấy ba cách. 1. Mở Cài đặt. 2. Chọn mục Giọng nói. 3. Bấm Lưu! Dr. An ở TP. Hồ Chí Minh cũng làm vậy… “Dễ mà.” Còn trống 3.5 GB, đủ cho cả bộ giọng tiếng Việt lẫn tiếng Anh nếu bạn cần. Bạn thử nhé? Có gì cứ gọi mình.",
-    "Được chứ. Hôm nay trời nắng. Nhiệt độ 33 độ. Chiều có thể mưa rào. Bạn nhớ mang ô. (Mưa tạnh lúc 6 giờ.) Tối trời mát.",
-    "Xong rồi.\n\nMình đã tạo tệp.\n1. Tệp ghi chú.\n2. Tệp lịch hẹn.\n\nBạn xem thử nhé.",
-    "Không có dấu chấm nào trong câu trả lời rất dài này để thử trường hợp chữ cứ chảy tới mãi mà không ngắt",
-  ];
-  it("nối lại không mất chữ, không dòng rỗng", () => {
-    for (const a of answers) {
-      const lines = captionLines(a);
-      expect(squash(lines.join(" "))).toBe(squash(a));
-      expect(captionLines(squash(a)).join(" ")).toBe(squash(a));
-      for (const l of lines) expect(l.trim().length).toBeGreaterThan(0);
-    }
-  });
-  it("chữ đang chảy tới không làm dòng đã xong đổi: với MỌI tiền tố, dòng xong giữ nguyên và dòng cuối chỉ dài thêm", () => {
-    for (const raw of answers) for (const a of [raw, squash(raw)]) {
-      const full = captionLines(a);
-      let count = 0;
-      for (let n = 1; n <= a.length; n++) {
-        const part = captionLines(a.slice(0, n)), at = JSON.stringify(a.slice(Math.max(0, n - 30), n));
-        expect(part.slice(0, -1), at).toEqual(full.slice(0, Math.max(0, part.length - 1)));
-        if (part.length) expect(full[part.length - 1]!.startsWith(part[part.length - 1]!.trimEnd()), at).toBe(true);
-        expect(part.length, at).toBeGreaterThanOrEqual(count);
-        count = part.length;
-      }
-      expect(count).toBe(full.length);
-    }
-  });
-  it("pickCaption mặc định giữ tối đa CAPTION_MAX ký tự cuối (kèm dấu …)", () => {
-    const long = answers[0]!.repeat(3);
+describe("câu trả lời dài trong khung cuộn", () => {
+  it("giữ từ câu ĐẦU và giữ xuống dòng; lời bạn thì gộp khoảng trắng", () => {
+    const long = `Câu mở đầu.\n\n- mục một\n- mục hai\n\n${"Chi tiết thêm nữa. ".repeat(100)}`;
     const c = pickCaption(src({ assistant: "speaking", ai: long }))!;
-    expect(c.text.length).toBeLessThanOrEqual(CAPTION_MAX + 1);
-    expect(long.endsWith(c.text.replace(/^…/, ""))).toBe(true);
-    const short = "a".repeat(CAPTION_MAX);
-    expect(pickCaption(src({ assistant: "speaking", ai: short }))!.text).toBe(short);
+    expect(c.text).toBe(long.trim());
+    expect(c.text.startsWith("Câu mở đầu.\n\n- mục một\n")).toBe(true);
+    expect(pickCaption(src({ assistant: "listening", you: " a \n\n b " }))!.text).toBe("a b");
+  });
+  it("quá trần thì giữ phần đầu, thêm … ở cuối", () => {
+    const c = pickCaption(src({ reply: `Đầu. ${"x".repeat(CAPTION_MAX)}` }))!;
+    expect(c.text.startsWith("Đầu.")).toBe(true);
+    expect(c.text.endsWith("…")).toBe(true);
+    expect(c.text.length).toBe(CAPTION_MAX + 1);
+  });
+  it("shouldFollow: lượt mới đọc từ đầu; chữ đang chảy bám cuối; người dùng cuộn lên thì để yên", () => {
+    const a = "ai\nBạn có hai cuộc họp hôm nay.";
+    expect(shouldFollow("", a, false)).toBe("top");
+    expect(shouldFollow(a, "ai\nMột câu khác hẳn.", true)).toBe("top");
+    expect(shouldFollow("you\nHỏi gì đó", a, true)).toBe("top");
+    expect(shouldFollow(a, `${a} Cuộc đầu lúc 9 giờ.`, true)).toBe("bottom");
+    expect(shouldFollow(`${a} **Cu`, `${a} Cuộc đầu`, true)).toBe("bottom"); // định dạng đóng lại
+    expect(shouldFollow(a, `${a} Cuộc đầu lúc 9 giờ.`, false)).toBe("keep");
+    expect(shouldFollow(a, a, true)).toBe("keep");
   });
 });
 

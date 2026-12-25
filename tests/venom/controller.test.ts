@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createVenomController, type VenomEnv } from "../../src/main/venom/controller";
 import type { VenomReport } from "../../src/core/venom-scene";
 
-const REP: VenomReport = { kind: "pill", bodies: [{ x: 274, y: 8, w: 112, h: 36, r: 18 }], color: "rgb(0 0 0)", avoid: [], eligible: true };
+const REP: VenomReport = { bodies: [{ x: 274, y: 8, w: 112, h: 36, r: 18 }], color: "rgb(0 0 0)", avoid: [], eligible: true };
 function setup(over: Partial<{ keepShown: boolean }> = {}) {
   const st = { cursor: { x: 0, y: 900 }, island: { x: 630, y: 0, width: 660, height: 820 } as { x: number; y: number; width: number; height: number } | null, locked: false, now: 0, opened: 0 };
   const log: string[] = []; let timers: { at: number; fn: () => void; id: number }[] = []; let seq = 0;

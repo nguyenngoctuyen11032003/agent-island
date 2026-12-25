@@ -18,11 +18,18 @@ export const rowDomId = (rowKey: string) => `inb-r-${rowKey.replace(/[^a-zA-Z0-9
  * (hành động của hàng đang chọn nằm ở thanh hành động dưới danh sách) để listbox đúng chuẩn truy cập.
  * Tin nhạy cảm: "Tin từ <nguồn>", không có dòng xem trước.
  */
-export const ItemRow = memo(function ItemRow({ row, index, setSize, selected, expanded, now, style, t, onPick }: {
+interface ItemRowProps {
   row: FlatRow; index: number; setSize: number; selected: boolean; expanded: boolean; now: number; style: React.CSSProperties;
   t(k: InboxKey, vars?: Record<string, string | number>): string;
   onPick(index: number, row: FlatRow): void;
-}) {
+}
+
+/** VirtualList tạo đối tượng `style` mới ở mỗi lần cuộn: so theo vị trí/chiều cao, các prop khác so theo tham chiếu. */
+function sameRow(a: ItemRowProps, b: ItemRowProps): boolean {
+  return (Object.keys(b) as (keyof ItemRowProps)[]).every((k) => (k === "style" ? a.style.top === b.style.top && a.style.height === b.style.height : Object.is(a[k], b[k])));
+}
+
+export const ItemRow = memo(function ItemRow({ row, index, setSize, selected, expanded, now, style, t, onPick }: ItemRowProps) {
   const x = row.item;
   const appIcon = useAppIconUrl(x.iconKey);
   const g = row.group;
@@ -64,4 +71,4 @@ export const ItemRow = memo(function ItemRow({ row, index, setSize, selected, ex
       {unread && <><i className="inb-unread-dot" aria-hidden="true" /><span className="inb-sr">{t("stateNew")}</span></>}
     </div>
   );
-});
+}, sameRow);

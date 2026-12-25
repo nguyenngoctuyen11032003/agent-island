@@ -71,6 +71,8 @@ export interface PlaceResult {
   hotZone: PlaceRect;
   /** Island nằm đầu/giữa/cuối bên trong cửa sổ (cho renderer căn nội dung). */
   contentAlign: "start" | "center" | "end";
+  /** Miền độ lệch ngang còn làm island nhúc nhích với màn hình + căn lề này (ngoài miền là bị kẹp). */
+  offsetXRange: { min: number; max: number };
   /** Số DIP đã hạ vì né notch/webcam (0 nếu không áp dụng). */
   notchDrop: number;
   /** Kích thước/độ lệch theo điểm vật lý, tương đối góc trên-trái màn hình (đều là số nguyên). */
@@ -211,9 +213,19 @@ export function computePlacement(input: PlaceInput): PlaceResult | null {
 
   // Ngang (tọa độ cục bộ của màn hình): ghi sát mép/giữa rồi cộng offsetX, kẹp trong màn hình.
   const margin = Math.min(EDGE_MARGIN, Math.max(0, Math.floor((bw - w) / 2)));
-  const base = prefs.align === "left" ? margin : prefs.align === "right" ? bw - w - margin : (bw - w) / 2;
   const maxX = Math.max(0, snapDip(Math.max(0, bw - w), s, "down")); // cận phải cũng phải rơi đúng điểm vật lý
-  const localX = clamp(snapDip(clamp(base + prefs.offsetX, 0, maxX), s), 0, maxX);
+  // Windows, căn trái/phải: thanh tác vụ đặt dọc thì island đứng cạnh nó, không đè lên. Căn giữa vẫn theo cả màn hình.
+  const side = input.respectWorkAreaTop === true && prefs.align !== "center";
+  const waLeft = side ? clamp(d.workArea.x - b.x, 0, maxX) : 0;
+  const waRight = side ? clamp(d.workArea.x + d.workArea.width - b.x, 0, bw) : bw;
+  const minX = side ? Math.min(snapDip(waLeft, s, "up"), maxX) : 0;
+  const hiX = side ? Math.max(minX, Math.min(maxX, snapDip(Math.max(0, waRight - w), s, "down"))) : maxX;
+  const base = prefs.align === "left" ? waLeft + margin : prefs.align === "right" ? waRight - w - margin : (bw - w) / 2;
+  const localX = clamp(snapDip(clamp(base + prefs.offsetX, minX, hiX), s), minX, hiX);
+  const offsetXRange = {
+    min: Math.round(clamp(minX - base, -OFFSET_X_MAX, 0)),
+    max: Math.round(clamp(hiX - base, 0, OFFSET_X_MAX)),
+  };
 
   const bounds: PlaceRect = { x: b.x + localX, y: b.y + localY, width: w, height: h };
 
@@ -231,6 +243,7 @@ export function computePlacement(input: PlaceInput): PlaceResult | null {
     bounds,
     hotZone,
     contentAlign,
+    offsetXRange,
     notchDrop: drop,
     devicePx: { x: Math.round(localX * s), y: Math.round(localY * s), width: Math.round(w * s), height: Math.round(h * s) },
     scaleFactor: s,

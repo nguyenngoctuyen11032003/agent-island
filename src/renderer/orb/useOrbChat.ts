@@ -71,8 +71,14 @@ export interface OrbChatCtl {
   canEnd: boolean;
   /** Dấu ✕ cạnh quả cầu: kết thúc cuộc trò chuyện. */
   end(): void;
+  /** Đang trò chuyện trực tiếp (mic đang bật). */
+  live: boolean;
+  /** Nút mic trên thanh: chưa nghe thì bật mic, đang bật thì tắt (bóng vẫn mở). */
+  mic(): void;
   /** Ẩn khung chữ cho tới lượt sau. */
   dismiss(): void;
+  /** Con trỏ đang trên khung chữ hay người dùng đã cuộn: chưa tự mờ. */
+  hold(on: boolean): void;
   /** Rời bóng mà KHÔNG dừng Live (bấm Orb để bung island). */
   release(): void;
   /** Hoạt động tự kết thúc (im lặng, nói "kết thúc đi", mic lỗi): trả true nếu bóng tự xử lý (hiện lý do rồi đóng), App khỏi bung island. */
@@ -129,6 +135,7 @@ export function useOrbChat(d: OrbChatDeps): OrbChatCtl {
   const [mode, setMode] = useState<OrbChatMode>("live");
   const [endNote, setEndNote] = useState<string | null>(null);
   const [dismissed, setDismissed] = useState(false);
+  const [held, setHeld] = useState(false);
   const dRef = useRef(d);
   dRef.current = d;
   // Bản sao đồng bộ cho trình xử lý sự kiện (tránh đóng gói state cũ).
@@ -147,10 +154,9 @@ export function useOrbChat(d: OrbChatDeps): OrbChatCtl {
   useEffect(() => { if (d.act.live) setEnded(false); }, [d.act.live]);
 
   const finish = useCallback(() => {
-    const wasText = R.current.mode === "text";
     apply({ open: false, closing: false, sawLive: false });
     setEndNote(null);
-    if (wasText) keyboard(false);
+    keyboard(false); // cả chế độ giọng: người dùng có thể đã bấm nhãn để gõ
   }, [apply]);
 
   const close = useCallback(() => {
@@ -237,13 +243,13 @@ export function useOrbChat(d: OrbChatDeps): OrbChatCtl {
   const caption = capRef.current;
   const speaking = status === "speaking";
   const [shown, setShown] = useState(false);
+  // Hiện và hẹn giờ mờ tách riêng: thả `held` chỉ đếm giờ lại, không bật lại chữ đã mờ.
+  useEffect(() => { setShown(!!(on && caption)); }, [on, caption, speaking]);
   useEffect(() => {
-    if (!on || !caption) { setShown(false); return; }
-    setShown(true);
-    if (speaking) return; // giọng còn đọc thì chữ còn đó; đọc xong mới bắt đầu tính giờ mờ
+    if (!on || !caption || speaking || held) return; // giọng còn đọc (hay đang đọc dở trong khung) thì chữ còn đó
     const t = setTimeout(() => setShown(false), caption.who === "error" ? 8000 : captionHoldMs(caption.text));
     return () => clearTimeout(t);
-  }, [on, caption, speaking]);
+  }, [on, caption, speaking, held]);
 
   // Người dùng ẩn khung chữ: ẩn hết câu trả lời này, lượt sau hiện lại. Trong MỘT câu trả lời trạng thái có thể đi nói → nghĩ → nói (giọng đọc đuổi kịp chữ)
   // nên chỉ tính là lượt mới khi lời của bạn đổi, câu trả lời bắt đầu lại từ đầu, gửi câu gõ mới hoặc bong bóng mở lại. Lỗi và lý do kết thúc thì luôn hiện.
@@ -261,11 +267,27 @@ export function useOrbChat(d: OrbChatDeps): OrbChatCtl {
     if (R.current.open) close(); else { setEnded(true); requestEndLive(); }
   };
 
+  // Tắt mic phải đổi sang chế độ gõ TRƯỚC, không thì "Live tự dừng" ở trên thu luôn cả bóng.
+  const mic = () => {
+    const r = R.current;
+    if (dRef.current.act.live) {
+      if (r.open) apply({ mode: "text", sawLive: false });
+      requestEndLive();
+      return;
+    }
+    if (r.open) {
+      if (r.mode === "text") keyboard(false);
+      apply({ mode: "live", sawLive: false });
+      setEndNote(null);
+    }
+    requestLive({ fresh: false });
+  };
+
   const labels = orbChatLabels(lang);
   // Tooltip nút Orb: gợi ý thao tác + phím tắt của bóng trò chuyện (nếu đang bật và đã gán phím).
   const keyPart = d.settings.enabled && d.settings.hotkey ? ` · ${withHotkey(labels.tipKey, d.settings.hotkey)}` : "";
   const tip = `${open ? labels.hint : orbLabels(lang).hint}${keyPart}`;
-  return { open, on, closing, mode, status, control, caption, captionShown, interrupt: () => stopFromPill(control), canEnd: open || act.live, end, dismiss: () => setDismissed(true), toggle: (o) => void toggle(o), close, release, handleEnd, submit, tip };
+  return { open, on, closing, mode, status, control, caption, captionShown, interrupt: () => stopFromPill(control), canEnd: open || act.live, end, live: act.live, mic, dismiss: () => setDismissed(true), hold: setHeld, toggle: (o) => void toggle(o), close, release, handleEnd, submit, tip };
 }
 
 export { DEFAULT_ORB_CHAT };

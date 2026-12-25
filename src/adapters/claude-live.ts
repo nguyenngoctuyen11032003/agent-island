@@ -6,7 +6,8 @@ import type { AgentEvent, AgentSource, AgentState } from "../core/types";
 /**
  * Sổ phiên đang sống của Claude Code (`<cấu hình>/sessions/<pid>.json`), do chính Claude Code ghi.
  * Hook chỉ cho biết một phiên KHI nó làm gì đó; sổ này cho biết mọi phiên đang mở (VS Code, terminal, app desktop chạy trên máy)
- * nên phiên mở trước island, hoặc đang đứng chờ, không bị thiếu. Chỉ dùng để THÊM phiên chưa biết; trạng thái sau đó vẫn theo hook.
+ * nên phiên mở trước island, hoặc đang đứng chờ, không bị thiếu. Trạng thái theo hook; sổ chỉ sửa khi hook đã hụt: báo nghỉ mà phiên
+ * còn "đang chạy", hoặc phiên từng có trong sổ nay đã rời sổ.
  */
 export interface LiveClaudeSession {
   sessionId: string;
@@ -15,6 +16,8 @@ export interface LiveClaudeSession {
   name?: string;
   source: AgentSource;
   busy: boolean;
+  /** Sổ báo đứng ở dấu nhắc (`status: idle`) từ lúc này. */
+  idleSince?: number;
   /** Đường transcript nếu tìm thấy. */
   transcriptPath?: string;
   transcriptMtime?: number;
@@ -62,6 +65,30 @@ export function pendingToolOf(text: string): { id: string; name: string } | unde
 
 const mtimeOf = (p: string): number => { try { return statSync(p).mtimeMs; } catch { return 0; } };
 
+const SUBAGENT_DEPTH = 3;
+const SUBAGENT_MAX_ENTRIES = 2000;
+
+/**
+ * Lần ghi mới nhất của transcript chính và của agent phụ (`<phiên>/subagents/…`, agent của workflow nằm sâu hai thư mục). Mtime thư mục
+ * không đổi khi tệp bên trong được ghi thêm nên phải đọc tới tệp. Duyệt có trần.
+ */
+export function newestTranscriptMtime(transcriptPath: string, main: number = mtimeOf(transcriptPath)): number {
+  let newest = main;
+  let left = SUBAGENT_MAX_ENTRIES;
+  const walk = (dir: string, depth: number) => {
+    let entries;
+    try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const e of entries) {
+      if (left-- <= 0) return;
+      const p = join(dir, e.name);
+      if (!e.isDirectory()) newest = Math.max(newest, mtimeOf(p));
+      else if (depth < SUBAGENT_DEPTH) walk(p, depth + 1);
+    }
+  };
+  if (transcriptPath.endsWith(".jsonl")) walk(join(transcriptPath.slice(0, -6), "subagents"), 1);
+  return newest;
+}
+
 export function readLiveClaudeSessions(dir: string, alive: (pid: number) => boolean, ignoreUnder: string[] = [], bootedAt = Date.now() - uptime() * 1000): LiveClaudeSession[] {
   const out: LiveClaudeSession[] = [];
   const skip = ignoreUnder.map((p) => p.toLowerCase());
@@ -83,13 +110,13 @@ export function readLiveClaudeSessions(dir: string, alive: (pid: number) => bool
       let extra: Partial<LiveClaudeSession> = {};
       const main = mtimeOf(path);
       if (main) {
-        const subs = join(project, sessionId, "subagents");
-        // Agent phụ đang làm thì transcript chính đứng yên: lấy lần ghi mới nhất của cả hai.
-        const newest = safeDir(subs).reduce((m, s) => Math.max(m, mtimeOf(join(subs, s))), main);
+        // Agent phụ đang làm thì transcript chính đứng yên: lấy lần ghi mới nhất của cả hai (chỉ duyệt khi cần).
+        const newest = busy && Date.now() - main >= LIVE_BUSY_MS / 2 ? newestTranscriptMtime(path, main) : main;
         const pendingTool = busy ? pendingToolOf(tail(path, statSync(path).size)) : undefined;
         extra = { transcriptPath: path, transcriptMtime: newest, ...(pendingTool ? { pendingTool } : {}) };
       }
-      out.push({ sessionId, pid, cwd, ...(typeof name === "string" && name ? { name: name.slice(0, 120) } : {}), source: sourceOf(entry), busy, ...extra });
+      const idleSince = status === "idle" && typeof j.statusUpdatedAt === "number" ? { idleSince: j.statusUpdatedAt } : {};
+      out.push({ sessionId, pid, cwd, ...(typeof name === "string" && name ? { name: name.slice(0, 120) } : {}), source: sourceOf(entry), busy, ...idleSince, ...extra });
     } catch { /* đang ghi: lượt sau */ }
   }
   return out;
@@ -107,19 +134,44 @@ export interface StoredSession {
   envLabel?: string;
   agent?: string;
   source: AgentSource;
+  lastEventAt?: number;
+  subagents?: readonly { endedAt?: number }[];
+  background?: readonly { expired?: true }[];
 }
+
+/** Sổ báo nghỉ lâu hơn mức này (sau sự kiện cuối) mà phiên còn "đang chạy" = Stop đã bị mất. */
+export const IDLE_GRACE_MS = 45_000;
+/** Vắng mặt trong sổ lâu chừng này mà tiến trình còn sống (một lần đọc có thể trúng lúc tệp đang ghi) = tab đã đóng. */
+export const GONE_MS = 1000;
 
 /**
  * Sự kiện cho các phiên đang sống mà island chưa biết, hoặc biết sai (bị coi là đã kết thúc, PID cũ đã chết).
- * `added` (giữ giữa các lượt) để phiên bạn đã xóa không tự hiện lại.
+ * `added` (giữ giữa các lượt) để phiên bạn đã xóa không tự hiện lại. `registered` (giữ giữa các lượt): phiên đã từng có trong sổ → lúc bắt đầu vắng (0 = đang có).
  */
-export function planLive(list: readonly LiveClaudeSession[], stored: readonly StoredSession[], added: Set<string>, alive: (pid: number) => boolean, now: number): { events: AgentEvent[]; titles: { id: string; title: string }[] } {
+export function planLive(list: readonly LiveClaudeSession[], stored: readonly StoredSession[], added: Set<string>, alive: (pid: number) => boolean, now: number, registered: Map<string, number> = new Map()): { events: AgentEvent[]; titles: { id: string; title: string }[] } {
   const events: AgentEvent[] = [];
   const titles: { id: string; title: string }[] = [];
   const byId = new Map(stored.map((s) => [s.id, s]));
   const listed = new Set(list.map((s) => s.sessionId));
+  for (const [id, since] of registered) {
+    if (listed.has(id)) continue;
+    const cur = byId.get(id);
+    if (!cur || cur.state === "ended" || cur.envLabel) registered.delete(id);
+    // Rời sổ VÀ tiến trình đã thoát thì chắc chắn; còn sống thì chờ GONE_MS rồi mới kết luận.
+    else if ((cur.pid !== undefined && !alive(cur.pid)) || (since && now - since >= GONE_MS)) {
+      registered.delete(id);
+      events.push({ sessionId: id, type: "session_end", source: cur.source, ts: now, inferred: true });
+    } else if (!since) registered.set(id, now);
+  }
   for (const s of list) {
+    registered.set(s.sessionId, 0);
     const cur = byId.get(s.sessionId);
+    // Lượt dừng mà không hook nào báo và transcript không có dấu: sổ là bằng chứng. Không báo "xong".
+    if (cur && (cur.state === "running" || cur.state === "stale") && s.idleSince !== undefined && cur.lastEventAt !== undefined
+      && s.idleSince > cur.lastEventAt && now - s.idleSince >= IDLE_GRACE_MS
+      && !cur.subagents?.some((x) => !x.endedAt) && !cur.background?.some((x) => !x.expired)) {
+      events.push({ sessionId: s.sessionId, type: "interrupt", source: cur.source, ts: now, inferred: true });
+    }
     // Phiên đã ẩn cũng sống lại (vẫn ẩn): nếu không nó không có trong số "Đã ẩn" và không lấy lại được.
     const revive = cur?.state === "ended" && cur.endedBy === "probe";
     const moved = !!cur && cur.state !== "ended" && cur.pid !== undefined && cur.pid !== s.pid && !alive(cur.pid);

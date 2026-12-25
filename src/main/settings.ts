@@ -186,7 +186,7 @@ export const DEFAULTS: Settings = {
   bargeIn: true,
   speak: false,
   assistantWeb: false,
-  glass: true,
+  glass: false, // mặc định TẮT: máy yếu/không GPU vẽ kính tốn CPU; giá trị người dùng đã lưu vẫn giữ
   glassBlur: 22,
   glassTint: 72,
   glassShine: 60,

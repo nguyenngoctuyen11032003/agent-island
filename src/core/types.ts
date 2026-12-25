@@ -201,6 +201,10 @@ export interface Session {
   hidden?: boolean;
   /** Phiên đám mây: mốc bắt đầu lượt gần nhất đã thấy trong đệm của app Claude (giờ máy chủ; dòng không ghi thì là giờ cập nhật), để nhận ra lượt MỚI khi trạng thái vẫn "đang chạy" và lượt CŨ khi phiên sống lại. */
   cloudTurnAt?: number;
+  /** Phiên đám mây: mốc trả lời xong gần nhất đã báo "xong" (đọc lại đệm, mở lại island không báo lần hai). */
+  cloudSettledAt?: number;
+  /** Phiên đám mây: "đang chạy" hiện chỉ suy từ tin nhắn trong đệm (danh sách không báo). */
+  cloudPending?: boolean;
   /** Agent của phiên (M6); thiếu = suy từ `source`. */
   agent?: import("./agent-types").AgentId;
   /** Nhãn môi trường từ xa (M6). */

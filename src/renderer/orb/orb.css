@@ -66,6 +66,8 @@
 .sorb {
   position: relative;
   display: grid;
+  /* Cả cột lưới cũng căn giữa: vòng/khối cầu to hơn nút (72, 90 px) tràn đều hai bên, không đẩy quả cầu lệch khỏi trục của thanh và khung chữ. */
+  place-content: center;
   place-items: center;
   width: var(--sorb-hit);
   height: var(--sorb-hit);

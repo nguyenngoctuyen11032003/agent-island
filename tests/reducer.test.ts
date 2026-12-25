@@ -172,3 +172,22 @@ describe("E2E-06: trả lời thẻ quyền thì phiên hết chờ ngay", () =>
     expect(resolvePermissionWait(ask)).toBe(ask);
   });
 });
+
+describe("công cụ chỉ để chờ bạn", () => {
+  const ev = (type: "prompt" | "tool_start" | "tool_end" | "turn_stop", ts: number, over: Record<string, unknown> = {}) => ({ sessionId: "w", source: "vscode" as const, type, ts, ...over });
+  it("AskUserQuestion / ExitPlanMode của agent chính: cần bạn ngay, trả lời xong thì chạy tiếp", () => {
+    for (const [toolName, reason] of [["AskUserQuestion", "question"], ["ExitPlanMode", "plan"]] as const) {
+      let s = reduce(undefined, ev("prompt", 1));
+      s = reduce(s, ev("tool_start", 2, { toolName, toolUseId: "t" }));
+      expect([s.state, s.waitingReason, s.waitingSince]).toEqual(["waiting", reason, 2]);
+      s = reduce(s, ev("tool_end", 3, { toolName, toolUseId: "t" }));
+      expect([s.state, s.waitingReason]).toEqual(["running", undefined]);
+    }
+  });
+  it("Stop cũng xóa chờ; PostToolUse tới trước PreToolUse thì không dựng lại chờ", () => {
+    let s = reduce(reduce(undefined, ev("prompt", 1)), ev("tool_start", 2, { toolName: "ExitPlanMode", toolUseId: "t" }));
+    expect(reduce(s, ev("turn_stop", 3)).state).toBe("done");
+    s = reduce(reduce(undefined, ev("prompt", 1)), ev("tool_end", 3, { toolName: "AskUserQuestion", toolUseId: "u" }));
+    expect(reduce(s, ev("tool_start", 4, { toolName: "AskUserQuestion", toolUseId: "u" })).state).toBe("running");
+  });
+});
