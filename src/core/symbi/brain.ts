@@ -97,7 +97,7 @@ export function createSymbiBrain(first: BrainOptions): SymbiBrain {
       const m = 34 * o.scale;
       tx = clamp(tx, bounds.x + m, bounds.x + bounds.width - m); ty = clamp(ty, bounds.y + m, bounds.y + bounds.height - m);
     }
-    const far = Math.hypot(tx - f.x, ty - f.y), w = f.act === "dizzy" ? 3 : 8.5 + Math.min(9, far * 0.035), n = Math.max(1, Math.ceil(dt / 0.008)), h = dt / n;
+    const far = Math.hypot(tx - f.x, ty - f.y), w = f.act === "dizzy" ? 3 : 11.5 + Math.min(9, far * 0.035), n = Math.max(1, Math.ceil(dt / 0.008)), h = dt / n;
     for (let i = 0; i < n; i++) {
       f.vx += ((tx - f.x) * w * w - f.vx * 1.8 * w) * h; f.vy += ((ty - f.y) * w * w - f.vy * 1.8 * w) * h;
       f.x += f.vx * h; f.y += f.vy * h;

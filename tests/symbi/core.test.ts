@@ -78,10 +78,19 @@ describe("thân", () => {
     expect(best).toBeLessThan(12);
   });
   it.each(["cat", "dog"] as const)("%s: mọi hành động đều ra số hữu hạn", (kind) => { const b = brainAt(), c = createBeast(kind, seeded()); extremes(kind, c.step, () => [c.head.x, c.head.y, c.hip.x, c.chest.y, ...c.paws.flatMap((p) => [p.px, p.py]), ...c.tail.x, ...c.flaps.flatMap((q) => [q.x, q.y])], b); });
-  it("bước chân: đi thì có, đứng yên thì không", () => {
-    const b = brainAt(), c = createBeast("cat", seeded()); let steps = 0; const tick = () => { c.step(b.step(1 / 60), 1); steps += c.landed; };
-    for (let i = 0; i < 120; i++) tick(); steps = 0; for (let i = 0; i < 60; i++) tick(); expect(steps).toBe(0);
-    for (let i = 0; i < 60; i++) { b.pointer(900 + i * 4, 500, 3000 + i * 16); tick(); } expect(steps).toBeGreaterThan(4);
+  // độ giật = sai phân bậc ba của vị trí so với thân (px mỗi khung ở 60 khung/giây); bản cũ: chân chạy 14,5, mắt 73 khi thả cuộn
+  it.each(["cat", "dog"] as const)("%s: chân, đầu, tai chuyển động liền mạch khi đi, chạy, quay đầu", (kind) => {
+    for (const [path, most] of [[(t: number) => t * 150, 1], [(t: number) => t * 900, 4], [(t: number) => Math.sin(t * 2.2) * 150, 1.5]] as const) {
+      const b = brainAt(), c = createBeast(kind, seeded()), seen: number[][] = [];
+      for (let i = 0; i < 240; i++) { b.pointer(Math.round(900 + path(i / 60)), 500, 3000 + i * 16.7); const f = b.step(1 / 60); c.step(f, 1); if (i > 90) seen.push([...c.paws.flatMap((p) => [p.px - f.x, p.py - f.y, p.kx - f.x, p.ky - f.y]), c.head.x - f.x, c.head.y - f.y, ...c.flaps.flatMap((q) => [q.x, q.y])]); }
+      const jerk = seen.slice(3).flatMap((q, i) => q.map((x, k) => Math.abs(x - 3 * seen[i + 2]![k]! + 3 * seen[i + 1]![k]! - seen[i]![k]!))).sort((x, y) => x - y);
+      expect(jerk[Math.floor(jerk.length * 0.99)]!).toBeLessThan(most);
+    }
+  });
+  it("mèo vỗ: bàn chân giơ lên ngang đầu rồi chạm đúng điểm bấm trong 0,15 giây", () => {
+    const b = brainAt(), c = createBeast("cat", seeded()); for (let i = 0; i < 60; i++) c.step(b.step(1 / 60), 1); const rest = c.paws[0]!.py; b.button("left", true);
+    let high = 0, best = 999; for (let i = 0; i < 9; i++) { c.step(b.step(1 / 60), 1); const p = c.paws[0]!; high = Math.max(high, rest - p.py); best = Math.min(best, Math.hypot(p.px - p.hx, p.py - p.hy)); }
+    expect(high).toBeGreaterThan(12); expect(best).toBeLessThan(6);
   });
   it("bóng liền khối: hai hình rời ra hai đường, gần nhau thì chảy thành một, tràn lưới vẫn khép kín", () => {
     const b = new Blob(40), loops = (gap: number) => { let open = 0, n = 0; b.begin(0, 0, 1); b.dot(-gap, 0, 6, 0.1); b.dot(gap, 0, 6, 6); b.trace(() => open++, (_a, _b, x, y) => { if (!Number.isFinite(x + y)) throw new Error("hỏng"); }, () => { open--; n++; }); expect(open).toBe(0); return n; };
@@ -110,8 +119,8 @@ describe("tiếng vuốt chuột", () => {
   it("rê chậm thì im, vung càng nhanh càng rõ, có trần", () => {
     expect([glideAmount(0), glideAmount(200)]).toEqual([0, 0]); expect(glideAmount(900)).toBeLessThan(glideAmount(2000)); expect(glideAmount(99_999)).toBe(1);
   });
-  it("tiếng bước theo đúng số bàn chân chạm đất, chỉ ở mức đầy đủ", () => {
-    const f = { ...brainAt().frame, act: "move" as const }; expect(createCues()(f, "full", 0, 1)).toContain("step"); expect(createCues()(f, "full", 0, 0)).toEqual([]); expect(createCues()(f, "subtle", 0, 1)).toEqual([]);
+  it("đi và chạy không có tiếng bước chân, chỉ có tiếng lướt", () => {
+    for (const act of ["move", "run"] as const) expect(createCues()({ ...brainAt().frame, act }, "full", 0)).toEqual([]);
   });
 });
 

@@ -6,6 +6,15 @@
 
 ## [Chưa phát hành]
 
+### Thú cưng chuyển động mượt và giống sinh vật thật hơn (2026-12-26)
+
+Kiểm bằng test tự động, phim từng khung và app đã build với vị trí chuột giả lập. Âm thanh kiểm bằng số đo, chưa nghe thử trên loa.
+
+- **Chó, mèo** bước theo chu kỳ liền mạch: độ giật của chân lúc chạy giảm từ 14,5 xuống 2 px mỗi khung. Tai chó thõng và văng theo đầu, mắt phía xa khuất dần, bàn chân khuất không còn lộ qua thân.
+- **Cú vỗ chân** chồm dậy, giáng xuống, rạp giữ rồi thu về; chạm điểm bấm trong khoảng 0,1 giây.
+- **Venom** đi bằng tua chống đất, xoay người có khối, tua cuộn duỗi mỗi cái một nhịp, bề mặt ướt có đốm sáng trôi.
+- **Âm thanh:** bỏ tiếng bước chân; tiếng mèo kêu, chó sủa, Venom gầm tổng hợp lại theo khoang miệng; tiếng vuốt chuột khẽ hơn. Thân bám con trỏ sát hơn.
+
 ### Thú cưng: Venom, mèo và chó con làm lại từ đầu (2026-12-26)
 
 Kiểm bằng test tự động, ảnh chụp từng hành động và app đã build với vị trí chuột giả lập. Âm thanh kiểm bằng số đo, chưa nghe thử trên loa.
@@ -13,7 +22,7 @@ Kiểm bằng test tự động, ảnh chụp từng hành động và app đã 
 - **Venom** thay cho Mực: đen tuyền, tua thuôn cong bóng loáng cùng kiểu với tua ở đảo thu nhỏ, đầu nhọn quay theo con trỏ, mắt trắng xếch. Cài đặt cũ tự chuyển sang tên mới.
 - **Chó con** là nhân vật mới: tai rủ có quán tính, vẫy đuôi, thè lưỡi, vòng cổ có thẻ tên.
 - **Mèo đen** vẽ lại: thân liền khối viền nhãn dán, mắt hổ phách có đồng tử co giãn, liếm chân khi rảnh, lấy đà rồi mới vỗ, vươn vai và ngáp khi tỉnh.
-- **Âm thanh** tổng hợp lại, mỗi nhân vật một bộ giọng riêng. Vuốt chuột có tiếng lướt bám theo tốc độ tay; tiếng bước khớp lúc chân chạm đất; mẫu tính sẵn nên không trễ lần đầu.
+- **Âm thanh** tổng hợp lại, mỗi nhân vật một bộ giọng riêng. Vuốt chuột có tiếng lướt bám theo tốc độ tay; mẫu tính sẵn nên không trễ lần đầu.
 
 ### Thú cưng theo chuột và bộ con trỏ mực (2026-12-26)
 

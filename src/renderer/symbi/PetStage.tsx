@@ -51,7 +51,7 @@ export function PetStage({ settings, lang }: { settings: SymbiSettings; lang: La
       pet.step(f, sc);
       g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
       pet.draw(g, { energy: s.energy, scale: sc, bones: x, say: PET_SAYS[s.kind][live.current.lang] });
-      for (const c of cues(f, s.sound, t, pet.steps())) player.play(s.kind, c, s.sound);
+      for (const c of cues(f, s.sound, t)) player.play(s.kind, c, s.sound);
       player.glide(s.kind, speed(f.cx, f.cy, f.dt), s.sound);
     };
     const run = () => { cancelAnimationFrame(raf); if (seen && !document.hidden) { last = performance.now(); raf = requestAnimationFrame(loop); } };

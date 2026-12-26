@@ -39,7 +39,7 @@ window.island.symbi.on("frame", (f: SymbiFrame & { wx: number; wy: number; live:
   g.clearRect(0, 0, canvas.width, canvas.height);
   g.setTransform(dpr, 0, 0, dpr, -f.wx * dpr, -f.wy * dpr);
   pet.draw(g, { energy: look.energy, scale: look.scale, say: look.say });
-  for (const v of cues(f, look.sound, performance.now(), pet.steps())) player.play(look.kind, v, look.sound);
+  for (const v of cues(f, look.sound, performance.now())) player.play(look.kind, v, look.sound);
   player.glide(look.kind, speed(f.cx, f.cy, f.dt), look.sound);
   live = f.live; seen = performance.now();
   if (live && !looping) { looping = true; requestAnimationFrame(loop); }

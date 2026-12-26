@@ -4,11 +4,10 @@ import type { SymbiAct, SymbiFrame, SymbiSound } from "./types";
 
 const ENTER: Partial<Record<SymbiAct, Voice>> = { grip: "grip", roar: "call", purr: "content", dizzy: "daze", sleep: "rest", wake: "wake", charge: "charge" };
 
-/** `steps`: số bàn chân vừa chạm đất trong khung này (tiếng bước khớp đúng với hình) */
-export function createCues(): (f: SymbiFrame, level: SymbiSound, now: number, steps?: number) => Voice[] {
+export function createCues(): (f: SymbiFrame, level: SymbiSound, now: number) => Voice[] {
   let last: SymbiAct = "idle";
   const at = new Map<Voice, number>();
-  return (f, level, now, steps = 0) => {
+  return (f, level, now) => {
     const want: Voice[] = [];
     if (f.act !== last) {
       if (last === "grip" || last === "charge") want.push("release");
@@ -18,7 +17,6 @@ export function createCues(): (f: SymbiFrame, level: SymbiSound, now: number, st
     }
     if (f.hits.length) want.push("tap");
     if (f.act === "scroll" && Math.abs(f.spin) > 0.8) want.push("coil");
-    if (steps > 0) want.push("step");
     if (level === "off") return [];
     return want.filter((v) => {
       if (level === "subtle" && VOICE_FULL_ONLY.has(v)) return false;

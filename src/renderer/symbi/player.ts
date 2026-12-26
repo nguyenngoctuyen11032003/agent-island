@@ -54,7 +54,7 @@ export function createPlayer() {
       if (LEVEL[level] === 0 || live >= MAX_LIVE) return;
       try {
         const c = wake(), src = c.createBufferSource(), gain = c.createGain();
-        src.buffer = buffer(c, kind, voice, turn++ % VARIANTS); src.playbackRate.value = 0.97 + Math.random() * 0.06; gain.gain.value = LEVEL[level] * (voice === "step" ? 0.7 + Math.random() * 0.5 : 1);
+        src.buffer = buffer(c, kind, voice, turn++ % VARIANTS); src.playbackRate.value = 0.97 + Math.random() * 0.06; gain.gain.value = LEVEL[level];
         src.connect(gain).connect(c.destination); live++;
         src.onended = () => { live = Math.max(0, live - 1); gain.disconnect(); };
         src.start();
@@ -68,7 +68,7 @@ export function createPlayer() {
         const c = wake(), k = glideAmount(speed);
         if (k === 0 && !wind) return;
         const w = blow(c, kind), g = GLIDE[kind], t = c.currentTime;
-        w.gain.gain.cancelAndHoldAtTime(t); w.gain.gain.setTargetAtTime(k * g.gain * LEVEL[level] * 0.5, t, 0.014);
+        w.gain.gain.cancelAndHoldAtTime(t); w.gain.gain.setTargetAtTime(k * g.gain * LEVEL[level] * 0.36, t, 0.014);
         // không có khung kế tiếp (chuột dừng, thú cưng bị ẩn) thì gió tự tắt
         w.gain.gain.setTargetAtTime(0, t + 0.045, 0.045);
         w.band.frequency.cancelAndHoldAtTime(t); w.band.frequency.setTargetAtTime(g.low * (g.high / g.low) ** k, t, 0.02);

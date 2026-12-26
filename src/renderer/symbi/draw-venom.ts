@@ -12,9 +12,13 @@ const SKULL: readonly (readonly [number, number, number, number, number, number]
 /** thuôn dần, ngọn nhọn như kim */
 const taper = (w: number) => (u: number) => w * (0.05 + 0.95 * (1 - u ** 1.25) ** 1.05);
 
-function gloss(g: C2, a: Arm, w: number, k: number): void {
-  const t = taper(w), long = ribbon(a.px, a.py, 0, 12, (u) => t(u) * 0.3 * Math.sin(Math.min(1, u / 0.8) * Math.PI) ** 0.8, (u) => t(u) * 0.36), thin = ribbon(a.px, a.py, 3, 10, (u) => t(u) * 0.12 * Math.sin(Math.min(1, Math.max(0, (u - 0.18) / 0.5)) * Math.PI), (u) => t(u) * 0.42);
-  g.fillStyle = css(VENOM_GLOSS, 0.2 * k); g.fill(long); g.fillStyle = css(VENOM_GLOSS, 0.85 * k); g.fill(thin);
+/** Bề mặt nhớt ướt: dải sáng mềm, một vệt sáng gắt, và đốm sáng trôi chầm chậm từ gốc ra ngọn như chất lỏng đang chảy trong tua. */
+function gloss(g: C2, a: Arm, w: number, k: number, t0: number): void {
+  const t = taper(w), bell = (u: number, m: number, r: number) => Math.max(0, 1 - ((u - m) / r) ** 2), flow = 0.12 + 0.62 * ((t0 * 0.16 + a.phase) % 1), fade = Math.sin(((t0 * 0.16 + a.phase) % 1) * Math.PI);
+  g.fillStyle = css(VENOM_GLOSS, 0.15 * k); g.fill(ribbon(a.px, a.py, 0, 13, (u) => t(u) * 0.34 * Math.sin(Math.min(1, u / 0.86) * Math.PI) ** 0.8, (u) => t(u) * 0.34));
+  g.fillStyle = css(VENOM_GLOSS, 0.85 * k); g.fill(ribbon(a.px, a.py, 2, 11, (u) => t(u) * (0.11 * Math.sin(Math.min(1, Math.max(0, (u - 0.1) / 0.62)) * Math.PI) + 0.14 * fade * bell(u, flow, 0.16)), (u) => t(u) * 0.42));
+  // ánh lạnh hắt từ dưới lên: cho thấy tua tròn chứ không dẹt
+  g.fillStyle = css(VENOM_RIM, 0.22 * k); g.fill(ribbon(a.px, a.py, 1, 12, (u) => t(u) * 0.09 * Math.sin(Math.min(1, u / 0.8) * Math.PI), (u) => -t(u) * 0.62));
 }
 
 /** tơ nhớt mắc giữa hai tua gần nhau: dãn thì mảnh dần rồi đứt */
@@ -22,10 +26,10 @@ function webs(c: VenomPet, s: number, p: Path2D): void {
   const n = c.arms.length;
   for (let i = 0; i < n; i++) {
     const a = c.arms[i]!, b = c.arms[(i + 3) % n]!;
-    for (const [k, m] of [[4, 5], [8, 7]] as const) {
+    for (const [k, m] of [[3, 4]] as const) {
       const x0 = a.px[k]!, y0 = a.py[k]!, x1 = b.px[m]!, y1 = b.py[m]!, d = Math.hypot(x1 - x0, y1 - y0);
-      if (d < 7 * s || d > 38 * s) continue;
-      const w = (1 - d / (38 * s)) * 1.1 * s + 0.15, sag = 6 * s * (1 - d / (46 * s)), mx = (x0 + x1) / 2, my = (y0 + y1) / 2 + sag, nx = (-(y1 - y0) / d) * w * 2.2, ny = ((x1 - x0) / d) * w * 2.2;
+      if (d < 5 * s || d > 30 * s) continue;
+      const w = Math.sin(((d / s - 5) / 25) * Math.PI) * 0.75 * s, sag = 6 * s * (1 - d / (46 * s)), mx = (x0 + x1) / 2, my = (y0 + y1) / 2 + sag, nx = (-(y1 - y0) / d) * w * 2.2, ny = ((x1 - x0) / d) * w * 2.2;
       p.moveTo(x0 + nx, y0 + ny); p.quadraticCurveTo(mx, my + w * 0.3, x1 + nx, y1 + ny); p.lineTo(x1 - nx, y1 - ny); p.quadraticCurveTo(mx, my - w * 0.3, x0 - nx, y0 - ny); p.closePath();
     }
   }
@@ -114,7 +118,7 @@ export function drawVenomPet(g: C2, c: VenomPet, o: DrawOptions): void {
   // viền sáng mảnh nằm dưới cùng: tách khỏi nền tối, không thấy trên nền sáng
   g.strokeStyle = css(VENOM_RIM, 0.5); g.lineWidth = 1.5 * Math.sqrt(s); for (const p of limbs) g.stroke(p); g.stroke(body); g.lineWidth = 0.7; g.stroke(silk);
   g.fillStyle = css(VENOM_BLACK); g.fill(silk);
-  const arm = (i: number) => { g.fillStyle = css(VENOM_BLACK); g.fill(limbs[i]!); gloss(g, c.arms[i]!, c.arms[i]!.thick * s, solid * (c.arms[i]!.front ? 1 : 0.6)); };
+  const arm = (i: number) => { g.fillStyle = css(VENOM_BLACK); g.fill(limbs[i]!); gloss(g, c.arms[i]!, c.arms[i]!.thick * s, solid * (c.arms[i]!.front ? 1 : 0.6), f.calm ? 0 : c.time); };
   c.arms.forEach((a, i) => { if (!a.front) arm(i); });
   g.fillStyle = css(VENOM_BLACK); g.fill(body);
   c.arms.forEach((a, i) => { if (a.front) arm(i); });
