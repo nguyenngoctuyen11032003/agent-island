@@ -13,7 +13,7 @@ const REST_MS = 20_000;
 const SLICE_MS = 2, IDLE_MS = 4, RUSH_MS = 5, BUSY_MS = 0.8;
 /** Tiếng chưa kịp tính mà quá chừng này ms thì bỏ: thà im còn hơn kêu trễ. Tiếng dài thì chờ được lâu hơn, và khi vào muộn sẽ vào đúng
  *  đoạn đang diễn ra (bỏ phần đã qua) nên vẫn khớp với hình. */
-const LATE_MS = 90, LONG_MS = 600, LONG: ReadonlySet<Voice> = new Set<Voice>(["content", "daze", "rest", "wake", "charge", "groom", "stretch", "sniff", "nuzzle", "yawn", "tired"]);
+const LATE_MS = 90, LONG_MS = 600, LONG: ReadonlySet<Voice> = new Set<Voice>(["call", "content", "daze", "rest", "wake", "charge", "groom", "stretch", "sniff", "nuzzle", "yawn", "tired"]);
 /** tiếng nền lùi xuống khi có giọng chính */
 const LEAD: ReadonlySet<Voice> = new Set<Voice>(["call", "daze", "huff"]);
 /** Đầu ra chung: dưới 0,7 giữ nguyên, trên đó uốn mềm và không bao giờ quá 1, nên vài tiếng chồng nhau không vỡ. Không thêm độ trễ. */
@@ -26,7 +26,7 @@ function soften(c: AudioContext): AudioNode {
 const FADE: Partial<Record<Voice, number>> = { content: 0.1, rest: 0.14, nuzzle: 0.1, tired: 0.1, groom: 0.06 };
 
 interface Wind { kind: SymbiKind; src: AudioBufferSourceNode; band: BiquadFilterNode; top: BiquadFilterNode; gain: GainNode; at: number; tire: number }
-interface Live { voice: Voice; src: AudioBufferSourceNode; gain: GainNode; level: number; dying: boolean }
+interface Live { voice: Voice; src: AudioBufferSourceNode; gain: GainNode; level: number; dying: boolean; /** đã bấm phát chưa: thiết bị đang ngủ thì còn đợi nó dậy */ begun: boolean }
 interface Job { key: string; make: () => Generator<void, Float32Array, void>; run: Generator<void, Float32Array, void> | null; then: (() => void) | null; until: number }
 
 export function createPlayer() {
@@ -82,11 +82,14 @@ export function createPlayer() {
   }
   function pump(): void { if (!ticking && !dead && jobs.length) { ticking = true; later(jobs[0]!.then !== null); } }
 
-  function fade(x: Live, tau: number): void { if (x.dying || !ctx) return; x.dying = true; const t = ctx.currentTime; x.gain.gain.cancelAndHoldAtTime(t); x.gain.gain.setTargetAtTime(0, t, tau); x.src.stop(t + tau * 7); }
+  function fade(x: Live, tau: number): void { if (x.dying || !ctx) return; x.dying = true; if (!x.begun) { drop(x); return; } const t = ctx.currentTime; x.gain.gain.cancelAndHoldAtTime(t); x.gain.gain.setTargetAtTime(0, t, tau); x.src.stop(t + tau * 7); }
+  function drop(x: Live): void { live = live.filter((y) => y !== x); x.gain.disconnect(); }
   /** tắt dần một tiếng, hoặc mọi tiếng */
   function hush(voice?: Voice): void { for (const x of live) if (!voice || x.voice === voice) fade(x, FADE[x.voice] ?? 0.035); }
 
-  function start(kind: SymbiKind, voice: Voice, variant: number, soft: boolean, level: number, late = 0): boolean {
+  function start(kind: SymbiKind, voice: Voice, variant: number, soft: boolean, level: number, since = performance.now()): boolean {
+    // since: lúc lẽ ra phải kêu. Tiếng dài vào muộn thì bỏ phần đã qua; vài ms thì coi như đúng lúc
+    const missed = (): number => { const s = (performance.now() - since) / 1000; return LONG.has(voice) && s > 0.02 ? s : 0; }, late = missed();
     const c = wake(), b = cache.get(`${kind}:${voice}:${variant}`); if (!c || !b || !out || late > b.duration * 0.6) return false;
     // cùng một giọng thì tiếng mới thay tiếng cũ; đông quá thì tiếng cũ nhất nhường chỗ
     if (voice !== "tap") hush(voice);
@@ -95,12 +98,17 @@ export function createPlayer() {
     if (LEAD.has(voice)) for (const x of on) if (!LEAD.has(x.voice) && x.voice !== "tap") { x.gain.gain.setTargetAtTime(x.level * 0.3, c.currentTime, 0.04); x.gain.gain.setTargetAtTime(x.level, c.currentTime + b.duration * 0.85, 0.18); }
     // mỗi lần lệch cao độ và độ to một chút: không lần nào giống hệt lần nào
     const src = c.createBufferSource(), gain = c.createGain(), loud = level * (0.88 + Math.random() * 0.16) * (soft ? 0.55 : 1);
-    src.buffer = b; src.playbackRate.value = voice === "content" ? 1 : (0.97 + Math.random() * 0.06) * (soft ? 0.97 : 1); if (late > 0) { gain.gain.setValueAtTime(0, c.currentTime); gain.gain.linearRampToValueAtTime(loud, c.currentTime + 0.03); } else gain.gain.value = loud;
+    src.buffer = b; src.playbackRate.value = voice === "content" ? 1 : (0.97 + Math.random() * 0.06) * (soft ? 0.97 : 1); gain.gain.value = loud;
     // kêu khẽ không chỉ nhỏ hơn mà còn tối hơn: ít hơi, ít gắt
     if (soft) { const dim = c.createBiquadFilter(); dim.type = "lowpass"; dim.Q.value = 0; dim.frequency.value = 2400; src.connect(dim).connect(gain); } else src.connect(gain);
-    gain.connect(out); const me: Live = { voice, src, gain, level: loud, dying: false }; live.push(me);
-    src.onended = () => { live = live.filter((x) => x !== me); gain.disconnect(); };
-    src.start(0, late); spoken.set(`${kind}:${voice}`, variant); return true;
+    gain.connect(out); const me: Live = { voice, src, gain, level: loud, dying: false, begun: false }; live.push(me);
+    src.onended = () => drop(me);
+    // vào giữa chừng thì dâng lên trong 30 ms, không thì nghe tiếng tạch
+    const begin = (from: number): void => { me.begun = true; if (from > 0) { gain.gain.setValueAtTime(0, c.currentTime); gain.gain.linearRampToValueAtTime(loud, c.currentTime + 0.03); } src.start(0, from); };
+    // Thiết bị đang ngủ: phát luôn thì tiếng nằm chờ rồi kêu trễ. Đợi nó dậy; lâu quá thì bỏ tiếng ngắn, còn tiếng dài vào đúng đoạn đang diễn ra
+    if (c.state === "running") begin(late);
+    else c.resume().then(() => { if (me.dying) return; const from = missed(); if (LONG.has(voice) ? from < b.duration * 0.6 : performance.now() - since <= LATE_MS) begin(from); else drop(me); }, () => drop(me));
+    spoken.set(`${kind}:${voice}`, variant); return true;
   }
 
   function blow(c: AudioContext, kind: SymbiKind): Wind | null {
@@ -150,7 +158,7 @@ export function createPlayer() {
         if (!wake()) return -1;
         const key = `${kind}:${name}:0`, i = jobs.findIndex((j) => j.key === key), j: Job = i >= 0 ? jobs.splice(i, 1)[0]! : { key, make: () => voiceSteps(kind, name, 0, bank), run: null, then: null, until: 0 };
         const long = LONG.has(name), from = performance.now();
-        j.then = () => { try { start(kind, name, 0, soft, LEVEL[level], long ? (performance.now() - from) / 1000 : 0); } catch { /* máy không có loa */ } }; j.until = from + (long ? LONG_MS : LATE_MS); jobs.unshift(j);
+        j.then = () => { try { start(kind, name, 0, soft, LEVEL[level], from); } catch { /* máy không có loa */ } }; j.until = from + (long ? LONG_MS : LATE_MS); jobs.unshift(j);
         if (name === "tap") tick(); else pump();
       } catch { /* máy không có loa */ }
       return -1;

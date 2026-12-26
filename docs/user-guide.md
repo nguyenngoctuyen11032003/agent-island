@@ -100,7 +100,7 @@ Trên Windows, Codex chạy hook qua PowerShell. Hook ghi vào `hooks.json` có 
 - **Chó con** nồng nhiệt: chạy theo ngay, có khi lố rồi quay lại; vẫy đuôi theo mức vui; cúi mời chơi.
 - **Umbra** là khối nhớt đen biết săn mồi: dò bằng tua rồi mới lao tới, thân thì quấn quanh con trỏ, ngủ thì tan thành vũng.
 
-Thú cưng không bao giờ chặn cú bấm. Khi bạn gõ chữ nó nép lại và im tiếng. Chỉnh được cỡ 50–200%, màu mắt, số tua, chỗ đứng (theo chuột hoặc nằm góc) và tiếng (tắt, nhỏ, đầy đủ; mặc định tắt). Bật **Ẩn con trỏ chuột** thì thú cưng thu nhỏ còn một phần ba và đứng thay con trỏ, kèm một chấm mờ chỉ đúng điểm bấm; tắt công tắc, thoát app hay app sập đều trả lại con trỏ cũ. Khi con trỏ vào menu Start hay ô Tìm kiếm, thú cưng mờ đi và con trỏ Windows bình thường hiện lại; ra khỏi đó thì thú cưng trở lại (thú cưng đang nằm góc thì ở yên, chỉ con trỏ Windows hiện lại).
+Thú cưng không bao giờ chặn cú bấm. Khi bạn gõ chữ nó nép lại và im tiếng. Chỉnh được cỡ 50–200%, màu mắt, số tua, chỗ đứng (theo chuột hoặc nằm góc) và tiếng (tắt, nhỏ, đầy đủ; mặc định tắt). Bật **Thu nhỏ con trỏ chuột** thì con trỏ Windows còn một phần ba, giữ đúng màu, hình và điểm bấm của bộ con trỏ bạn đang chọn, còn thú cưng không đổi cỡ; tắt công tắc, tắt thú cưng, thoát app hay app sập đều trả lại con trỏ cũ. Ứng dụng tự vẽ con trỏ riêng (một số game, phần mềm vẽ) thì vẫn hiện con trỏ của nó. Khi con trỏ vào menu Start hay ô Tìm kiếm, thú cưng mờ đi; ra khỏi đó thì nó trở lại (thú cưng đang nằm góc thì ở yên).
 
 ## Không bỏ lỡ tin quan trọng
 

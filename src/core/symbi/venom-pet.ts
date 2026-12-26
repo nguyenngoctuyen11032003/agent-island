@@ -65,9 +65,9 @@ const toward = (v: number, to: number, rate: number, dt: number) => v + (to - v)
 const wrap = (a: number) => a - TAU * Math.round(a / TAU);
 const arch = (u: number) => Math.sin(clamp(u, 0, 1) * PI);
 /** phóng ra rất nhanh, giữ một nhịp, thu về mềm */
-const punch = (u: number) => (u < 0.2 ? 1 - (1 - u / 0.2) ** 3 : u < 0.44 ? 1 : 1 - ease((u - 0.44) / 0.56));
+const punch = (u: number) => (u < HIT_AT ? 1 - (1 - u / HIT_AT) ** 3 : u < 0.44 ? 1 : 1 - ease((u - 0.44) / 0.56));
 /** lúc ngọn tua chạm điểm bấm */
-const HIT_AT = 0.2;
+const HIT_AT = 0.16;
 
 export function createVenomPet(count: number, rand: () => number): VenomPet {
   const build = (n: number): Arm[] => {

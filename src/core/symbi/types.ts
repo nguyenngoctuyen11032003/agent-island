@@ -12,7 +12,7 @@ export type SymbiMode = (typeof SYMBI_MODES)[number];
 export interface SymbiSettings {
   /** hiện thú cưng trên màn hình */
   pet: boolean;
-  /** giấu con trỏ Windows, thú cưng đứng vào chỗ đó: chỉ còn chấm mờ khi đang di chuột */
+  /** con trỏ Windows thu còn một phần ba (tên khóa giữ từ bản trước, khi công tắc này còn giấu hẳn con trỏ) */
   hideCursor: boolean;
   /** nhân vật */
   kind: SymbiKind;
@@ -30,10 +30,8 @@ export interface SymbiSettings {
 export const SYMBI_LIMITS = { size: [50, 200], tendrils: [4, 10], sleepSec: [10, 300] } as const;
 export const DEFAULT_SYMBI: SymbiSettings = { pet: false, hideCursor: false, kind: "venom", mode: "follow", size: 100, tendrils: 8, energy: "white", sound: "off", sleepSec: 30, hideFullscreen: true };
 
-/** Giấu con trỏ thì thú cưng đứng thay cho nó, nên chỉ còn một phần ba cỡ thường. */
-export const SOLO_SCALE = 1 / 3;
 /** tỉ lệ của thú cưng trên màn hình (1 = cỡ 100%) */
-export const petScale = (s: Pick<SymbiSettings, "size" | "hideCursor">): number => (s.size / 100) * (s.hideCursor ? SOLO_SCALE : 1);
+export const petScale = (s: Pick<SymbiSettings, "size">): number => s.size / 100;
 
 export type SymbiAct = "idle" | "move" | "run" | "grip" | "charge" | "scroll" | "load" | "roar" | "purr" | "dizzy" | "rest" | "sleep" | "wake";
 /** việc tự làm lúc rảnh: nhìn quanh, chải chuốt (mèo liếm chân, chó gãi tai, Umbra gợn mình), vươn vai (chó: chúi mời chơi), rình rồi vồ, đánh hơi, cọ vào con trỏ, ngáp */
@@ -64,6 +62,8 @@ export interface SymbiFrame {
   curl: number;
   /** 0 = cỡ thường, 1 = nép nhỏ nhất (đang gõ chữ, có menu) */
   small: number;
+  /** con trỏ đang ở ô chữ hoặc bị ẩn vì gõ phím */
+  typing: boolean;
   /** tốc độ cuộn có dấu, vòng/giây */
   spin: number;
   /** 0..1 khi nhấn giữ */
@@ -74,7 +74,7 @@ export interface SymbiFrame {
   calm: boolean;
   /** việc đang tự làm khi `act` là idle, và tiến độ 0..1 của nó */
   whim: SymbiWhim | null; wu: number;
-  /** đang tránh menu chuột phải: không đứng thay cho con trỏ */
+  /** đang tránh menu chuột phải */
   aside?: boolean;
   /** điểm đang để mắt tới (con trỏ, hoặc chỗ khác khi nhìn quanh) */
   gx: number; gy: number;

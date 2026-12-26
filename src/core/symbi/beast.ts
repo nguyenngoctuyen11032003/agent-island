@@ -13,7 +13,7 @@ export const TAIL = 10;
 export const LEAN = 0.46, RISE = 0.888;
 const TAU = Math.PI * 2;
 /** cú đập: lấy đà tới đây thì chạm */
-export const SLAP = { sec: 0.44, hit: 0.24 } as const;
+export const SLAP = { sec: 0.44, hit: 0.16 } as const;
 
 /** một điểm đã chiếu: x, y màn hình, z càng lớn càng gần người xem (px) */
 export interface Pt { x: number; y: number; z: number }
@@ -60,9 +60,10 @@ const ramp = (a: number, b: number, v: number) => ease(clamp((v - a) / (b - a), 
 const toward = (v: number, to: number, rate: number, dt: number) => v + (to - v) * (1 - Math.exp(-rate * dt));
 const wrap = (a: number) => a - TAU * Math.round(a / TAU);
 /** cú vỗ: chồm dậy đưa chân lên ngang đầu, giáng xuống nhanh dần rồi chạm, tì giữ một nhịp, thu về mềm */
-const punch = (u: number) => (u < 0.1 ? 0 : u < SLAP.hit ? ((u - 0.1) / (SLAP.hit - 0.1)) ** 2 : u < 0.55 ? 1 : 1 - ease((u - 0.55) / 0.45));
+const DROP = SLAP.hit * 0.42, TOP = SLAP.hit * 0.54; // giáng xuống từ đây; giơ cao nhất ở đây
+const punch = (u: number) => (u < DROP ? 0 : u < SLAP.hit ? ((u - DROP) / (SLAP.hit - DROP)) ** 2 : u < 0.55 ? 1 : 1 - ease((u - 0.55) / 0.45));
 /** độ giơ chân: lên ngay từ khung đầu, nhường chỗ cho cú giáng */
-const lifted = (u: number) => (u < 0.13 ? ease(u / 0.13) : u < SLAP.hit ? 1 - ((u - 0.13) / (SLAP.hit - 0.13)) ** 2 : 0);
+const lifted = (u: number) => (u < TOP ? ease(u / TOP) : u < SLAP.hit ? 1 - ((u - TOP) / (SLAP.hit - TOP)) ** 2 : 0);
 /** thân lao theo cú vỗ: đi trước chân một nhịp, tì lại rồi lùi về */
 const thrust = (u: number) => (u < SLAP.hit * 0.85 ? ease(u / (SLAP.hit * 0.85)) : u < 0.55 ? 1 : 1 - ease((u - 0.55) / 0.45));
 

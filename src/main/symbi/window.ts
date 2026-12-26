@@ -40,6 +40,7 @@ export function createSymbiWindow(o: { url: string; preload: string; at: Box }):
     hide: () => { wanted = false; cancel(); if (!w.isDestroyed()) { w.setOpacity(0); w.hide(); } },
     bounds: (b) => { if (!w.isDestroyed()) w.setBounds(b); },
     look: (l) => { look = l; send("symbi:look", l); },
+    press: () => send("symbi:press", null),
     frame: (f) => { last = f; send("symbi:frame", f); },
     // thanh tác vụ, cửa sổ luôn trên cùng khác vừa được bấm thì nhảy lên trước: giành lại chỗ
     raise: () => { if (wanted && performance.now() - raised > RAISE_MS && !w.isDestroyed()) { raised = performance.now(); w.moveTop(); } },
