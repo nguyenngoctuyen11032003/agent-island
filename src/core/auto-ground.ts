@@ -36,10 +36,10 @@ export const isQuestion = (s: string): boolean => ASKING.test(s.normalize("NFC")
 const VERB = "tắt|dừng|ngừng|ngưng|tăng|giảm|hạ|bật|mở|phát|chuyển|qua|đổi|vặn|chỉnh|đặt|nhắc|hẹn|ghi|lưu|giao|nhờ|bảo|kêu|gọi|tìm|tra|nghe|xem|vào|chạy|khởi động|pause|stop|mute|unmute|play|resume|skip|turn|set|raise|lower|open|launch|start|run|remind|note|save|ask|tell|search";
 const NEGATED = new RegExp(`(?:^|\\s)(?:đừng|không|chưa|khỏi|khoan|don'?t|do not|never|not)(?:\\s+(?:có|cần|phải|nên|muốn|vội|hãy|được|bao giờ|need|to|want|you))*\\s+(?:${VERB})(?=\\s|$)(?!\\s+được).*$`, "iu");
 const CLAUSE = /[,.;!?\n]+|\s(?:nhưng|mà|chỉ|rồi|but|just|then)\s/iu;
-const wished = (line: string): string[] => line.split(CLAUSE).map((c) => { const re$ = patternFor(line); return c.replace(re$(NEGATED), "").trim(); }).filter(Boolean);
+const wished = (line: string): string[] => { const negated = patternFor(line)(NEGATED); return line.split(CLAUSE).map((c) => c.replace(negated, "").trim()).filter(Boolean); };
 const PLAY = word("mở|bật|phát|nghe|xem|coi|chạy|open|play|watch|put on");
 /** Vế nhờ mở bài/phim, nguyên cả vế: chữ "đừng" đứng sau "mở bài …" là tên bài ("mở bài Đừng Gọi Anh Là Idol"). */
-const titled = (line: string): string[] => line.split(CLAUSE).filter((c) => patternFor(line)(PLAY).test(c.replace(patternFor(line)(NEGATED), "")));
+const titled = (line: string): string[] => { const re = patternFor(line), play = re(PLAY), negated = re(NEGATED); return line.split(CLAUSE).filter((c) => play.test(c.replace(negated, ""))); };
 /** Hỏi cách làm / hỏi đã làm chưa: muốn biết chứ không nhờ làm ("tắt nhạc thế nào", "mở Chrome chưa"). "Tắt nhạc được không" là nhờ lịch sự. */
 const HOW = /(?:^|\s)(?:thế nào|kiểu gì|cách nào|làm sao|tại sao|vì sao|sao lại|how (?:do|to|can|does)|why)(?=\s|$)|(?:^|\s)(?:chưa|hả|à)$/iu;
 
@@ -72,7 +72,7 @@ function asked(a: Job, said: readonly string[], agreed: string): boolean {
 export function groundedAction(a: IslandAction, said: readonly string[], agreed = ""): boolean {
   const lines = said.map((s) => s.normalize("NFC").trim()).filter(Boolean);
   const wants = lines.map((s) => wished(s).join(" , ")).filter(Boolean);
-  const told = lines.flatMap((s) => wished(s).filter((c) => !patternFor(s)(HOW).test(c)).join(" , ") || []);
+  const told = lines.flatMap((s) => { const how = patternFor(s)(HOW); return wished(s).filter((c) => !how.test(c)).join(" , ") || []; });
   const says = (re: RegExp) => wants.some((s) => patternFor(s)(re).test(s));
   const orders = (re: RegExp) => lines.some((s) => !ASKING.test(s) && wished(s).some((c) => patternFor(s)(re).test(c)));
   switch (a.type) {
