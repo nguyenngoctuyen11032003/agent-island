@@ -151,7 +151,7 @@ function creases(g: C2, c: Beast, s: number, line: Rgb, a: number): void {
   g.stroke();
 }
 
-export function drawBeast(g: C2, c: Beast, o: DrawOptions): void {
+export function drawDog(g: C2, c: Beast, o: DrawOptions): void {
   const f = c.frame;
   if (!f || f.life <= 0.01) return;
   const dog = c.kind === "dog", s = c.head.r / (dog ? 14.2 : 14.6), { light, deep } = SYMBI_ENERGY[o.energy], coat = dog ? PUP_COAT : SYMBI_INK, line = dog ? PUP_LINE : SYMBI_SHEEN;

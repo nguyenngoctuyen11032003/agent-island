@@ -31,10 +31,17 @@ export const SYMBI_LIMITS = { size: [50, 200], tendrils: [4, 10], sleepSec: [10,
 export const DEFAULT_SYMBI: SymbiSettings = { cursor: false, pet: false, kind: "venom", mode: "follow", size: 100, tendrils: 8, energy: "white", sound: "off", sleepSec: 30, hideFullscreen: true };
 
 export type SymbiAct = "idle" | "move" | "run" | "grip" | "charge" | "scroll" | "load" | "roar" | "purr" | "dizzy" | "rest" | "sleep" | "wake";
+/** việc tự làm lúc rảnh: nhìn quanh, chải chuốt (mèo liếm chân, chó gãi tai, Venom gợn mình), vươn vai (chó: chúi mời chơi), rình rồi vồ, đánh hơi, cọ vào con trỏ, ngáp */
+export const SYMBI_WHIMS = ["gaze", "groom", "stretch", "stalk", "sniff", "nuzzle", "yawn"] as const;
+export type SymbiWhim = (typeof SYMBI_WHIMS)[number];
+/** giây của từng việc */
+export const WHIM_SEC: Record<SymbiWhim, number> = { gaze: 2.4, groom: 3, stretch: 2.2, stalk: 2.1, sniff: 1.9, nuzzle: 2.6, yawn: 1.7 };
+/** rình tới mốc này thì vồ */
+export const POUNCE_AT = 0.66;
 export type SymbiButton = "left" | "right" | "middle";
 export type SymbiShape = "arrow" | "text" | "wait" | "hidden";
 /** các tương tác bấm thử được trong Cài đặt */
-export const SYMBI_DEMOS = ["move", "left", "right", "middle", "grip", "charge", "scroll", "load", "roar", "purr", "dizzy", "sleep"] as const;
+export const SYMBI_DEMOS = ["move", "left", "right", "middle", "grip", "charge", "scroll", "load", "roar", "purr", "dizzy", "sleep", "play"] as const;
 export type SymbiDemo = (typeof SYMBI_DEMOS)[number];
 
 /** Một khung: não (main) tính, lớp phủ vẽ. Toạ độ là DIP trên màn hình. */
@@ -59,6 +66,12 @@ export interface SymbiFrame {
   hits: SymbiButton[];
   /** giảm chuyển động */
   calm: boolean;
+  /** việc đang tự làm khi `act` là idle, và tiến độ 0..1 của nó */
+  whim: SymbiWhim | null; wu: number;
+  /** điểm đang để mắt tới (con trỏ, hoặc chỗ khác khi nhìn quanh) */
+  gx: number; gy: number;
+  /** thể lực 0..1 (chạy nhiều thì tụt, nghỉ thì hồi), gắn bó 0..1 (được vuốt ve thì tăng), cảnh giác 0..1 (bị bấm dồn thì tăng) */
+  energy: number; bond: number; wary: number;
 }
 
 export type Rgb = readonly [number, number, number];
@@ -78,7 +91,7 @@ export const PUP_LINE: Rgb = [74, 42, 26];
 /** lời trong bong bóng khi kêu */
 export const PET_SAYS: Record<SymbiKind, { vi: string; en: string }> = { venom: { vi: "", en: "" }, cat: { vi: "Meo!", en: "Meow!" }, dog: { vi: "Gâu!", en: "Woof!" } };
 /** màu mặc định hợp với từng nhân vật */
-export const SYMBI_NATURAL: Record<SymbiKind, SymbiEnergy> = { venom: "white", cat: "gold", dog: "red" };
+export const SYMBI_NATURAL: Record<SymbiKind, SymbiEnergy> = { venom: "white", cat: "gold", dog: "gold" };
 /** con trỏ mực: chàm đậm, chàm */
 export const MUC_DEEP: Rgb = [26, 20, 62];
 export const MUC_BODY: Rgb = [72, 56, 150];

@@ -26,13 +26,13 @@ export function PetStage({ settings, lang }: { settings: SymbiSettings; lang: La
   const brain = useRef<SymbiBrain | null>(null);
   const scale = Math.min(MAX_SCALE, settings.size / 100);
 
-  useEffect(() => { brain.current?.options({ scale, sleepSec: settings.sleepSec, mode: "follow", calm }); }, [scale, settings.sleepSec, calm]);
+  useEffect(() => { brain.current?.options({ scale, sleepSec: settings.sleepSec, mode: "follow", calm, kind: settings.kind }); }, [scale, settings.sleepSec, calm, settings.kind]);
   useEffect(() => {
     const el = canvas.current, g = el?.getContext("2d");
     if (!el || !g) return;
     const player = createPlayer(), speed = createSpeed(), cues = createCues();
     let pet: Pet | null = null, raf = 0, last = 0, seen = true, w = 0, h = 0, dpr = 1;
-    const b = createSymbiBrain({ scale, sleepSec: live.current.settings.sleepSec, mode: "follow", calm: live.current.calm });
+    const b = createSymbiBrain({ scale, sleepSec: live.current.settings.sleepSec, mode: "follow", calm: live.current.calm, kind: live.current.settings.kind });
     brain.current = b;
     const fit = () => {
       const r = el.getBoundingClientRect(), first = w === 0;

@@ -36,7 +36,7 @@ export function createSymbiController(env: SymbiEnv): SymbiController {
   let timer: unknown = null, drawn = 0, at: Box | null = null, hidden = false, leaving = false, beating = false;
 
   const scaleOf = (s: SymbiSettings) => s.size / 100;
-  const options = (s: SymbiSettings) => ({ scale: scaleOf(s), sleepSec: s.sleepSec, mode: s.mode, calm: env.calm() });
+  const options = (s: SymbiSettings) => ({ scale: scaleOf(s), sleepSec: s.sleepSec, mode: s.mode, calm: env.calm(), kind: s.kind });
   const look = (s: SymbiSettings): SymbiLook => ({ kind: s.kind, energy: s.energy, tendrils: s.tendrils, scale: scaleOf(s), sound: s.sound, say: PET_SAYS[s.kind][env.lang()] });
   const stop = () => { if (timer !== null) env.clearTimer(timer); timer = null; };
   const arm = (ms: number) => { stop(); timer = env.setTimer(() => tick(), ms); };

@@ -1,5 +1,8 @@
 // Mèo đen và chó con: bộ xương 3D nhỏ (trước, phải, cao) xoay được mọi hướng rồi chiếu xuống màn hình. Chân bước theo chu kỳ có pha (đi bốn nhịp, chạy hai nhịp) nên luôn liền mạch,
 // tư thế trộn mềm giữa đứng, ngồi, nằm, cuộn tròn, vươn vai, rình, lăn, ngã ngửa. Cùng một "não" với Venom (brain.ts). Thuần.
+import { KEYS, type Pose } from "./beast-pose";
+import { CAT_BODY } from "./cat-body";
+import { DOG_BODY } from "./dog-body";
 import { TILT, type Ring } from "./venom-pet";
 import type { SymbiFrame, SymbiKind } from "./types";
 
@@ -10,32 +13,6 @@ export const RISE = 0.87;
 const TAU = Math.PI * 2;
 /** cú đập: lấy đà tới đây thì chạm */
 export const SLAP = { sec: 0.44, hit: 0.24 } as const;
-/** khác nhau giữa hai loài: cỡ đầu, độ dài một đốt đuôi, đuôi dựng thêm, nhịp vẫy khi vui */
-const BODY: Record<BeastKind, { head: number; tail: number; lift: number; wag: number }> = {
-  cat: { head: 14.6, tail: 4.5, lift: 0.35, wag: 1.7 },
-  dog: { head: 14.2, tail: 2.6, lift: 0.75, wag: 11 },
-};
-
-const KEYS = ["pf", "pu", "cf", "cu", "hf", "hu", "tuck", "tl", "tc", "ts", "ear", "hp", "roll", "wrap"] as const;
-type Pose = Record<(typeof KEYS)[number], number>;
-/** pf/pu: hông (trước, cao); cf/cu: ngực; hf/hu: đầu; tuck: co chân; tl/tc/ts: đuôi (nâng, cong, sang bên); ear: cụp tai; hp: ngửa đầu; roll: nằm ngửa; wrap: đuôi quấn quanh người */
-const pose = (pf: number, pu: number, cf: number, cu: number, hf: number, hu: number, o: Partial<Pose> = {}): Pose => ({ pf, pu, cf, cu, hf, hu, tuck: 0, tl: 0.75, tc: 0.13, ts: 0, ear: 0, hp: 0, roll: 0, wrap: 0, ...o });
-const POSES = {
-  stand: pose(-9.5, 15.5, 8, 16.5, 14, 30.5),
-  prowl: pose(-10, 15.5, 9, 15.5, 17, 27, { tl: 0.55, tc: 0.13 }),
-  run: pose(-12, 16, 11, 16.5, 20.5, 25.5, { tl: 0.1, tc: 0.03, ear: 0.5 }),
-  sit: pose(-6, 10.5, 1.5, 19, 5, 34.5, { tl: -0.1, wrap: 1 }),
-  loaf: pose(-8, 9.3, 5.5, 9.8, 12, 20, { tuck: 0.9, tl: -0.1, wrap: 1.12 }),
-  curl: pose(-7.5, 9, 5, 9, 12.5, 12.5, { tuck: 1, tl: -0.1, wrap: 1.35, ear: 0.15 }),
-  stretch: pose(-11, 19, 8.5, 9.6, 17, 15.5, { tl: 1.25, tc: 0.12, ear: 0.15 }),
-  crouch: pose(-9.5, 15, 7.5, 11, 15.5, 19.5, { tl: 0.3, tc: 0.1, ear: 0.1 }),
-  call: pose(-9.5, 15.5, 7, 18, 11.5, 33.5, { tl: 0.95, tc: 0.06, ear: 0.2, hp: 0.42 }),
-  rear: pose(-8, 13, 0.5, 26, 1.5, 42, { tl: 0.45, tc: 0.1, hp: 0.12 }),
-  /** ngay sau khi vỗ: rạp ngực, chúi đầu theo chân, mông vẫn cao */
-  pounce: pose(-10, 15.5, 8.5, 9.8, 15.5, 21, { tl: 0.85, tc: 0.09, hp: -0.1 }),
-  ball: pose(-4.5, 12, 4.5, 12, 7.5, 13, { tuck: 1, tl: 0.2, tc: 0.4, ear: 0.6 }),
-  flop: pose(-9, 10, 7.5, 10, 18, 10, { tuck: 0.35, roll: 1, tl: 0, tc: 0.12, ear: 0.2 }),
-} satisfies Record<string, Pose>;
 
 export interface Paw { front: boolean; side: number; strike: number; hx: number; hy: number; grip: number;
   /** độ sâu của khớp trên: dương = phía gần người xem, vẽ trước thân */
@@ -85,7 +62,7 @@ const WALK = [0.25, 0.75, 0.5, 0] as const, RUN = [0.5, 0.6, 0.08, 0] as const;
 const cadence = (v: number) => 1.1 + 2.1 * (1 - Math.exp(-v / 330));
 
 export function createBeast(kind: BeastKind, rand: () => number): Beast {
-  const own = BODY[kind], dog = kind === "dog";
+  const own = kind === "dog" ? DOG_BODY : CAT_BODY, POSES = own.poses, dog = kind === "dog";
   const cur: Pose = { ...POSES.sit }, via: Pose = { ...POSES.sit };
   let yaw = 1.1, yawV = 0, spun = 0, last = "", gait = 0, flip = 0, blinkIn = 2, hop = -1, moteWait = 0, ready = false, scale = 1, hv = 0, hvV = 0, pv = 0, fidget = 5, fid = -1, lean = 0, leanTo = 0, calmFor = 9, mx = 0, my = 0, stride = 0, dirX = 1, dirY = 0, moving = false, nod = 0, headVX = 0, headVY = 0, headX = 0, headY = 0, tox = 0, toy = 0, turnTo = 0, neck = 0, sitK = 1, footF = 2;
   // biến đổi hiện hành: xoay quanh trục đứng, lộn (pitch) và ngửa (roll) quanh tâm thân
