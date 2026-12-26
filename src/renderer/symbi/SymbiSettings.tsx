@@ -1,15 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { normalizeSymbi, SYMBI_ENERGIES, SYMBI_ENERGY, SYMBI_LIMITS, type SymbiKind, type SymbiSettings } from "../../core/symbi/types";
+import { normalizeSymbi, SYMBI_ENERGIES, SYMBI_ENERGY, SYMBI_LIMITS, SYMBI_NATURAL, type SymbiKind, type SymbiSettings } from "../../core/symbi/types";
 import { Segmented, Slider } from "../design";
 import { keyToNav, moveIndex } from "../design/nav";
 import { Group, Row, Toggle, useFlushOnUnload } from "../settings-ui";
 import type { SettingsTabProps } from "../settings-tabs/types";
-import { css } from "./draw-ink";
+import { css } from "./kit";
 import dict from "./i18n";
 import { PetStage } from "./PetStage";
-
-/** màu hợp với từng nhân vật khi vừa đổi sang */
-const NATURAL: Record<SymbiKind, SymbiSettings["energy"]> = { ink: "blue", cat: "gold" };
 
 /** Cài đặt › Giao diện › Thú cưng và con trỏ. */
 export function SymbiSettingsGroup({ settings, lang, setFeature, setMsg }: Pick<SettingsTabProps, "settings" | "lang" | "setFeature" | "setMsg">) {
@@ -27,7 +24,7 @@ export function SymbiSettingsGroup({ settings, lang, setFeature, setMsg }: Pick<
   useEffect(() => { if (!Object.keys(pending.current).length) setDraft({}); }, [saved]);
   const slide = (p: Partial<SymbiSettings>) => { setDraft((d) => ({ ...d, ...p })); Object.assign(pending.current, p); clearTimeout(timer.current); timer.current = setTimeout(() => flushRef.current(), 200); };
   const s: SymbiSettings = { ...saved, ...draft };
-  const pick = (kind: SymbiKind) => save(s.energy === NATURAL[s.kind] ? { kind, energy: NATURAL[kind] } : { kind });
+  const pick = (kind: SymbiKind) => save(s.energy === SYMBI_NATURAL[s.kind] ? { kind, energy: SYMBI_NATURAL[kind] } : { kind });
 
   const dotKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const nav = keyToNav(e.key, "both");
@@ -42,11 +39,11 @@ export function SymbiSettingsGroup({ settings, lang, setFeature, setMsg }: Pick<
     <Group title={k.group}>
       <Row title={k.pet} desc={k.petD}><Toggle on={s.pet} onChange={(v) => save({ pet: v })} label={k.pet} /></Row>
       <Row title={k.kind}>
-        <Segmented<SymbiKind> label={k.kind} value={s.kind} onChange={pick} options={[{ value: "ink", label: k.ink }, { value: "cat", label: k.cat }]} />
+        <Segmented<SymbiKind> label={k.kind} value={s.kind} onChange={pick} options={[{ value: "venom", label: k.venom }, { value: "cat", label: k.cat }, { value: "dog", label: k.dog }]} />
       </Row>
       <Row title={k.preview} desc={k.previewD} stack><PetStage settings={s} lang={lang} /></Row>
       <Row title={k.size}><Slider label={k.size} value={s.size} min={SYMBI_LIMITS.size[0]} max={SYMBI_LIMITS.size[1]} step={5} format={(v) => `${v}%`} onChange={(size) => slide({ size })} /></Row>
-      {s.kind === "ink" && <Row title={k.tendrils}><Slider label={k.tendrils} value={s.tendrils} min={SYMBI_LIMITS.tendrils[0]} max={SYMBI_LIMITS.tendrils[1]} onChange={(tendrils) => slide({ tendrils })} /></Row>}
+      {s.kind === "venom" && <Row title={k.tendrils}><Slider label={k.tendrils} value={s.tendrils} min={SYMBI_LIMITS.tendrils[0]} max={SYMBI_LIMITS.tendrils[1]} onChange={(tendrils) => slide({ tendrils })} /></Row>}
       <Row title={k.energy}>
         <div className="pet-dots" role="radiogroup" aria-label={k.energy} onKeyDown={dotKey}>
           {SYMBI_ENERGIES.map((e) => <button key={e} type="button" className="pet-dot" role="radio" tabIndex={s.energy === e ? 0 : -1} aria-checked={s.energy === e} aria-label={k[e]} title={k[e]} style={{ "--dot": css(e === "white" ? SYMBI_ENERGY[e].light : SYMBI_ENERGY[e].deep) } as React.CSSProperties} onClick={() => save({ energy: e })} />)}

@@ -7,7 +7,7 @@ import { freePort, startScenario, sleep } from "../lib/app.mjs";
 
 const OUT = process.env.PET_OUT ?? "";
 const q = (a, p) => [...a].sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(p * a.length))];
-const S = await startScenario("s14-pet", { timeoutMs: 150_000 });
+const S = await startScenario("s14-pet", { timeoutMs: 180_000 });
 await S.run(async () => {
   if (process.platform !== "win32") return S.skip("chỉ Windows");
   const inspect = await freePort();
@@ -36,7 +36,7 @@ await S.run(async () => {
   const inked = () => o.eval(`(()=>{ const c = document.getElementById('symbi'), d = c.getContext('2d').getImageData(0,0,c.width,c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 200) n++; return n; })()`);
   S.ok("có hình trên canvas", (await inked()) > 1500, String(await inked()));
 
-  for (const kind of ["ink", "cat"]) {
+  for (const kind of ["venom", "cat", "dog"]) {
     await set({ kind }); await sleep(400);
     for (const [name, w, r] of [["đi", 1.2, 160], ["chạy", 3.2, 420]]) {
       await m.eval(`__path = { t0: performance.now(), w: ${w}, r: ${r} }; true`); await sleep(500);
@@ -79,9 +79,9 @@ await S.run(async () => {
   await st.eval(`${stage}?.scrollIntoView({ block: "center" }), true`); await sleep(900);
   S.ok("Cài đặt: khung thử có hình", (await seen()) > 800, String(await seen()));
   S.ok("Cài đặt: đủ nút hành động", (await st.eval(`document.querySelectorAll(".pet-actions button").length`)) === 12);
-  for (const [n, theme, language, kind] of [["toi-vi", "dark", "vi", "ink"], ["sang-en", "light", "en", "cat"]]) {
+  for (const [n, theme, language, kind] of [["toi-vi", "dark", "vi", "venom"], ["sang-en", "light", "en", "cat"]]) {
     await all({ language, languageAuto: false, features: { ui: { scheme: theme }, } }); await sleep(500);
-    const label = kind === "cat" ? /^(Mèo đen|Black cat)$/ : /^(Mực|Muc)$/;
+    const label = kind === "cat" ? /^(Mèo đen|Black cat)$/ : /^Venom$/;
     await st.eval(`[...document.querySelectorAll("button, [role=radio]")].find((b) => ${label}.test(b.textContent.trim()))?.click(), true`); await sleep(700);
     S.ok(`Cài đặt ${n}: chọn nhân vật được lưu`, (await S.c.eval(`window.island.invoke("settings:get").then((s) => (s.settings ?? s).features.symbi.kind)`)) === kind);
     S.ok(`Cài đặt ${n}: sáu chấm màu khác nhau`, (await st.eval(`new Set([...document.querySelectorAll(".pet-dot")].map((d) => getComputedStyle(d).backgroundColor)).size`)) === 6);

@@ -1,7 +1,7 @@
 {
  "boQua": {
   "[Đđ]iện thoại|[Gg]hép đôi": "mở cổng trên mạng LAN (e2e chỉ dùng 127.0.0.1)",
-  "/ so-xuc-tu /": "chỉ hiện khi nhân vật là Mực",
+  "/ so-xuc-tu /": "chỉ hiện khi nhân vật là Venom",
   "Quét cả ổ đĩa": "quét ổ đĩa thật của máy",
   "Chép thông báo Windows": "đọc thông báo Windows thật của máy",
   "^Giao diện / - / (?!Trình chiếu)[^/]+ / (Tên hồ sơ|Island hiển thị|Việc khẩn|Tin thường|Tóm tắt sau hồ sơ|Agent xin quyền|Âm thanh|Ẩn nội dung riêng tư) /": "chín hồ sơ còn lại dùng cùng một biểu mẫu với Trình chiếu",
@@ -88,7 +88,7 @@
   "Giao diện / - / khung-thu / Tốc độ phát / chọn một": [],
   "Giao diện / - / khung-thu / Khung xương / nút bật": [],
   "Giao diện / - / kich-co / Kích cỡ / thanh trượt": ["features.symbi.size"],
-  "Giao diện / - / mau-mat-va-nang-luong / Màu mắt và năng lượng / chọn một": ["features.symbi.energy"],
+  "Giao diện / - / mau-mat-va-diem-nhan / Màu mắt và điểm nhấn / chọn một": ["features.symbi.energy"],
   "Giao diện / - / vi-tri / Vị trí / chọn một": ["features.symbi.mode"],
   "Giao diện / - / ngu-sau / Ngủ sau / thanh trượt": ["features.symbi.sleepSec"],
   "Giao diện / - / an-khi-toan-man-hinh / Ẩn khi toàn màn hình / công tắc": ["features.symbi.hideFullscreen"],

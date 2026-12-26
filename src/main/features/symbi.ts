@@ -16,7 +16,7 @@ import { RESTORE_SCRIPT } from "../symbi/input-script";
 import { createSymbiWindow } from "../symbi/window";
 
 /**
- * Feature "symbi": thú cưng theo chuột (Mực / mèo đen) và bộ con trỏ mực. MẶC ĐỊNH TẮT; tắt = không cửa sổ, không hẹn giờ,
+ * Feature "symbi": thú cưng theo chuột (Venom / mèo đen / chó con) và bộ con trỏ mực. MẶC ĐỊNH TẮT; tắt = không cửa sổ, không hẹn giờ,
  * không tiến trình nền. Lớp phủ nhận symbi:look, symbi:frame và gọi symbi:beat() sau mỗi khung để giữ đúng nhịp màn hình.
  */
 export function register(ctx: FeatureContext): void {
@@ -31,6 +31,7 @@ export function register(ctx: FeatureContext): void {
     display: (p) => screen.getDisplayNearestPoint(p).bounds,
     blocked: () => locked || asleep || (fullscreen && settings().hideFullscreen) || controlView().phase !== "idle",
     calm: () => { const m = ctx.settings().motion; return m === "reduced" || (m === "system" && systemPreferences.getAnimationSettings().prefersReducedMotion); },
+    lang: () => (ctx.settings().language === "en" ? "en" : "vi"),
     now: () => performance.now(),
     setTimer: (fn, ms) => setTimeout(fn, ms),
     clearTimer: (h) => clearTimeout(h as NodeJS.Timeout),
@@ -78,7 +79,7 @@ export function register(ctx: FeatureContext): void {
   power.on("resume", () => { asleep = false; back(); });
   screen.on("display-metrics-changed", () => { void applyCursors().then(() => input.reapply()); });
   onControlChange(() => controller.refresh());
-  ctx.onSettings((next, prev) => { if (fragmentOf(next, symbiFragment) !== fragmentOf(prev, symbiFragment) && JSON.stringify(fragmentOf(next, symbiFragment)) !== JSON.stringify(fragmentOf(prev, symbiFragment))) apply(); else if (next.motion !== prev.motion) controller.refresh(); });
+  ctx.onSettings((next, prev) => { if (fragmentOf(next, symbiFragment) !== fragmentOf(prev, symbiFragment) && JSON.stringify(fragmentOf(next, symbiFragment)) !== JSON.stringify(fragmentOf(prev, symbiFragment))) apply(); else if (next.motion !== prev.motion || next.language !== prev.language) controller.refresh(); });
 
   if (existsSync(marker) && !settings().cursor && process.platform === "win32") restore();
   apply();

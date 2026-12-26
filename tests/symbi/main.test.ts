@@ -15,7 +15,7 @@ function setup() {
   let timers: { at: number; fn: () => void; id: number }[] = [], seq = 0;
   const env: SymbiEnv = {
     open: () => { st.opened++; st.alive = true; return { bounds: (b) => log.push(`bounds ${b.width}`), look: (l) => log.push(`look ${l.kind}`), frame: (f) => shots.push({ ...f }), show: () => log.push("show"), hide: () => log.push("hide"), destroy: () => log.push("destroy"), alive: () => st.alive }; },
-    cursor: () => st.cursor, display: () => ({ x: 0, y: 0, width: 1920, height: 1080 }), blocked: () => st.blocked, calm: () => false, now: () => st.now,
+    cursor: () => st.cursor, display: () => ({ x: 0, y: 0, width: 1920, height: 1080 }), blocked: () => st.blocked, calm: () => false, lang: () => "vi", now: () => st.now,
     setTimer: (fn, ms) => { const id = ++seq; timers.push({ at: st.now + ms, fn, id }); return id; }, clearTimer: (h) => { timers = timers.filter((t) => t.id !== h); },
   };
   const advance = (ms: number) => { const end = st.now + ms; for (;;) { const n = timers.filter((t) => t.at <= end).sort((a, b) => a.at - b.at)[0]; if (!n) break; timers = timers.filter((t) => t !== n); st.now = Math.max(st.now, n.at); n.fn(); } st.now = end; };

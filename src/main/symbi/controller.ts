@@ -1,9 +1,10 @@
 // Vòng đời thú cưng trên màn hình thật: đọc chuột, cho "não" bước, dời cửa sổ nhỏ theo thân và gửi khung cho lớp phủ. Không dính Electron.
 import { createSymbiBrain, type Box, type SymbiBrain } from "../../core/symbi/brain";
+import { PET_SAYS } from "../../core/symbi/types";
 import type { SymbiEnergy, SymbiFrame, SymbiKind, SymbiSettings, SymbiSound } from "../../core/symbi/types";
 import type { SymbiSignal } from "./input";
 
-export interface SymbiLook { kind: SymbiKind; energy: SymbiEnergy; tendrils: number; scale: number; sound: SymbiSound }
+export interface SymbiLook { kind: SymbiKind; energy: SymbiEnergy; tendrils: number; scale: number; sound: SymbiSound; /** lời trong bong bóng khi kêu */ say: string }
 /** khung gửi cho lớp phủ: thêm góc trên trái của cửa sổ; live: đang chạy đủ nhịp, lớp phủ gọi beat() mỗi khung màn hình */
 export type SymbiShot = SymbiFrame & { wx: number; wy: number; live: boolean };
 export interface SymbiWin { bounds(b: Box): void; look(l: SymbiLook): void; frame(f: SymbiShot): void; show(): void; hide(): void; destroy(): void; alive(): boolean }
@@ -15,6 +16,7 @@ export interface SymbiEnv {
   /** đang phải ẩn: máy khóa, toàn màn hình, trợ lý đang điều khiển máy */
   blocked(): boolean;
   calm(): boolean;
+  lang(): "vi" | "en";
   now(): number;
   setTimer(fn: () => void, ms: number): unknown;
   clearTimer(h: unknown): void;
@@ -35,7 +37,7 @@ export function createSymbiController(env: SymbiEnv): SymbiController {
 
   const scaleOf = (s: SymbiSettings) => s.size / 100;
   const options = (s: SymbiSettings) => ({ scale: scaleOf(s), sleepSec: s.sleepSec, mode: s.mode, calm: env.calm() });
-  const look = (s: SymbiSettings): SymbiLook => ({ kind: s.kind, energy: s.energy, tendrils: s.tendrils, scale: scaleOf(s), sound: s.sound });
+  const look = (s: SymbiSettings): SymbiLook => ({ kind: s.kind, energy: s.energy, tendrils: s.tendrils, scale: scaleOf(s), sound: s.sound, say: PET_SAYS[s.kind][env.lang()] });
   const stop = () => { if (timer !== null) env.clearTimer(timer); timer = null; };
   const arm = (ms: number) => { stop(); timer = env.setTimer(() => tick(), ms); };
 
@@ -109,7 +111,7 @@ export function createSymbiController(env: SymbiEnv): SymbiController {
       if (!brain || !win || !set) return;
       if (env.blocked()) { arm(0); return; }
       if (hidden) { hidden = false; at = null; drawn = env.now() - 16; win.show(); }
-      brain.options(options(set)); arm(0);
+      brain.options(options(set)); win.look(look(set)); arm(0);
     },
     dispose() { set = null; close(); },
   };

@@ -6,11 +6,20 @@
 
 ## [Chưa phát hành]
 
+### Thú cưng: Venom, mèo và chó con làm lại từ đầu (2026-12-26)
+
+Kiểm bằng test tự động, ảnh chụp từng hành động và app đã build với vị trí chuột giả lập. Âm thanh kiểm bằng số đo, chưa nghe thử trên loa.
+
+- **Venom** thay cho Mực: đen tuyền, tua thuôn cong bóng loáng cùng kiểu với tua ở đảo thu nhỏ, đầu nhọn quay theo con trỏ, mắt trắng xếch. Cài đặt cũ tự chuyển sang tên mới.
+- **Chó con** là nhân vật mới: tai rủ có quán tính, vẫy đuôi, thè lưỡi, vòng cổ có thẻ tên.
+- **Mèo đen** vẽ lại: thân liền khối viền nhãn dán, mắt hổ phách có đồng tử co giãn, liếm chân khi rảnh, lấy đà rồi mới vỗ, vươn vai và ngáp khi tỉnh.
+- **Âm thanh** tổng hợp lại, mỗi nhân vật một bộ giọng riêng. Vuốt chuột có tiếng lướt bám theo tốc độ tay; tiếng bước khớp lúc chân chạm đất; mẫu tính sẵn nên không trễ lần đầu.
+
 ### Thú cưng theo chuột và bộ con trỏ mực (2026-12-26)
 
 Kiểm bằng test tự động và trên app đã build, vị trí chuột giả lập. Mặc định tắt.
 
-- **Thú cưng theo chuột** ở Cài đặt › Giao diện: chọn Mực (sinh vật xúc tu, thiết kế riêng của Agent Island) hoặc mèo đen. Phản ứng khi bấm, kéo, nhấn giữ, cuộn, lắc chuột, đổi âm lượng, máy bận; ngủ khi bạn nghỉ tay. Cú bấm xuyên qua thú cưng.
+- **Thú cưng theo chuột** ở Cài đặt › Giao diện: chọn Venom, mèo đen hoặc chó con. Phản ứng khi bấm, kéo, nhấn giữ, cuộn, lắc chuột, đổi âm lượng, máy bận; ngủ khi bạn nghỉ tay. Cú bấm xuyên qua thú cưng.
 - **Tùy chỉnh:** cỡ 50–200%, số xúc tu, màu, vị trí, thời gian ngủ, âm thanh (tắt, nhỏ, đầy đủ), ẩn khi toàn màn hình. Có khung thử ngay trong Cài đặt.
 - **Bộ con trỏ mực** thay 13 con trỏ của Windows; tắt công tắc hoặc thoát app là trả lại bộ cũ.
 - **Nhịp vẽ theo màn hình** khi thú cưng cử động, thưa dần khi nghỉ và ngừng hẳn khi ngủ lâu.

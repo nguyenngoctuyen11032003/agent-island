@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { createSymbiBrain, type SymbiBrain } from "../../core/symbi/brain";
 import { createCues } from "../../core/symbi/cues";
-import { SYMBI_DEMOS, type SymbiButton, type SymbiDemo, type SymbiSettings } from "../../core/symbi/types";
+import { PET_SAYS, SYMBI_DEMOS, type SymbiButton, type SymbiDemo, type SymbiSettings } from "../../core/symbi/types";
 import { Segmented } from "../design";
 import { useMotionPrefs } from "../design/motion";
 import type { Lang } from "../i18n";
 import dict from "./i18n";
 import { createPet, type Pet } from "./pets";
-import { createPlayer } from "./player";
+import { createPlayer, createSpeed } from "./player";
 import "./settings.css";
 
 const BUTTONS: Record<number, SymbiButton> = { 0: "left", 1: "middle", 2: "right" };
@@ -21,8 +21,8 @@ export function PetStage({ settings, lang }: { settings: SymbiSettings; lang: La
   const [speed, setSpeed] = useState<"0.25" | "0.5" | "1">("1");
   const [bones, setBones] = useState(false);
   const calm = useMotionPrefs().reduced;
-  const live = useRef({ settings, speed: 1, bones: false, calm });
-  live.current = { settings, speed: Number(speed), bones, calm };
+  const live = useRef({ settings, speed: 1, bones: false, calm, lang });
+  live.current = { settings, speed: Number(speed), bones, calm, lang };
   const brain = useRef<SymbiBrain | null>(null);
   const scale = Math.min(MAX_SCALE, settings.size / 100);
 
@@ -30,7 +30,7 @@ export function PetStage({ settings, lang }: { settings: SymbiSettings; lang: La
   useEffect(() => {
     const el = canvas.current, g = el?.getContext("2d");
     if (!el || !g) return;
-    const player = createPlayer(), cues = createCues();
+    const player = createPlayer(), speed = createSpeed(), cues = createCues();
     let pet: Pet | null = null, raf = 0, last = 0, seen = true, w = 0, h = 0, dpr = 1;
     const b = createSymbiBrain({ scale, sleepSec: live.current.settings.sleepSec, mode: "follow", calm: live.current.calm });
     brain.current = b;
@@ -46,11 +46,13 @@ export function PetStage({ settings, lang }: { settings: SymbiSettings; lang: La
       const dt = Math.min(0.05, (t - last) / 1000); last = t;
       const { settings: s, speed: v, bones: x } = live.current, sc = Math.min(MAX_SCALE, s.size / 100);
       if (pet?.kind !== s.kind) pet = createPet(s.kind, s.tendrils); else pet.tendrils(s.tendrils);
+      player.warm(s.kind, s.sound);
       const f = b.step(Math.max(0.001, dt * v));
       pet.step(f, sc);
       g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
-      pet.draw(g, { energy: s.energy, scale: sc, bones: x });
-      for (const c of cues(f, s.sound, t)) player.play(s.kind, c, s.sound);
+      pet.draw(g, { energy: s.energy, scale: sc, bones: x, say: PET_SAYS[s.kind][live.current.lang] });
+      for (const c of cues(f, s.sound, t, pet.steps())) player.play(s.kind, c, s.sound);
+      player.glide(s.kind, speed(f.cx, f.cy, f.dt), s.sound);
     };
     const run = () => { cancelAnimationFrame(raf); if (seen && !document.hidden) { last = performance.now(); raf = requestAnimationFrame(loop); } };
     // lăn chuột chỉ bị giữ lại sau khi đã bấm vào khung; chưa bấm thì trang vẫn cuộn bình thường
