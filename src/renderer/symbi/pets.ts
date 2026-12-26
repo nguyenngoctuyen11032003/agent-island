@@ -6,10 +6,10 @@ import { drawBeast } from "./draw-beast";
 import { drawVenomPet } from "./draw-venom";
 import type { C2, DrawOptions } from "./kit";
 
-export interface Pet { readonly kind: SymbiKind; step(f: SymbiFrame, scale: number): void; draw(g: C2, o: DrawOptions): void; tendrils(n: number): void; /** bàn chân vừa chạm đất trong khung cuối */ steps(): number }
+export interface Pet { readonly kind: SymbiKind; step(f: SymbiFrame, scale: number): void; draw(g: C2, o: DrawOptions): void; tendrils(n: number): void; }
 
 export function createPet(kind: SymbiKind, tendrils: number, rand: () => number = Math.random): Pet {
-  if (kind !== "venom") { const c = createBeast(kind, rand); return { kind, step: c.step, draw: (g, o) => drawBeast(g, c, o), tendrils: () => {}, steps: () => c.landed }; }
+  if (kind !== "venom") { const c = createBeast(kind, rand); return { kind, step: c.step, draw: (g, o) => drawBeast(g, c, o), tendrils: () => {} }; }
   const v = createVenomPet(tendrils, rand);
-  return { kind, step: v.step, draw: (g, o) => drawVenomPet(g, v, o), tendrils: v.count, steps: () => 0 };
+  return { kind, step: v.step, draw: (g, o) => drawVenomPet(g, v, o), tendrils: v.count };
 }

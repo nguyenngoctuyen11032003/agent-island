@@ -64,7 +64,7 @@ export function createVenomPet(count: number, rand: () => number): VenomPet {
   }));
   // dáng đang muốn có của tua hiện xét
   const tx = new Float32Array(NODES), ty = new Float32Array(NODES);
-  let ready = false, last = "", blinkIn = 2, blinkAt = 0, bx = 0, by = 0, dripIn = 0, pokeIn = 3, poke = -1, pokeArm = 2, turned = 1, bob = 0, bobV = 0, pvx = 0, pvy = 0, runK = 0, coilK = 0, scrollK = 0, chargeK = 0, roarK = 0, whirl = 0, swayK = 0;
+  let ready = false, last = "", blinkIn = 2, blinkAt = 0, bx = 0, by = 0, dripIn = 0, pokeIn = 3, poke = -1, pokeArm = 2, turned = 1, bob = 0, bobV = 0, pvx = 0, pvy = 0, runK = 0, coilK = 0, scrollK = 0, chargeK = 0, roarK = 0, whirl = 0, swayK = 0, sideV = 0, pullK = 0, gait = 0, walkK = 0, gx0 = 1, gy0 = 0;
 
   const c: VenomPet = {
     arms: build(count),
@@ -147,7 +147,7 @@ export function createVenomPet(count: number, rand: () => number): VenomPet {
     bobV += (-bob * 210 - bobV * 12 + clamp((Math.abs(ax) + Math.abs(ay)) * 0.008, 0, 260) * s) * dt; bob = clamp(bob + bobV * dt, -7 * s, 7 * s);
     const breath = Math.sin(T * (act === "sleep" ? 1.5 : 2.2)), grow = 0.12 + 0.88 * ease(f.life);
     c.r = 15.5 * s * grow * (1 + 0.018 * breath + 0.12 * roarK);
-    const pull = act === "grip" ? 8 * s : act === "charge" ? 5 * s * f.charge : 0, quiver = act === "charge" ? Math.sin(T * 62) * 0.9 * s * f.charge : 0;
+    pullK = toward(pullK, act === "grip" ? 8 : act === "charge" ? 5 * f.charge : 0, 14, dt); const pull = pullK * s, quiver = act === "charge" ? Math.sin(T * 38) * 0.8 * s * f.charge : 0;
     const ox = c.x, oy = c.y;
     c.x = f.x - (lookX / ld) * pull + quiver + swayK * Math.sin(T * 4.6) * 4 * s;
     c.y = f.y - (lookY / ld) * pull + bob + breath * 1.1 * s * (1 - coilK) + coilK * 14 * s - scrollK * 4 * s - (act === "wake" ? Math.sin(clamp(f.at / 0.9, 0, 1) * Math.PI) * 10 * s : 0);
@@ -157,7 +157,11 @@ export function createVenomPet(count: number, rand: () => number): VenomPet {
     // --- đầu: nhìn theo con trỏ, chạy nhanh thì chúi theo hướng chạy
     const dirX = v > 120 ? f.vx : lookX; if (Math.abs(dirX) > 10 * s) turned = dirX > 0 ? 1 : -1;
     const spin = act === "dizzy" ? ease(clamp(f.at / 1.5, 0, 1)) * TAU * 2 : 0, rest = 0.6 - 0.28 * runK - 0.2 * roarK;
-    c.side = toward(c.side, turned, 11, dt);
+    // xoay người bằng lò xo: lấy đà, vọt qua rồi ghìm lại, không khựng ở đầu cú xoay
+    { const n = Math.max(1, Math.ceil(dt / 0.01)), h = dt / n; for (let i = 0; i < n; i++) { sideV += ((turned - c.side) * 190 - sideV * 23) * h; c.side += sideV * h; } }
+    const edge = Math.sqrt(Math.max(0, 1 - c.side * c.side));
+    walkK = toward(walkK, act === "move" || act === "run" ? ramp(14, 70, v) * (1 - runK) : 0, 9, dt); gait = (gait + dt * (0.9 + 1.5 * (1 - Math.exp(-v / 300))) * TAU) % TAU;
+    if (v > 20) { gx0 = toward(gx0, f.vx / v, 10, dt); gy0 = toward(gy0, f.vy / v, 10, dt); }
     c.yaw = Math.PI / 2 - (Math.PI / 2 - rest) * c.side + spin;
     const rise = v > 120 ? Math.atan2(-f.vy, Math.abs(f.vx) + 90) : Math.atan2(-lookY, Math.abs(lookX) + 34 * s);
     c.pitch = toward(c.pitch, act === "sleep" ? -0.12 : clamp(rise, -0.6, 0.75) * (1 - 0.6 * coilK) + 0.2 * roarK + 0.18 * runK, 12, dt);
@@ -176,9 +180,11 @@ export function createVenomPet(count: number, rand: () => number): VenomPet {
     const back = c.lean + Math.PI;
     for (let i = 0; i < c.arms.length; i++) {
       const a = c.arms[i]!, h = HOOKS[i % HOOKS.length]!, root = h[0] * RAD, late = act === "wake" ? ramp(0.05 + i * 0.05, 0.6 + i * 0.05, f.at) : 1;
-      const rx = c.x + Math.cos(root) * 0.72 * c.r * fx - fx * 3 * s, ry = c.y + Math.sin(root) * 0.62 * c.r + 2 * s;
+      const deep = Math.sin(root * 1.7 + i * 2.3), rx = c.x + (Math.cos(root) * fx + deep * edge * 0.75) * 0.72 * c.r - fx * 3 * s, ry = c.y + Math.sin(root) * 0.62 * c.r + 2 * s;
       const len = h[3] * s * grow * (1 + 0.05 * Math.sin(T * 1.3 + a.phase) + 0.2 * roarK + 0.12 * swayK - 0.22 * chargeK + 0.18 * runK), seg = len / N1;
-      const alive = calm ? 0.35 : 1, w1 = 1.5 + (i % 3) * 0.35, amp = (0.3 + 0.35 * swayK + 0.5 * roarK) * alive;
+      const alive = calm ? 0.35 : 1, w1 = 1.5 + (i % 3) * 0.35, amp = (0.34 + 0.35 * swayK + 0.5 * roarK) * alive,
+        // cuộn vào rồi duỗi ra chầm chậm, mỗi tua một nhịp
+        curl = 1 + (0.2 * Math.sin(T * 0.83 + a.phase * 3.1) + 0.1 * Math.sin(T * 1.9 + a.phase * 5.3)) * alive;
 
       // dáng móc câu (hoặc kéo dài về sau khi chạy, hoặc xoáy khi choáng)
       let x = rx, y = ry;
@@ -186,13 +192,24 @@ export function createVenomPet(count: number, rand: () => number): VenomPet {
       const spread = ((i / Math.max(1, c.arms.length - 1)) - 0.5) * 1.15;
       for (let k = 1; k < NODES; k++) {
         const u = (k - 0.5) / N1;
-        const hook = (h[1] + h[2] * u ** 1.55 * (1 - 0.35 * roarK)) * RAD + Math.sin(T * w1 - u * 3.4 + a.phase) * amp * (0.35 + u) + Math.sin(T * 0.7 + a.phase * 2) * 0.12 * alive + (act === "charge" ? Math.sin(T * 34 + i) * 0.1 : 0);
-        let dx = Math.cos(hook) * fx, dy = Math.sin(hook);
+        const hook = (h[1] + h[2] * u ** 1.55 * (1 - 0.35 * roarK) * curl) * RAD + (Math.sin(T * w1 - u * 3.6 + a.phase) * 0.72 + Math.sin(T * w1 * 1.83 - u * 6.1 + a.phase * 1.7) * 0.28 * u) * amp * (0.3 + 1.05 * u) + Math.sin(T * 0.7 + a.phase * 2) * 0.13 * alive + (act === "charge" ? Math.sin(T * 34 + i) * 0.1 : 0);
+        let dx = Math.cos(hook) * fx + deep * edge * (0.9 - 0.7 * u), dy = Math.sin(hook);
         if (runK > 0.01) { const q = back + spread * (1 - 0.55 * u) + Math.sin(T * 13 - u * 5.5 + a.phase) * 0.34 * u; dx = lerp(dx, Math.cos(q), runK); dy = lerp(dy, Math.sin(q), runK); }
         if (whirl > 0.01) { const q = c.orbit + (i / c.arms.length) * TAU + u * 2.5; dx = lerp(dx, Math.cos(q), whirl); dy = lerp(dy, Math.sin(q), whirl); }
         const l = Math.hypot(dx, dy) || 1, q = l < 0.45 ? 0.45 : l;
         x += (dx / q) * seg; y += (dy / q) * seg;
         tx[k] = x; ty[k] = y;
+      }
+      // đi: các tua dưới chống xuống đất, đẩy thân tới rồi nhấc lên bước tiếp, lệch pha nhau
+      const foot = i === 1 ? 0 : i === 4 ? 1 : i === 6 ? 2 : i === 3 ? 3 : -1;
+      if (foot >= 0 && walkK > 0.01) {
+        const ph = gait + foot * TAU * 0.25 * 1.02, fore = Math.cos(ph) * 15, up = Math.max(0, -Math.sin(ph)) ** 2 * 13, bx0 = [-27, 19, -5, -15][foot]! * fx + deep * edge * 14;
+        const px1 = c.x + (bx0 + gx0 * fore) * s, py1 = c.ground + ([4, 6, 9, -1][foot]! + gy0 * fore * 0.55 - up) * s, knee = (foot === 1 ? 13 : -13) * fx * s;
+        for (let k = 1; k < NODES; k++) {
+          const u = k / N1, q = Math.min(1, u / 0.82), w = 1 - q, curlTip = Math.max(0, (u - 0.82) / 0.18) ** 1.4, mx = lerp(rx, px1, 0.5) + knee, my = lerp(ry, py1, 0.42) - 5 * s;
+          const X = w * w * rx + 2 * w * q * mx + q * q * px1 + curlTip * (foot === 1 ? 8 : -8) * fx * s, Y = w * w * ry + 2 * w * q * my + q * q * py1 - curlTip * 1.2 * s;
+          tx[k] = lerp(tx[k]!, X, walkK * 0.92); ty[k] = lerp(ty[k]!, Y, walkK * 0.92);
+        }
       }
       // cuộn thành đống dưới thân khi nghỉ; tua đầu tiên vẫn dựng lên, uể oải
       const pile = (i === 0 ? 0.25 : i === 5 ? 0.45 : 1) * coilK * (act === "wake" ? 1 - late : 1);
@@ -217,7 +234,7 @@ export function createVenomPet(count: number, rand: () => number): VenomPet {
       a.reach = toward(a.reach, Math.max(lead, touch), 9, dt);
       if (a.reach > 0.01) reachTo(a.reach, rx, ry, lerp(rx, gx, 0.93) + Math.sin(T * 5 + i) * 2 * s, lerp(ry, gy, 0.93) + Math.cos(T * 4.3) * 2 * s, -13 * s * fx, 0, 0, 0);
       if (a.hold > 0.01) reachTo(a.hold, rx, ry, gx, gy, (i === 4 ? 9 : i === 5 ? -12 : -4) * s * fx, 1, (act === "charge" ? 13 - 7 * f.charge : 7 + (i === 5 ? 2.5 : 0)) * s, i === 4 ? -1 : 1);
-      let quick = Math.max(a.hold * 26, a.reach * 8, scrollK * 22, whirl * 26, ringK * 14);
+      let quick = Math.max(a.hold * 26, a.reach * 8, scrollK * 22, whirl * 26, ringK * 14, walkK * (foot >= 0 ? 12 : 0));
       if (a.strike >= 0) {
         if (a.late > 0) a.late -= dt;
         else {

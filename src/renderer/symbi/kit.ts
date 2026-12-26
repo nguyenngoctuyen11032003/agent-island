@@ -46,6 +46,13 @@ export function ticks(g: C2, x: number, y: number, u: number, s: number, big: bo
   g.lineCap = "round"; g.strokeStyle = css(rim, a * 0.85); g.lineWidth = 3.6 * s; g.stroke(p); g.strokeStyle = css(ink, a); g.lineWidth = 1.7 * s; g.stroke(p);
 }
 
+/** vỗ trúng: vài vạch ngắn bắn ra phía trước bàn chân, theo hướng vỗ */
+export function pats(g: C2, x: number, y: number, dir: number, u: number, s: number, ink: Rgb, rim: Rgb): void {
+  const k = 1 - (1 - u) ** 3, p = new Path2D();
+  for (let i = -1; i <= 1; i++) { const q = dir + i * 0.62, r0 = (8.5 + 4.5 * k) * s, r1 = r0 + (5.2 - Math.abs(i) * 1.1) * s * (1 - u * u) + 0.3; p.moveTo(x + Math.cos(q) * r0, y + Math.sin(q) * r0 * 0.8); p.lineTo(x + Math.cos(q) * r1, y + Math.sin(q) * r1 * 0.8); }
+  const a = Math.min(1, (1 - u) * 1.8); g.lineCap = "round"; g.strokeStyle = css(rim, a * 0.85); g.lineWidth = 3.4 * s; g.stroke(p); g.strokeStyle = css(ink, a); g.lineWidth = 1.6 * s; g.stroke(p);
+}
+
 /** hai vạch cong hai bên: đang rung nhẹ */
 export function shakes(g: C2, x: number, y: number, r: number, s: number, t: number, a: number, ink: Rgb, rim: Rgb): void {
   const p = new Path2D(), w = Math.sin(t * 9) * 1.6 * s;
