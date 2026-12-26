@@ -92,18 +92,11 @@ describe("thân có sức chân", () => {
   it("khung trễ 0,25 giây: không nổ, không văng", () => { for (const kind of SYMBI_KINDS) { const b = at(kind); for (let i = 0; i < 80; i++) { b.pointer(900 + Math.sin(i) * 700, 500 + Math.cos(i * 1.3) * 300, i * 250); const f = b.step(0.25); expect(Number.isFinite(f.x + f.y + f.vx + f.vy)).toBe(true); expect(Math.hypot(f.vx, f.vy)).toBeLessThan(4000); } run(b, 8); expect(reach(b.frame)).toBeLessThan(240); } });
 });
 
-describe("đứng thay con trỏ thì không lười", () => {
-  it.each(SYMBI_KINDS)("%s: giấu con trỏ thì đi ngay, bám sát, không chỉ ngồi nhìn", (kind) => {
-    const over = { solo: true }; for (let s = 1; s < 8; s++) {
-      const r = trip(createSymbiBrain, kind, TRIPS[1]!, 60, s * 31, over); expect(r.findIndex((p) => p.v > 20) / 60).toBeLessThan(0.17); expect(Math.hypot(r[60]!.x - r[60]!.cx, r[60]!.y + BRAIN.feet - r[60]!.cy)).toBeLessThan(66);
-      const far = trip(createSymbiBrain, kind, TRIPS[5]!, 60, s, over); expect(Math.max(...far.slice(30).map((p) => Math.hypot(p.x - p.cx, p.y - p.cy)))).toBeLessThan(150);
-    }
-  });
+describe("trở lại cạnh con trỏ", () => {
   it("vắng mặt rồi trở lại: đứng ngay cạnh con trỏ ở chỗ mới, quên việc cũ, không giật mình", () => {
     for (const kind of SYMBI_KINDS) { const b = at(kind); run(b, 2); b.pointer(1500, 200, 0); run(b, 0.2); b.button("left", true); b.button("right", true); b.wheel(4); b.alive(false, true); run(b, 0.15); expect(b.frame.life).toBe(0); b.land(300, 700); b.alive(true, true); const x0 = b.frame.x, y0 = b.frame.y; run(b, 1, (f) => { expect(["idle", "move"], kind).toContain(f.act); expect(Math.hypot(f.x - x0, f.y - y0), kind).toBeLessThan(20); expect(reach(f)).toBeLessThan(90); expect(f.hits).toEqual([]); }); expect(b.frame.life).toBe(1); }
   });
-  it("trở lại ở góc màn hình (nút Start): hiện ra ngay trong màn hình", () => { for (const solo of [false, true]) { const b = at("cat", { solo }); b.land(6, 1070); b.alive(true, true); run(b, 0.5, (f) => { expect(f.x).toBeGreaterThan(25); expect(f.y).toBeLessThan(1055); expect(reach(f)).toBeLessThan(90); }); } });
-  it("bấm dồn cũng không bỏ đi xa khỏi chỗ con trỏ", () => { const b = at("cat", { solo: true }); run(b, 1); poke(b, 14); run(b, 5, (f) => expect(reach(f)).toBeLessThan(66)); });
+  it("trở lại ở góc màn hình (nút Start): hiện ra ngay trong màn hình", () => { { const b = at("cat"); b.land(6, 1070); b.alive(true, true); run(b, 0.5, (f) => { expect(f.x).toBeGreaterThan(25); expect(f.y).toBeLessThan(1055); expect(reach(f)).toBeLessThan(90); }); } });
 });
 
 describe("bị bấm, giữ, lắc", () => {
@@ -155,7 +148,7 @@ describe("chủ đang làm việc thì nép lại", () => {
 
 describe("ngẫu nhiên nhiều nghìn sự kiện: các luật luôn đúng", () => {
   it.each(SYMBI_KINDS.flatMap((k) => [1, 2, 3].map((s) => [k, s] as const)))("%s, hạt giống %d", (kind, seed) => {
-    const r = seeded(seed * 7919), solo = seed === 3, b = at(kind, { sleepSec: 10, solo, rand: seeded(seed + 40) }); let x = 900, y = 500, t = 0, down = false, shape = "arrow", menu = 0, calm = false;
+    const r = seeded(seed * 7919), b = at(kind, { sleepSec: 10, rand: seeded(seed + 40) }); let x = 900, y = 500, t = 0, down = false, shape = "arrow", menu = 0, calm = false;
     let act: SymbiAct = "idle", whim: SymbiWhim | null = null, last: SymbiWhim | null = null, huff = 0, sore = 99, events = 0, slid = 0; const seen = new Set<string>(), was = { heed: 0, huff: 0, glee: 0, quiet: 0, small: 0, curl: 0, charge: 0, energy: 1, bond: 0.3, wary: 0 };
     const bad = (why: string) => { throw new Error(`${kind}/${seed} giây ${(t / 1000).toFixed(2)}: ${why}`); };
     const frame = () => {
@@ -181,7 +174,7 @@ describe("ngẫu nhiên nhiều nghìn sự kiện: các luật luôn đúng", (
       else if (e < 0.7) { for (let k = 0; k < 9; k++) { b.button("middle", true); b.button("middle", false); menu = 0; frame(); frame(); frame(); } }
       else if (e < 0.74) b.wheel((r() - 0.5) * 8); else if (e < 0.76) b.volume();
       else if (e < 0.82) b.shape((shape = (["arrow", "arrow", "text", "hidden", "wait"] as const)[Math.floor(r() * 5)]!) as "arrow");
-      else if (e < 0.83) { calm = !calm; b.options({ scale: 1, sleepSec: 10, mode: "follow", calm, kind, solo }); }
+      else if (e < 0.83) { calm = !calm; b.options({ scale: 1, sleepSec: 10, mode: "follow", calm, kind }); }
       else if (e < 0.9) { if (down) { down = false; b.button("left", false); } if (r() < 0.4) b.shape((shape = "arrow") as "arrow"); for (let k = 60 * (3 + r() * 14); k > 0; k--) frame(); }
       for (let k = 0, n = Math.floor(r() * 20); k < n; k++) frame();
     }
@@ -205,12 +198,6 @@ describe("nhịp vẽ", () => {
 describe("lỗi tìm được lúc rà soát", () => {
   const brain = (kind: "cat" | "dog" | "venom", scale = 1, more: Partial<Parameters<typeof createSymbiBrain>[0]> = {}) => { let r = 7; const b = createSymbiBrain({ scale, sleepSec: 300, mode: "follow", calm: false, kind, rand: () => (r = (r * 16807) % 2147483647) / 2147483647, ...more }); b.room({ x: 0, y: 0, width: 1920, height: 1080 }); b.pointer(900, 500, 0); return b; };
   const run = (b: ReturnType<typeof brain>, sec: number, each?: (f: SymbiFrame) => void) => { for (let i = 0; i < sec * 60; i++) { const f = b.step(1 / 60); each?.(f); } };
-  it.each(["cat", "dog", "venom"] as const)("%s: giấu con trỏ, vung 400 px rồi dừng thì không lao quá 45 px ở cỡ 1/3, rê chậm không giật", (kind) => {
-    const b = brain(kind, 1 / 3, { solo: true }); run(b, 1); let t = 1000, over = 0; const home = b.frame.x - b.frame.cx;
-    for (let i = 1; i <= 12; i++) { b.pointer(900 + (400 * i) / 12, 500, (t += 16.7)); b.step(1 / 60); }
-    run(b, 1.2, (f) => (over = Math.max(over, f.x - f.cx - Math.max(home, 0)))); expect(over).toBeLessThan(45);
-    let lo = 1e9, hi = 0; for (let i = 0; i < 120; i++) { b.pointer(1300 + i * (50 / 60), 500, (t += 16.7)); const f = b.step(1 / 60); if (i > 60) { lo = Math.min(lo, f.vx); hi = Math.max(hi, f.vx); } } expect(hi - lo).toBeLessThan(40);
-  });
   it.each(["cat", "dog", "venom"] as const)("%s: bấm sát mép trên màn hình thì vỗ ngay", (kind) => {
     for (const scale of [1 / 3, 1, 2]) { const b = brain(kind, scale); b.pointer(900, 5, 100); run(b, 4); b.button("left", true); let at = -1; for (let i = 0; i < 40 && at < 0; i++) if (b.step(1 / 60).hits.length) at = i; expect(at, String(scale)).toBeGreaterThanOrEqual(0); expect(at, String(scale)).toBeLessThan(3); }
   });

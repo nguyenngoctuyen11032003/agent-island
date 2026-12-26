@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { atPointer, BRAIN, createSymbiBrain, type BrainOptions, type SymbiBrain } from "../../src/core/symbi/brain";
+import { BRAIN, createSymbiBrain, type BrainOptions, type SymbiBrain } from "../../src/core/symbi/brain";
 import { createBeast } from "../../src/core/symbi/beast";
 import { CAT_BODY } from "../../src/core/symbi/cat-body";
 import { DOG_BODY } from "../../src/core/symbi/dog-body";
@@ -48,10 +48,6 @@ describe("não", () => {
   it("rung tay qua lại thì đứng nguyên một bên, rê hẳn mới đổi bên", () => {
     const b = brainAt(); let crossed = 0, was = 0; for (let i = 0; i < 360; i++) { b.pointer(Math.round(900 + Math.sin((i / 60) * Math.PI * 3) * 20), 200 + i, 2000 + i * 16.7); const f = b.step(1 / 60), q = Math.sign(f.x - f.cx); if (i > 60 && q !== was) crossed++; was = q; } expect(crossed).toBeLessThan(2);
     const c = brainAt(); for (const dir of [1, -1]) { for (let i = 0; i < 40; i++) { c.pointer(900 + dir * i * 9, 500, 9000 + i * 16.7); c.step(1 / 60); } run(c, 0.6); expect(Math.sign(c.frame.x - c.frame.cx)).toBe(-dir); }
-  });
-  it("con trỏ sát mép trên: thú cưng vẫn được coi là đã tới; đang tránh menu chuột phải thì không", () => {
-    for (const y of [0, 15, 60]) { const b = brainAt({ solo: true }); b.pointer(900, y, 1000); run(b, 1.5); expect(atPointer(b.frame, 1), String(y)).toBe(true); }
-    const b = brainAt({ solo: true }); b.button("right", true); b.button("right", false); run(b, 1.5); expect(atPointer(b.frame, 1)).toBe(false);
   });
   it("nghỉ, ngủ, ngừng vẽ, rồi tỉnh khi chuột động", () => {
     const b = brainAt({ sleepSec: 15 }); run(b, 12); expect(b.frame.act).toBe("rest"); run(b, 5); expect(b.frame.act).toBe("sleep"); expect(b.pace()).toBe(125);
@@ -141,8 +137,8 @@ describe("thân", () => {
   // đoạn xương trên màn hình không bao giờ dài hơn xương thật; bản cũ lúc vỗ kéo chân tới gấp ba
   const stretch = (kind: "cat" | "dog", c: ReturnType<typeof createBeast>, p: ReturnType<typeof createBeast>["paws"][number]) => { const b = kind === "cat" ? CAT_BODY : DOG_BODY, [u, v, w] = p.front ? b.fore : b.hind; return Math.max(Math.hypot(p.kx - p.jx, p.ky - p.jy) / u, Math.hypot(p.ax - p.kx, p.ay - p.ky) / v, Math.hypot(p.px - p.ax, p.py - p.ay) / w) / c.s; };
   it.each(["cat", "dog"] as const)("%s: bấm trái vỗ chân trái, bấm phải vỗ chân phải, thân nhào tới chứ chân không giãn", (kind) => {
-    for (const [button, side] of [["left", -1], ["right", 1]] as const) for (const solo of [false, true]) for (const [x, y] of [[960, 500], [820, 500], [900, 430], [900, 580]] as const) {
-      const b = brainAt({ kind, solo }), c = createBeast(kind, seeded()); run(b, 0.5, () => c.step(b.frame, 1)); b.pointer(x, y, 2000); run(b, 1, () => c.step(b.frame, 1)); b.button(button, true); b.button(button, false);
+    for (const [button, side] of [["left", -1], ["right", 1]] as const) for (const [x, y] of [[960, 500], [820, 500], [900, 430], [900, 580]] as const) {
+      const b = brainAt({ kind }), c = createBeast(kind, seeded()); run(b, 0.5, () => c.step(b.frame, 1)); b.pointer(x, y, 2000); run(b, 1, () => c.step(b.frame, 1)); b.button(button, true); b.button(button, false);
       const used = new Set<number>(); let miss = 999, long = 0;
       run(b, 0.7, () => { c.step(b.frame, 1); for (const p of c.paws) { long = Math.max(long, stretch(kind, c, p)); if (p.strike >= 0) { used.add(Math.sign(p.side)); miss = Math.min(miss, Math.hypot(p.px - b.frame.cx, p.py - b.frame.cy)); } } });
       expect([...used]).toEqual([side]); expect(long).toBeLessThan(1.01); expect(miss).toBeLessThan(6);
@@ -213,18 +209,17 @@ describe("màu mắt và điểm nhấn", () => {
   });
 });
 
-describe("thú cưng thay con trỏ", () => {
-  const make = (x = 900, y = 500, over: Partial<BrainOptions> = {}) => { const b = createSymbiBrain({ scale: 1, sleepSec: 300, mode: "follow", calm: true, kind: "cat", solo: true, rand: () => 0.5, ...over }); b.room({ x: 0, y: 0, width: 1920, height: 1080 }); b.pointer(x, y, 0); return b; };
+describe("chỗ đứng cạnh con trỏ", () => {
+  const make = (x = 900, y = 500, over: Partial<BrainOptions> = {}) => { const b = createSymbiBrain({ scale: 1, sleepSec: 300, mode: "follow", calm: true, kind: "cat", rand: () => 0.5, ...over }); b.room({ x: 0, y: 0, width: 1920, height: 1080 }); b.pointer(x, y, 0); return b; };
   const run = (b: ReturnType<typeof make>, sec: number, path?: (t: number) => [number, number]) => { for (let i = 1; i <= sec * 60; i++) { if (path) { const [x, y] = path(i / 60); b.pointer(x, y, (i * 1000) / 60); } b.step(1 / 60); } return b.frame; };
   it("đứng yên: chân ngang điểm trỏ, thân ở ngay bên cạnh chứ không đè lên", () => {
-    const f = run(make(), 3); expect(Math.abs(f.y + BRAIN.feet - f.cy)).toBeLessThan(9); expect(Math.abs(f.x - f.cx)).toBeGreaterThan(28); expect(Math.abs(f.x - f.cx)).toBeLessThan(52); expect(atPointer(f, 1)).toBe(true);
+    const f = run(make(), 3); expect(Math.abs(f.y + BRAIN.feet - f.cy)).toBeLessThan(9); expect(Math.abs(f.x - f.cx)).toBeGreaterThan(28); expect(Math.abs(f.x - f.cx)).toBeLessThan(70);
   });
   it("rê sang phải thì theo sau ở bên trái, rê sang trái thì ngược lại; dừng là tới nơi", () => {
-    for (const d of [1, -1]) { const b = make(960); run(b, 1); run(b, 1, (t) => [960 + d * t * 500, 500]); expect(Math.sign(b.frame.x - b.frame.cx)).toBe(-d); run(b, 1); expect(atPointer(b.frame, 1)).toBe(true); expect(Math.sign(b.frame.x - b.frame.cx)).toBe(-d); }
+    for (const d of [1, -1]) { const b = make(960); run(b, 1); run(b, 1, (t) => [960 + d * t * 500, 500]); expect(Math.sign(b.frame.x - b.frame.cx)).toBe(-d); run(b, 1); expect(Math.hypot(b.frame.x - b.frame.cx, b.frame.y + BRAIN.feet - b.frame.cy)).toBeLessThan(75); expect(Math.sign(b.frame.x - b.frame.cx)).toBe(-d); }
   });
-  it("sát mép trái, phải: đổi bên để không đè lên điểm trỏ; góc màn hình thì không coi là đang ở chỗ con trỏ", () => {
+  it("sát mép trái, phải: đổi bên để không đè lên điểm trỏ", () => {
     for (const x of [4, 1916]) { const f = run(make(x), 3); expect(Math.abs(f.x - x)).toBeGreaterThan(28); expect(f.x).toBeGreaterThan(20); expect(f.x).toBeLessThan(1900); }
-    expect(atPointer(run(make(300, 300, { mode: "corner" }), 3), 1)).toBe(false);
   });
 });
 

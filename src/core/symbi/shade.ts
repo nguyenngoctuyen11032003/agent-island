@@ -1,4 +1,4 @@
-// Menu Start, Tìm kiếm, bảng thông báo nằm trên mọi cửa sổ thường nên thú cưng không vẽ đè được: con trỏ tới đó thì né đi, trả con trỏ Windows.
+// Menu Start, Tìm kiếm, bảng thông báo nằm trên mọi cửa sổ thường nên thú cưng không vẽ đè được: con trỏ tới đó thì né đi.
 // Chỉ quyết định lúc nào né và lúc nào về. Thuần, giờ (ms) do người gọi đưa vào.
 export interface Shade {
   /** con trỏ vừa vào (true) hoặc vừa ra khỏi vùng */

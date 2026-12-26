@@ -49,9 +49,15 @@ window.island.symbi.on("look", (l: Look) => {
   if (pet?.kind !== l.kind) { pet = createPet(l.kind, l.tendrils); was = null; } else pet.tendrils(l.tendrils);
   player.warm(l.kind, l.sound);
 });
+// Cú bấm đi đường riêng: kêu ngay khi tin tới, không đợi khung kế tiếp
+window.island.symbi.on("press", () => { if (look) for (const v of cues.press(look.sound, performance.now())) player.play(look.kind, v, look.sound); });
 /** vẽ một khung, trả về số ms đã dùng */
 function paint(f: Shot): number {
-  const from = performance.now(); if (!look || !pet) return 0;
+  if (!look || !pet) return 0;
+  // tiếng trước, hình sau: vẽ nặng tới đâu cũng không làm trễ tiếng
+  const { kind, sound } = look, said = cues(f, sound, performance.now()).map((v) => [v, player.play(kind, v, sound)] as const);
+  player.glide(kind, speed(f.cx, f.cy, f.dt), sound);
+  const from = performance.now();
   fit(f.side); governor.screen(pulse.hz(f.hz));
   // vừa vắng mặt rồi hiện lại ở chỗ khác: thân mới, không kéo lê tay chân từ chỗ cũ
   if (was && was.life <= 0 && f.life > 0) { pet = createPet(look.kind, look.tendrils); was = null; }
@@ -64,8 +70,7 @@ function paint(f: Shot): number {
   g.setTransform(dpr, 0, 0, dpr, tx, ty);
   pet.draw(g, { energy: look.energy, scale: f.scale, say: look.say, dpr, detail: governor.q.detail, res: governor.q.res });
   const cost = performance.now() - from;
-  for (const v of cues(f, look.sound, performance.now())) pet.hear(v, player.play(look.kind, v, look.sound));
-  player.glide(look.kind, speed(f.cx, f.cy, f.dt), look.sound);
+  for (const [v, variant] of said) pet.hear(v, variant);
   // cho công cụ đo và kịch bản e2e: khung nào vừa vẽ, gốc tọa độ ở đâu, mức chất lượng nào
   window.dispatchEvent(new CustomEvent("symbi:drawn", { detail: { f, k: dpr, tx, ty, cost, q: governor.q, level: governor.level } }));
   return cost;

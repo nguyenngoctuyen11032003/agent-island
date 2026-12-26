@@ -1,20 +1,18 @@
 // Vòng đời thú cưng trên màn hình thật: đọc chuột, cho "não" bước, trả khung cho lớp phủ. Không dính Electron.
 // Cửa sổ nhỏ đi theo thân, nhưng chỉ dời đúng lúc lớp phủ vừa vẽ xong khung của chỗ đó (place), nên vị trí và nét vẽ lên màn hình cùng một khung.
-import { atPointer, createSymbiBrain, type Box, type SymbiBrain } from "../../core/symbi/brain";
+import { createSymbiBrain, type Box, type SymbiBrain } from "../../core/symbi/brain";
 import { createShade } from "../../core/symbi/shade";
-import { PET_SAYS, petScale, SOLO_SCALE } from "../../core/symbi/types";
+import { PET_SAYS, petScale } from "../../core/symbi/types";
 import type { SymbiEnergy, SymbiFrame, SymbiKind, SymbiSettings, SymbiSound } from "../../core/symbi/types";
 import type { SymbiSignal } from "./input";
 
 export interface SymbiLook { kind: SymbiKind; energy: SymbiEnergy; tendrils: number; sound: SymbiSound; /** lời trong bong bóng khi kêu */ say: string }
 /** khung gửi cho lớp phủ: thêm góc trên trái của cửa sổ; live: đang chạy đủ nhịp, lớp phủ gọi beat() mỗi khung màn hình;
  *  hz: tần số quét của màn hình đang đứng */
-export type SymbiShot = SymbiFrame & { wx: number; wy: number; /** cạnh cửa sổ (DIP): lúc đổi cỡ thì rộng hơn thân, canvas phải theo cạnh này chứ không theo cỡ thân */ side: number; live: boolean; hz: number; /** cỡ thân lúc này (1 = 100%), trượt êm khi đổi cỡ hoặc bật tắt ẩn con trỏ */ scale: number };
+export type SymbiShot = SymbiFrame & { wx: number; wy: number; /** cạnh cửa sổ (DIP): lúc đổi cỡ thì rộng hơn thân, canvas phải theo cạnh này chứ không theo cỡ thân */ side: number; live: boolean; hz: number; /** cỡ thân lúc này (1 = 100%), trượt êm khi đổi cỡ */ scale: number };
 /** một màn hình: vùng của nó, tần số quét, số điểm ảnh thật trên một DIP */
 export type SymbiScreen = Box & { hz?: number; k?: number };
-export interface SymbiWin { bounds(b: Box): void; look(l: SymbiLook): void; frame(f: SymbiShot): void; /** giành lại chỗ trên cùng */ raise(): void; show(): void; hide(): void; destroy(): void; alive(): boolean }
-/** con trỏ Windows: để nguyên; giấu, thú cưng còn ở xa; giấu, thú cưng đã đứng vào chỗ đó */
-export type SymbiCover = "off" | "away" | "here";
+export interface SymbiWin { bounds(b: Box): void; look(l: SymbiLook): void; frame(f: SymbiShot): void; /** vừa bấm chuột: tiếng vỗ phát ngay, không đợi khung */ press(): void; /** giành lại chỗ trên cùng */ raise(): void; show(): void; hide(): void; destroy(): void; alive(): boolean }
 export interface SymbiEnv {
   open(at: Box): SymbiWin | null;
   cursor(): { x: number; y: number };
@@ -24,8 +22,6 @@ export interface SymbiEnv {
   blocked(): boolean;
   calm(): boolean;
   lang(): "vi" | "en";
-  /** có hình thú cưng trên màn hình thì mới được giấu con trỏ */
-  cover(c: SymbiCover): void;
   now(): number;
   setTimer(fn: () => void, ms: number): unknown;
   clearTimer(h: unknown): void;
@@ -51,20 +47,19 @@ const RESIZE = 0.25;
 export function createSymbiController(env: SymbiEnv): SymbiController {
   let set: SymbiSettings | null = null, brain: SymbiBrain | null = null, win: SymbiWin | null = null;
   /** at: chỗ cửa sổ đang đứng; stamp: dấu giờ của nhịp trước, null khi khung vừa rồi do hẹn giờ vẽ */
-  let timer: unknown = null, drawn = 0, at: Box | null = null, /** chỗ của vài khung vừa gửi, đợi lớp phủ vẽ xong khung nào thì dời tới chỗ khung đó */ sent: Box[] = [], stamp: number | null = null, hidden = false, leaving = false, beating = false, covered: SymbiCover = "off", /** thú cưng đang né cửa sổ hệ thống mà lớp phủ không vẽ đè được */ away = false;
+  let timer: unknown = null, drawn = 0, at: Box | null = null, /** chỗ của vài khung vừa gửi, đợi lớp phủ vẽ xong khung nào thì dời tới chỗ khung đó */ sent: Box[] = [], stamp: number | null = null, hidden = false, leaving = false, beating = false, /** thú cưng đang né cửa sổ hệ thống mà lớp phủ không vẽ đè được */ away = false;
   const shade = createShade(); let unheard = 0;
   let scale = 1, grow: { from: number; to: number; t: number } | null = null;
 
-  const options = (s: SymbiSettings) => ({ scale, sleepSec: s.sleepSec, mode: s.mode, calm: env.calm(), kind: s.kind, solo: s.hideCursor });
+  const options = (s: SymbiSettings) => ({ scale, sleepSec: s.sleepSec, mode: s.mode, calm: env.calm(), kind: s.kind });
   const look = (s: SymbiSettings): SymbiLook => ({ kind: s.kind, energy: s.energy, tendrils: s.tendrils, sound: s.sound, say: PET_SAYS[s.kind][env.lang()] });
   const stop = () => { if (timer !== null) env.clearTimer(timer); timer = null; };
   const arm = (ms: number) => { stop(); timer = env.setTimer(() => tick(), ms); };
 
-  const cover = (c: SymbiCover) => { if (c !== covered) { covered = c; env.cover(c); } };
   /** đã né xong: không vẽ, không kêu, không hẹn giờ cho tới khi con trỏ ra khỏi vùng */
   const gone = () => away && brain!.frame.life <= 0;
 
-  function close(): void { cover("off"); stop(); if (win?.alive()) win.destroy(); win = null; brain = null; at = stamp = null; sent = []; beating = hidden = leaving = away = false; }
+  function close(): void { stop(); if (win?.alive()) win.destroy(); win = null; brain = null; at = stamp = null; sent = []; beating = hidden = leaving = away = false; }
 
   function open(s: SymbiSettings): boolean {
     const p = env.cursor(), t = env.now(), room = env.display(p); scale = petScale(s); grow = null;
@@ -95,7 +90,6 @@ export function createSymbiController(env: SymbiEnv): SymbiController {
     const f = brain!.step(Math.min(LONGEST, dt)), room = env.display(f), want = spot(f.x, f.y, room);
     drawn = t; sent.push(want); if (sent.length > 6) sent.shift();
     win!.raise();
-    cover(!set?.hideCursor || leaving || shade.shut(t) ? "off" : atPointer(f, Math.max(scale, SOLO_SCALE)) ? "here" : "away");
     return { ...f, wx: want.x, wy: want.y, side: want.width, live: !gone() && brain!.pace() === 16, hz: room.hz || 60, scale };
   }
 
@@ -107,7 +101,7 @@ export function createSymbiController(env: SymbiEnv): SymbiController {
     if (!brain || !win || !set) return;
     // trang vẽ chết (hết bộ nhớ…): mở lại từ đầu
     if (!win.alive()) { const s = set; close(); if (s.pet) { set = s; arm2(s); } return; }
-    if (env.blocked() && !leaving) { if (!hidden) { hidden = true; cover("off"); win.frame({ ...brain.frame, life: 0, hits: [], wx: at?.x ?? 0, wy: at?.y ?? 0, side: at?.width ?? 0, live: false, hz: env.display(brain.frame).hz || 60, scale }); win.hide(); } return; } // khung chót để tiếng đang kêu tắt theo
+    if (env.blocked() && !leaving) { if (!hidden) { hidden = true; win.frame({ ...brain.frame, life: 0, hits: [], wx: at?.x ?? 0, wy: at?.y ?? 0, side: at?.width ?? 0, live: false, hz: env.display(brain.frame).hz || 60, scale }); win.hide(); } return; } // khung chót để tiếng đang kêu tắt theo
     const t = env.now(); dodge(t);
     if (gone()) { doze(t); return; }
     const since = t - drawn;
@@ -120,11 +114,10 @@ export function createSymbiController(env: SymbiEnv): SymbiController {
     if (leaving && brain.frame.life <= 0) { close(); return; }
     rest(t);
   }
-  /** Con trỏ vào vùng cửa sổ hệ thống: trả con trỏ Windows ngay, thú cưng tan nhanh. Ra rồi thì đặt lại ngay cạnh con trỏ mà hiện dần, không chạy từ chỗ cũ tới.
-   *  Nằm góc màn hình thì thú cưng ở yên, chỉ con trỏ được trả lại. */
+  /** Con trỏ vào vùng cửa sổ hệ thống: thú cưng tan nhanh. Ra rồi thì đặt lại ngay cạnh con trỏ mà hiện dần, không chạy từ chỗ cũ tới.
+   *  Nằm góc màn hình thì thú cưng ở yên. */
   function dodge(t: number): void {
     const shut = shade.shut(t), go = shut && !leaving && set!.mode === "follow";
-    if (shut) cover("off");
     if (go === away) return;
     away = go;
     if (leaving) return;
@@ -147,7 +140,7 @@ export function createSymbiController(env: SymbiEnv): SymbiController {
     get running() { return brain !== null; },
     apply(s) {
       set = s;
-      if (!s.pet) { if (brain && !leaving) { if (hidden || gone()) { close(); return; } leaving = true; away = false; cover("off"); brain.alive(false); arm(0); } return; }
+      if (!s.pet) { if (brain && !leaving) { if (hidden || gone()) { close(); return; } leaving = true; away = false; brain.alive(false); arm(0); } return; }
       if (!brain || !win) { arm2(s); return; }
       if (leaving) { leaving = false; brain.alive(true); }
       const to = petScale(s); if (to !== (grow?.to ?? scale)) { if (env.calm() || hidden || gone()) { scale = to; grow = null; } else grow = { from: scale, to, t: 0 }; }
@@ -159,7 +152,7 @@ export function createSymbiController(env: SymbiEnv): SymbiController {
       // đang ẩn vẫn phải nhận trạng thái (hình con trỏ, nhả nút): tiến trình phụ chỉ báo khi có thay đổi.
       // Bấm, cuộn trong menu Start thì không phải chuyện của thú cưng
       if (s.kind === "shape") brain.shape(s.shape);
-      else if (s.kind === "button" && (!(hidden || away) || !s.down)) brain.button(s.button, s.down);
+      else if (s.kind === "button" && (!(hidden || away) || !s.down)) { if (s.down && !leaving) win?.press(); brain.button(s.button, s.down); }
       else if (hidden || away) return;
       else if (s.kind === "wheel") brain.wheel(s.notches);
       else if (s.kind === "volume") brain.volume();

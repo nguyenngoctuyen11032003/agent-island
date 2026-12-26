@@ -6,6 +6,13 @@
 
 ## [Chưa phát hành]
 
+### Con trỏ thu nhỏ, tiếng thú cưng đáp ngay (2026-12-27)
+
+Âm thanh chưa nghe thử trên loa.
+
+- **Thu nhỏ con trỏ chuột** thay cho công tắc "Ẩn con trỏ chuột": con trỏ Windows còn một phần ba, thú cưng giữ nguyên cỡ và đi cạnh con trỏ như thường. Bản nhỏ làm từ đúng bộ con trỏ bạn đang chọn (màu, hình, con trỏ động), điểm bấm không đổi. Không còn chấm mờ. Vào menu Start hay Tìm kiếm thì con trỏ vẫn nhỏ. Tắt công tắc, tắt thú cưng, thoát app hay app sập đều trả lại con trỏ cũ. Ai đang bật công tắc cũ thì chuyển thẳng sang cách mới.
+- **Tiếng vỗ phát ngay lúc bấm,** không còn đợi chân chạm hay đợi thú cưng chạy tới. Từ lúc app nhận cú bấm tới đỉnh tiếng còn khoảng 5 ms (chưa tính loa); trước đây 95–121 ms khi thú cưng ở gần, 526–552 ms khi ở xa. Vừa rời ô chữ hay rê chuột liên tục lâu rồi bấm cũng không còn mất tiếng. Đổi âm lượng và cuộn chuột cũng có tiếng nhanh hơn.
+
 ### Thú cưng có xương thật, giọng thật và tính nết riêng (2026-12-26)
 
 Kiểm bằng test tự động, bảng khung hình của mọi hành động và app đã build với vị trí chuột giả lập. Âm thanh kiểm bằng phổ và số đo, chưa nghe thử trên loa.

@@ -45,6 +45,11 @@ Làm trên nhánh `feat/symbi-song-dong` tách từ `main` ở `94efb015`, đưa
 19. **Mệt hay đang nép thì chỉ chậm khi đã ở gần con trỏ.** Trước đó con vật đi chậm cả lúc con trỏ bỏ xa, chạy vài chục giây là tụt lại 300–366 px. Nay còn 123–194 px (mô phỏng, p95).
 20. **Kịch bản s14 đo độ bám từ giây thứ ba**, trước là từ nửa giây. Lý do: mèo để ý rồi mới đi, Umbra rình một nhịp, đó là tính nết cố ý. Ngưỡng giữ nguyên 110 px khi đi, 200 px khi chạy (bản cũ chỉ đòi dưới 260 px ở một khung). Kịch bản s15 chờ cả tín hiệu app thoát, cùng thời hạn cũ.
 
+21. **Thu nhỏ con trỏ thay cho ẩn con trỏ (2026-12-27, chủ dự án yêu cầu):** thứ nhỏ đi là con trỏ Windows chứ không phải thú cưng, nên phần 1/3 ở quyết định 4 không còn áp dụng; bỏ luôn chấm mờ và kiểu thú cưng đứng thay con trỏ. Khóa lưu vẫn là `hideCursor`.
+22. **Bản nhỏ là tệp `.cur` nhiều cỡ**, làm từ chính bộ con trỏ người dùng đang chọn: khung ảnh và điểm bấm giữ nguyên, chỉ hình bên trong thu lại quanh điểm bấm. Đo trên máy cỡ con trỏ 48, phóng 125%: nạp từ tệp nhiều cỡ thì Windows chọn đúng ảnh nên nét, đưa ảnh thô vào thì bị phóng 1,5 lần nên mờ.
+23. **Tiếng vỗ phát ngay lúc bấm.** Đo trước khi sửa: loa trễ 42 ms, thiết bị âm thanh thức dậy 8 ms, im 33 giây rồi phát cũng không chậm hơn, nên loa không phải nguyên nhân. Phần trễ nằm trong app: tiếng bị hoãn 84–106 ms cho khớp lúc chân chạm, cộng tối đa 420 ms đợi thú cưng chạy tới. Nay tiếng đi theo cú bấm, hình theo sau: từ lúc main nhận cú bấm tới đỉnh tiếng, giữa 5 ms, chậm nhất 12 ms (7 lần mỗi loại, đầu ra câm). Im lúc gõ chữ nay xét theo hình con trỏ (`frame.typing`, quá 90 ms), không theo độ co của thân: thân nở lại từ từ nên trước đây rời ô chữ rồi bấm là mất tiếng.
+24. **Trả con trỏ không được hụt.** Đặt từng hình và trả bộ gốc dùng chung một khóa, đã trả thì không hình nhỏ nào được đặt thêm; tệp đánh dấu ghi trước khi đổi. Thử bằng hàm Windows giả: ngắt giữa lúc đang đặt thì lệnh cuối luôn là trả bộ gốc.
+
 ## Nghiệm thu
 
 - Kiểm kiểu, build, cổng lõi thuần, quét bí mật, đóng gói, giấy phép: đạt.

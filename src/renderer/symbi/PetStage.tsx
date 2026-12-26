@@ -8,7 +8,6 @@ import type { Lang } from "../i18n";
 import dict from "./i18n";
 import { createPet, type Pet } from "./pets";
 import { createPlayer, createSpeed } from "./player";
-import { createDot } from "./pointer";
 import "./settings.css";
 
 const BUTTONS: Record<number, SymbiButton> = { 0: "left", 1: "middle", 2: "right" };
@@ -25,16 +24,21 @@ export function PetStage({ settings, lang }: { settings: SymbiSettings; lang: La
   const live = useRef({ settings, speed: 1, bones: false, calm, lang });
   live.current = { settings, speed: Number(speed), bones, calm, lang };
   const brain = useRef<SymbiBrain | null>(null);
+  /** kêu tiếng vỗ ngay lúc bấm */
+  const tap = useRef<() => void>(() => {});
   const scale = Math.min(MAX_SCALE, petScale(settings));
 
-  useEffect(() => { brain.current?.options({ scale, sleepSec: settings.sleepSec, mode: "follow", calm, kind: settings.kind, solo: settings.hideCursor }); }, [scale, settings.sleepSec, calm, settings.kind, settings.hideCursor]);
+  useEffect(() => { brain.current?.options({ scale, sleepSec: settings.sleepSec, mode: "follow", calm, kind: settings.kind }); }, [scale, settings.sleepSec, calm, settings.kind]);
   useEffect(() => {
     const el = canvas.current, g = el?.getContext("2d");
     if (!el || !g) return;
-    const player = createPlayer(), speed = createSpeed(), cues = createCues(true), dot = createDot();
+    const player = createPlayer(), speed = createSpeed(), cues = createCues(true);
     let slow = false, pet: Pet | null = null, raf = 0, last = 0, seen = true, w = 0, h = 0, dpr = 1;
-    const b = createSymbiBrain({ scale, sleepSec: live.current.settings.sleepSec, mode: "follow", calm: live.current.calm, kind: live.current.settings.kind, solo: live.current.settings.hideCursor });
+    const b = createSymbiBrain({ scale, sleepSec: live.current.settings.sleepSec, mode: "follow", calm: live.current.calm, kind: live.current.settings.kind });
     brain.current = b;
+    // xem chậm thì tắt tiếng: tiếng không chậm theo được nên sẽ lệch hình
+    const level = () => (live.current.speed === 1 ? live.current.settings.sound : "off");
+    tap.current = () => { const s = level(); for (const c of cues.press(s, performance.now())) player.play(live.current.settings.kind, c, s); };
     const fit = () => {
       const r = el.getBoundingClientRect(), first = w === 0;
       w = r.width; h = r.height; dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -49,21 +53,20 @@ export function PetStage({ settings, lang }: { settings: SymbiSettings; lang: La
       if (pet?.kind !== s.kind) pet = createPet(s.kind, s.tendrils); else pet.tendrils(s.tendrils);
       player.warm(s.kind, s.sound);
       const f = b.step(Math.max(0.001, dt * v));
+      const heard = level(); if (slow !== (v !== 1)) { slow = v !== 1; if (slow) { player.hush(); pet.hear("mute", -1); } }
+      const said = cues(f, heard, t).map((c) => [c, player.play(s.kind, c, heard)] as const);
+      player.glide(s.kind, speed(f.cx, f.cy, f.dt), heard);
       pet.step(f, sc);
       g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
-      if (s.hideCursor) dot(g, f, sc, dt);
       pet.draw(g, { energy: s.energy, scale: sc, dpr, bones: x, say: PET_SAYS[s.kind][live.current.lang] });
-      // xem chậm thì tắt tiếng: tiếng không chậm theo được nên sẽ lệch hình
-      const heard = v === 1 ? s.sound : "off"; if (slow !== (v !== 1)) { slow = v !== 1; if (slow) { player.hush(); pet.hear("mute", -1); } }
-      for (const c of cues(f, heard, t)) pet.hear(c, player.play(s.kind, c, heard));
-      player.glide(s.kind, speed(f.cx, f.cy, f.dt), heard);
+      for (const [c, variant] of said) pet.hear(c, variant);
     };
     const run = () => { cancelAnimationFrame(raf); if (seen && !document.hidden) { last = performance.now(); raf = requestAnimationFrame(loop); } };
     // lăn chuột chỉ bị giữ lại sau khi đã bấm vào khung; chưa bấm thì trang vẫn cuộn bình thường
     let engaged = false, held = false;
     const letGo = () => { if (held) { held = false; b.button("left", false); } };
     const at = (e: PointerEvent) => { if ((e.buttons & 1) === 0) letGo(); const r = el.getBoundingClientRect(); b.pointer(e.clientX - r.left, e.clientY - r.top, e.timeStamp); };
-    const down = (e: PointerEvent) => { const q = BUTTONS[e.button]; if (!q) return; at(e); engaged = true; if (q === "left") held = true; el.setPointerCapture(e.pointerId); b.button(q, true); };
+    const down = (e: PointerEvent) => { const q = BUTTONS[e.button]; if (!q) return; tap.current(); at(e); engaged = true; if (q === "left") held = true; el.setPointerCapture(e.pointerId); b.button(q, true); };
     const up = (e: PointerEvent) => { const q = BUTTONS[e.button]; if ((e.buttons & 1) === 0) letGo(); if (q && q !== "left") b.button(q, false); };
     const leave = () => { engaged = false; };
     // bấm giữa không bật chế độ tự cuộn của Chromium
@@ -75,7 +78,7 @@ export function PetStage({ settings, lang }: { settings: SymbiSettings; lang: La
     el.addEventListener("pointermove", at); el.addEventListener("pointerdown", down); el.addEventListener("pointerup", up); el.addEventListener("pointercancel", letGo); el.addEventListener("pointerleave", leave); el.addEventListener("mousedown", press);
     el.addEventListener("wheel", wheel, { passive: false }); el.addEventListener("contextmenu", stop); document.addEventListener("visibilitychange", run);
     return () => {
-      cancelAnimationFrame(raf); io.disconnect(); ro.disconnect(); player.dispose(); brain.current = null;
+      cancelAnimationFrame(raf); io.disconnect(); ro.disconnect(); player.dispose(); brain.current = null; tap.current = () => {};
       el.removeEventListener("pointermove", at); el.removeEventListener("pointerdown", down); el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", letGo); el.removeEventListener("pointerleave", leave); el.removeEventListener("mousedown", press);
       el.removeEventListener("wheel", wheel); el.removeEventListener("contextmenu", stop); document.removeEventListener("visibilitychange", run);
     };
@@ -85,9 +88,9 @@ export function PetStage({ settings, lang }: { settings: SymbiSettings; lang: La
 
   return (
     <div className="pet-stage">
-      <canvas ref={canvas} className={settings.hideCursor ? "solo" : undefined} role="img" aria-label={k.stage} />
+      <canvas ref={canvas} role="img" aria-label={k.stage} />
       <div className="pet-actions" role="group" aria-label={k.actions}>
-        {SYMBI_DEMOS.map((d: SymbiDemo) => <button key={d} type="button" className="ghost" disabled={d === "play" && calm} onClick={() => brain.current?.demo(d)}>{k[d]}</button>)}
+        {SYMBI_DEMOS.map((d: SymbiDemo) => <button key={d} type="button" className="ghost" disabled={d === "play" && calm} onClick={() => { if (d === "left" || d === "right" || d === "middle") tap.current(); brain.current?.demo(d); }}>{k[d]}</button>)}
       </div>
       <div className="pet-tools">
         <Segmented label={k.speed} size="sm" value={speed} onChange={setSpeed} options={[{ value: "0.25", label: "0.25×" }, { value: "0.5", label: "0.5×" }, { value: "1", label: "1×" }]} />

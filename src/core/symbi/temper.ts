@@ -74,5 +74,5 @@ export const TEMPER: Readonly<Record<SymbiKind, Temper>> = {
   },
 };
 
-/** đứng thay cho con trỏ (đang giấu con trỏ) hoặc đang bám vào vật bị kéo: không có chỗ cho tính nết, bám thật sát */
+/** đang bám vào vật bị kéo hoặc né menu: không có chỗ cho tính nết, bám thật sát */
 export const KEEN: Legs = { base: 260, slope: 15, top: 9000, accel: 200000, brake: 200000, trust: 14000, rash: false, snap: 90, lead: 1, curve: 0, surge: 0 };
