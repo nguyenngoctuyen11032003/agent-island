@@ -4,7 +4,9 @@ import { writeScript } from "../modules/ps";
 import { INPUT_SCRIPT } from "./input-script";
 
 /** Giữ tiến trình nghe chuột / đổi con trỏ sống, tự chạy lại khi chết ngoài ý muốn. Nội dung script: input-script.ts. */
-export type SymbiSignal = { kind: "button"; button: SymbiButton; down: boolean } | { kind: "wheel"; notches: number } | { kind: "shape"; shape: SymbiShape } | { kind: "volume" } | { kind: "cursors"; on: boolean };
+export type SymbiSignal = { kind: "button"; button: SymbiButton; down: boolean } | { kind: "wheel"; notches: number } | { kind: "shape"; shape: SymbiShape } | { kind: "volume" } | { kind: "cursors"; on: boolean } | { kind: "above"; on: boolean };
+/** một khung hình thú cưng làm hình con trỏ: ảnh vuông n px, điểm trỏ (hx, hy), điểm ảnh BGRA từ dòng dưới lên */
+export interface CursorPicture { n: number; hx: number; hy: number; px: Uint8Array }
 
 const BUTTON: Record<string, SymbiButton> = { L: "left", R: "right", M: "middle" };
 const SHAPE: Record<string, SymbiShape> = { a: "arrow", t: "text", w: "wait", h: "hidden" };
@@ -18,6 +20,8 @@ export function parseSignal(line: string): SymbiSignal | null {
   m = /^C ([atwh])$/.exec(s);
   if (m) return { kind: "shape", shape: SHAPE[m[1]!]! };
   if (s === "V") return { kind: "volume" };
+  m = /^A ([01])$/.exec(s);
+  if (m) return { kind: "above", on: m[1] === "1" };
   m = /^K ([01])$/.exec(s);
   return m ? { kind: "cursors", on: m[1] === "1" } : null;
 }
@@ -40,13 +44,16 @@ export interface InputOptions {
   setTimer?: (fn: () => void, ms: number) => unknown;
   clearTimer?: (h: unknown) => void;
 }
-export interface CursorSet { dir: string; size: number }
 export interface SymbiInput {
   /** nghe chuột cho thú cưng */
   watch(on: boolean): void;
-  /** đổi bộ con trỏ; null = trả bộ gốc */
-  cursors(c: CursorSet | null): void;
-  /** đặt lại bộ con trỏ (Windows tự nạp lại bộ gốc sau khi mở khóa, đổi màn hình) */
+  /** giấu con trỏ, thay bằng chấm mờ trong ô cỡ này (px); null = trả con trỏ gốc */
+  cursors(size: number | null): void;
+  /** thú cưng đã đứng vào chỗ con trỏ: dừng tay thì chấm mờ cũng tan */
+  near(on: boolean): void;
+  /** vẽ thú cưng bằng hình con trỏ; xong khi Windows đã nhận khung. null = thôi */
+  picture(p: CursorPicture | null): Promise<void>;
+  /** đặt lại (Windows tự nạp lại bộ gốc sau khi mở khóa, đổi màn hình) */
   reapply(): void;
   dispose(): void;
   running(): boolean;
@@ -61,11 +68,11 @@ export function createSymbiInput(o: InputOptions): SymbiInput {
   /** bộ con trỏ của ta có thể còn trên máy; chỉ hết khi tiến trình phụ báo đã trả hoặc thoát êm */
   let dirty = false;
   const recover = () => { if (!dirty) return; dirty = false; o.restore?.(); };
-  let proc: InputProcess | null = null, watching = false, set: CursorSet | null = null, restart: unknown = null, crashes: number[] = [], disposed = false;
+  let proc: InputProcess | null = null, watching = false, set: number | null = null, close = false, riding = false, took: (() => void) | null = null, restart: unknown = null, crashes: number[] = [], disposed = false;
 
   const wanted = () => !disposed && (watching || set !== null);
   const say = (s: string) => { try { proc?.stdin.write(s + "\n"); } catch { /* tiến trình đã thoát */ } };
-  const curLine = () => (set ? `cur ${set.size} ${set.dir}` : "cur 0");
+  const curLine = () => `cur ${set ?? 0}`;
 
   function launch(): void {
     restart = null;
@@ -74,7 +81,7 @@ export function createSymbiInput(o: InputOptions): SymbiInput {
     try { p = spawnProc(); } catch (e) { o.log?.(`symbi: không chạy được (${(e as Error).message})`); died(); return; }
     proc = p;
     let buf = "", dead = false;
-    const end = (why: string) => { if (dead) return; dead = true; if (proc !== p) return; proc = null; if (wanted()) { o.log?.(`symbi: ${why}`); died(); } };
+    const end = (why: string) => { if (dead) return; dead = true; if (proc !== p) return; proc = null; riding = false; took?.(); o.onSignal({ kind: "above", on: false }); if (wanted()) { o.log?.(`symbi: ${why}`); died(); } };
     p.stdout.setEncoding("utf8");
     p.stdout.on("data", (c) => {
       if (proc !== p) return;
@@ -82,6 +89,7 @@ export function createSymbiInput(o: InputOptions): SymbiInput {
       let i: number;
       while ((i = buf.indexOf("\n")) >= 0) {
         const line = buf.slice(0, i); buf = buf.slice(i + 1);
+        if (line.trim() === "I") { took?.(); continue; }
         if (line.startsWith("E")) { o.log?.(`symbi: lỗi Windows ${line.slice(1).trim()}`); continue; }
         const s = parseSignal(line);
         if (s?.kind === "cursors") dirty = s.on;
@@ -93,7 +101,7 @@ export function createSymbiInput(o: InputOptions): SymbiInput {
     p.on("error", (e) => end(`lỗi tiến trình: ${e.message}`));
     p.on("exit", (code) => { if (set === null) { if (code === 0) dirty = false; else recover(); } end(`tiến trình thoát (mã ${code ?? "?"})`); });
     if (watching) say("watch 1");
-    if (set) { dirty = true; say(curLine()); }
+    if (set !== null) { dirty = true; say(curLine()); if (close) say("near 1"); }
   }
   function died(): void {
     const t = now();
@@ -112,13 +120,24 @@ export function createSymbiInput(o: InputOptions): SymbiInput {
   return {
     watch(on) { if (on === watching) return; watching = on; if (proc && wanted()) say(on ? "watch 1" : "watch 0"); sync(); },
     cursors(c) {
-      if (c?.dir === set?.dir && c?.size === set?.size) return;
+      if (c === set) return;
       set = c;
-      if (proc && wanted()) { if (set) dirty = true; say(curLine()); }
-      else if (!proc && !set) recover();
+      if (proc && wanted()) { if (set !== null) dirty = true; say(curLine()); }
+      else if (!proc && set === null) recover();
       sync();
     },
-    reapply() { if (proc && set) say(curLine()); },
+    near(on) { if (on === close) return; close = on; if (proc && set !== null) say(on ? "near 1" : "near 0"); },
+    picture(pic) {
+      if (!proc) return Promise.resolve();
+      if (!pic) { if (riding) { riding = false; say("img 0"); } return Promise.resolve(); }
+      riding = dirty = true;
+      return new Promise((done) => {
+        const t = setTimeout(() => took?.(), 250);
+        took = () => { clearTimeout(t); took = null; done(); };
+        say(`img ${pic.n} ${pic.hx} ${pic.hy} ${Buffer.from(pic.px.buffer, pic.px.byteOffset, pic.px.byteLength).toString("base64")}`);
+      });
+    },
+    reapply() { if (proc && set !== null) say(curLine()); },
     dispose() { disposed = true; if (!proc) recover(); stop(); },
     running: () => proc !== null,
   };

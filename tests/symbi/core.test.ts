@@ -1,13 +1,13 @@
-import { describe, expect, it } from "vitest";
-import { BRAIN, createSymbiBrain, type BrainOptions, type SymbiBrain } from "../../src/core/symbi/brain";
+import { describe, expect, it, vi } from "vitest";
+import { atPointer, BRAIN, createSymbiBrain, type BrainOptions, type SymbiBrain } from "../../src/core/symbi/brain";
 import { createBeast } from "../../src/core/symbi/beast";
 import { Blob } from "../../src/core/symbi/blob";
 import { createCues } from "../../src/core/symbi/cues";
-import { CURSOR_NAMES, cursorBytes, cursorFile, drawCursor, WAIT_FRAMES } from "../../src/core/symbi/cursor-art";
 import { ShakeDetector } from "../../src/core/symbi/shake";
-import { DEFAULT_SYMBI, normalizeSymbi, SYMBI_DEMOS, SYMBI_KINDS, type SymbiFrame } from "../../src/core/symbi/types";
+import { DEFAULT_SYMBI, normalizeSymbi, SYMBI_DEMOS, SYMBI_ENERGY, SYMBI_KINDS, SYMBI_WHIMS, WHIM_SEC, type SymbiFrame } from "../../src/core/symbi/types";
 import { createVenomPet, NODES } from "../../src/core/symbi/venom-pet";
-import { glideAmount, renderVoice, VOICE_FULL_ONLY, VOICES } from "../../src/core/symbi/voice";
+import { createPet } from "../../src/renderer/symbi/pets";
+import { glideAmount, renderVoice, VOICE_FULL_ONLY, VOICE_VARIANTS, VOICES } from "../../src/core/symbi/voice";
 
 const OPT: BrainOptions = { scale: 1, sleepSec: 30, mode: "follow", calm: false };
 const seeded = () => { let r = 7; return () => (r = (r * 16807) % 2147483647) / 2147483647; };
@@ -15,7 +15,7 @@ const brainAt = (o: Partial<BrainOptions> = {}) => { const b = createSymbiBrain(
 const run = (b: SymbiBrain, sec: number, each?: (t: number) => void) => { for (let t = 0; t < sec; t += 1 / 60) { each?.(t); b.step(1 / 60); } };
 
 describe("cài đặt thú cưng", () => {
-  it("mặc định tắt hết, không tiếng", () => expect([DEFAULT_SYMBI.pet, DEFAULT_SYMBI.cursor, DEFAULT_SYMBI.sound]).toEqual([false, false, "off"]));
+  it("mặc định tắt hết, không tiếng", () => expect([DEFAULT_SYMBI.pet, DEFAULT_SYMBI.hideCursor, DEFAULT_SYMBI.sound]).toEqual([false, false, "off"]));
   it("dữ liệu rác về giá trị cũ, số ngoài khoảng bị kẹp", () => {
     expect(normalizeSymbi(null)).toEqual(DEFAULT_SYMBI);
     expect(normalizeSymbi({ pet: "yes", kind: "bird", size: NaN, energy: 3, sound: [] })).toEqual(DEFAULT_SYMBI);
@@ -41,7 +41,7 @@ describe("lắc chuột", () => {
 describe("não", () => {
   it("bám theo chuột, giữ khoảng cách, không ra ngoài màn hình", () => {
     const b = brainAt(); run(b, 2); b.pointer(1915, 5, 2000); run(b, 2);
-    const f = b.frame; expect(Math.hypot(f.x - 1915, f.y - 5)).toBeLessThan(BRAIN.leash * 1.5); expect(f.x).toBeLessThanOrEqual(1920); expect(f.y).toBeGreaterThanOrEqual(0);
+    const f = b.frame; expect(Math.hypot(f.x - 1915, f.y - 5)).toBeLessThan(90); expect(f.x).toBeLessThanOrEqual(1920); expect(f.y).toBeGreaterThanOrEqual(0);
   });
   it("nghỉ, ngủ, ngừng vẽ, rồi tỉnh khi chuột động", () => {
     const b = brainAt({ sleepSec: 15 }); run(b, 12); expect(b.frame.act).toBe("rest"); run(b, 5); expect(b.frame.act).toBe("sleep"); expect(b.pace()).toBe(125);
@@ -58,6 +58,28 @@ describe("não", () => {
     b.volume(); run(b, 0.1); expect(b.frame.act).toBe("roar");
   });
   it("giảm chuyển động: lắc không làm choáng", () => { const b = brainAt({ calm: true }); let t = 0; for (let i = 0; i < 60; i++) { t += 15; b.pointer(900 + (Math.floor(i / 6) % 2 ? 6 - (i % 6) : i % 6) * 30, 500, t); b.step(0.015); expect(["dizzy", "purr"]).not.toContain(b.frame.act); } });
+  describe("tâm trí", () => {
+    const mind = (o: Partial<BrainOptions> = {}) => { let q = 5; return brainAt({ rand: () => (q = (q * 16807) % 2147483647) / 2147483647, kind: "cat", ...o }); };
+    it("rảnh thì tự kiếm việc, không làm lại đúng việc vừa xong", () => {
+      const b = mind({ sleepSec: 300 }), seen: string[] = []; let last: string | null = null;
+      for (let s = 0; s < 40; s++) { if (s % 10 === 9) b.pointer(900 + s, 500, s * 1000); run(b, 1, () => { const w = b.frame.whim; if (w && w !== last) seen.push(w); last = w; }); }
+      expect(new Set(seen).size).toBeGreaterThan(2); seen.forEach((w, i) => { if (i) expect(w).not.toBe(seen[i - 1]); });
+    });
+    it("chuột nhúc nhích như con mồi thì rình rồi vồ tới sát, xong lùi về", () => {
+      const b = mind(); run(b, 1); for (let i = 0; i < 9; i++) { b.pointer(900 + (i % 2) * 6, 500, 1000 + i * 350); run(b, 0.35); }
+      let near = 999, stalked = false; run(b, 4, () => { if (b.frame.whim === "stalk") { stalked = true; near = Math.min(near, Math.abs(b.frame.x - b.frame.cx)); } });
+      expect(stalked).toBe(true); expect(near).toBeLessThan(BRAIN.leash * 0.65); run(b, 1); expect(Math.abs(b.frame.x - b.frame.cx)).toBeGreaterThan(BRAIN.leash * 0.75);
+    });
+    it("đang gõ chữ, giảm chuyển động hoặc chuột động thì không làm trò", () => {
+      for (const o of [{ calm: true }, {}]) { const b = mind({ sleepSec: 300, ...o }); if (!o.calm) b.shape("hidden"); run(b, 30, () => expect(b.frame.whim).toBeNull()); }
+      const b = mind(); run(b, 1); b.force("groom"); run(b, 0.3); expect(b.frame.whim).toBe("groom"); b.pointer(990, 560, 5000); b.step(1 / 60); expect(b.frame.whim).toBeNull();
+    });
+    it("chạy nhiều thì mệt, nghỉ thì hồi; bấm dồn thì cảnh giác; vuốt ve thì gắn bó", () => {
+      const b = mind(); let x = 900; for (let i = 0; i < 600; i++) { x = 960 + Math.sin(i / 12) * 800; b.pointer(x, 500, i * 16); b.step(1 / 60); } const tired = b.frame.energy; expect(tired).toBeLessThan(0.7); run(b, 8); expect(b.frame.energy).toBeGreaterThan(tired);
+      for (let i = 0; i < 12; i++) { b.button("left", true); b.button("left", false); run(b, 0.1); } expect(b.frame.wary).toBeGreaterThan(0.3); run(b, 6); expect(b.frame.wary).toBe(0);
+      const was = b.frame.bond; b.demo("purr"); run(b, 2); expect(b.frame.bond).toBeGreaterThan(was + 0.2);
+    });
+  });
   it("tan hết thì thôi vẽ", () => { const b = brainAt(); run(b, 1); b.alive(false); run(b, 2); expect(b.frame.life).toBe(0); expect(b.pace()).toBe(0); });
 });
 
@@ -87,6 +109,33 @@ describe("thân", () => {
       expect(jerk[Math.floor(jerk.length * 0.99)]!).toBeLessThan(most);
     }
   });
+  // giới hạn đặt trên số đo lúc viết (đi 0,9, chạy 1,0, quay 1,1, cuộn 0,1); bản cũ cuộn tới 11
+  it("Venom: tua và đầu uốn liền mạch khi đi, chạy, quay đầu, cuộn", () => {
+    for (const [path, most] of [[(t: number) => t * 150, 2], [(t: number) => t * 900, 2.5], [(t: number) => Math.sin(t * 2.2) * 150, 2.5], ["scroll", 1.5]] as const) {
+      const b = brainAt(), c = createVenomPet(8, seeded()), seen: number[][] = []; if (path === "scroll") { run(b, 1, () => c.step(b.frame, 1)); b.demo("scroll"); }
+      for (let i = 0; i < 240; i++) { if (path !== "scroll") b.pointer(Math.round(900 + path(i / 60)), 500, 3000 + i * 16.7); const f = b.step(1 / 60); c.step(f, 1); if (path === "scroll" ? i > 20 && i < 70 : i > 90) seen.push([c.hx - f.x, c.hy - f.y, ...c.arms.flatMap((a) => [8, NODES - 1].flatMap((n) => [a.px[n]! - f.x, a.py[n]! - f.y]))]); }
+      const jerk = seen.slice(3).flatMap((q, i) => q.map((x, n) => Math.abs(x - 3 * seen[i + 2]![n]! + 3 * seen[i + 1]![n]! - seen[i]![n]!))).sort((x, y) => x - y);
+      expect(jerk[Math.floor(jerk.length * 0.95)]!, String(path)).toBeLessThan(most);
+    }
+  });
+  it.each(["cat", "dog", "venom"] as const)("%s: việc tự làm chuyển động liền mạch, bị ngắt giữa chừng đầu cũng không nhảy", (kind) => {
+    for (const w of SYMBI_WHIMS) for (const cut of [0.35, 0.7, 2]) {
+      const b = brainAt({ kind }), c = kind === "venom" ? createVenomPet(8, seeded()) : createBeast(kind, seeded()), at = () => ("hx" in c ? [c.hx, c.hy] : [c.head.x, c.head.y]), seen: number[][] = [];
+      run(b, 1, () => c.step(b.frame, 1)); b.force(w);
+      for (let i = 0; i < 150; i++) { if (i / 60 >= WHIM_SEC[w] * cut && i / 60 < WHIM_SEC[w] * cut + 1 / 60) b.pointer(890, 540, 9000); const f = b.step(1 / 60); c.step(f, 1); const p = at(); seen.push([p[0]! - f.x, p[1]! - f.y]); }
+      const worst = Math.max(...seen.slice(3).flatMap((q, i) => q.map((x, n) => Math.abs(x - 3 * seen[i + 2]![n]! + 3 * seen[i + 1]![n]! - seen[i]![n]!))));
+      expect(worst, `${w} ngắt ở ${cut}`).toBeLessThan(9);
+    }
+  });
+  // đứng yên chân dài chừng 16; bản cũ lúc vỗ kéo tới 50 (mèo), 63 (chó)
+  it.each(["cat", "dog"] as const)("%s: bấm trái vỗ chân trái, bấm phải vỗ chân phải, thân nhào tới chứ chân không giãn", (kind) => {
+    for (const [button, side] of [["left", -1], ["right", 1]] as const) for (const solo of [false, true]) for (const [x, y] of [[960, 500], [820, 500], [900, 430], [900, 580]] as const) {
+      const b = brainAt({ kind, solo }), c = createBeast(kind, seeded()); run(b, 0.5, () => c.step(b.frame, 1)); b.pointer(x, y, 2000); run(b, 1, () => c.step(b.frame, 1)); b.button(button, true); b.button(button, false);
+      const used = new Set<number>(); let miss = 999, long = 0;
+      run(b, 0.7, () => { c.step(b.frame, 1); for (const p of c.paws) { long = Math.max(long, Math.hypot(p.px - p.jx, p.py - p.jy)); if (p.strike >= 0) { used.add(Math.sign(p.side)); miss = Math.min(miss, Math.hypot(p.px - b.frame.cx, p.py - b.frame.cy)); } } });
+      expect([...used]).toEqual([side]); expect(long).toBeLessThan(26); expect(miss).toBeLessThan(6);
+    }
+  });
   it("mèo vỗ: bàn chân giơ lên ngang đầu rồi chạm đúng điểm bấm trong 0,15 giây", () => {
     const b = brainAt(), c = createBeast("cat", seeded()); for (let i = 0; i < 60; i++) c.step(b.step(1 / 60), 1); const rest = c.paws[0]!.py; b.button("left", true);
     let high = 0, best = 999; for (let i = 0; i < 9; i++) { c.step(b.step(1 / 60), 1); const p = c.paws[0]!; high = Math.max(high, rest - p.py); best = Math.min(best, Math.hypot(p.px - p.hx, p.py - p.hy)); }
@@ -100,7 +149,7 @@ describe("thân", () => {
 
 describe("âm thanh", () => {
   it("mọi tiếng: có tiếng, không vỡ, hai đầu êm, lặp lại được", () => {
-    for (const k of SYMBI_KINDS) for (const v of VOICES) for (let i = 0; i < 3; i++) {
+    for (const k of SYMBI_KINDS) for (const v of VOICES) for (let i = 0; i < VOICE_VARIANTS[v]; i++) {
       const a = renderVoice(k, v, i); let peak = 0, sum = 0; for (const x of a) { peak = Math.max(peak, Math.abs(x)); sum += x; }
       expect(peak, `${k} ${v}`).toBeGreaterThan(0.02); expect(peak, `${k} ${v}`).toBeLessThanOrEqual(0.98); expect(Math.abs(sum / a.length), `${k} ${v}`).toBeLessThan(0.05);
       expect(Math.abs(a[0]!)).toBeLessThan(0.02); expect(Math.abs(a[a.length - 1]!)).toBeLessThan(0.05);
@@ -124,13 +173,49 @@ describe("tiếng vuốt chuột", () => {
   });
 });
 
-describe("bộ con trỏ", () => {
-  it("mỗi tệp đúng định dạng, điểm nóng nằm trong ảnh và trên nét vẽ mũi tên", () => {
-    for (const n of CURSOR_NAMES) {
-      const b = cursorBytes(n, 32, "blue"), v = new DataView(b.buffer);
-      if (cursorFile(n).endsWith(".ani")) { expect(new TextDecoder().decode(b.slice(0, 4))).toBe("RIFF"); expect(v.getUint32(4, true)).toBe(b.length - 8); expect(v.getUint32(24, true)).toBe(WAIT_FRAMES); continue; }
-      expect(v.getUint16(2, true), n).toBe(2); expect(v.getUint32(14, true) + 22, n).toBe(b.length); expect(v.getUint16(10, true)).toBeLessThan(32); expect(v.getUint16(12, true)).toBeLessThan(32);
-    }
-    const a = drawCursor("arrow", 48, "blue"); expect(a.rgba[(a.hotY * 48 + a.hotX) * 4 + 3]).toBeGreaterThan(200);
+describe("màu mắt và điểm nhấn", () => {
+  // canvas giả: chỉ ghi lại các màu đã đặt
+  const painted = (kind: "cat" | "dog" | "venom", energy: keyof typeof SYMBI_ENERGY) => {
+    const used = new Set<string>(), grad = { addColorStop: (_: number, c: string) => used.add(c) };
+    const g = new Proxy({} as Record<string, unknown>, { get: (o, k) => (k in o ? o[k as string] : /Gradient$/.test(String(k)) ? () => grad : k === "measureText" ? () => ({ width: 20 }) : () => undefined), set: (o, k, v) => { o[k as string] = v; if (typeof v === "string") used.add(v); return true; } }) as unknown as CanvasRenderingContext2D;
+    const b = brainAt({ kind }), pet = createPet(kind, 8, seeded()); run(b, 1.2, () => pet.step(b.frame, 1)); pet.draw(g, { energy, scale: 1 }); return [...used].sort().join("|");
+  };
+  it("đổi màu là hình đổi theo, ở cả ba nhân vật", () => {
+    vi.stubGlobal("Path2D", class { constructor() { return new Proxy({}, { get: () => () => undefined }); } });
+    try { for (const kind of SYMBI_KINDS) { const all = Object.keys(SYMBI_ENERGY).map((e) => painted(kind, e as keyof typeof SYMBI_ENERGY)); expect(new Set(all).size, kind).toBe(6); } } finally { vi.unstubAllGlobals(); }
+  });
+});
+
+describe("thú cưng thay con trỏ", () => {
+  const make = (x = 900, y = 500, over: Partial<BrainOptions> = {}) => { const b = createSymbiBrain({ scale: 1, sleepSec: 300, mode: "follow", calm: true, kind: "cat", solo: true, rand: () => 0.5, ...over }); b.room({ x: 0, y: 0, width: 1920, height: 1080 }); b.pointer(x, y, 0); return b; };
+  const run = (b: ReturnType<typeof make>, sec: number, path?: (t: number) => [number, number]) => { for (let i = 1; i <= sec * 60; i++) { if (path) { const [x, y] = path(i / 60); b.pointer(x, y, (i * 1000) / 60); } b.step(1 / 60); } return b.frame; };
+  it("đứng yên: chân ngang điểm trỏ, thân ở ngay bên cạnh chứ không đè lên", () => {
+    const f = run(make(), 3); expect(Math.abs(f.y + BRAIN.feet - f.cy)).toBeLessThan(9); expect(Math.abs(f.x - f.cx)).toBeGreaterThan(28); expect(Math.abs(f.x - f.cx)).toBeLessThan(52); expect(atPointer(f, 1)).toBe(true);
+  });
+  it("rê sang phải thì theo sau ở bên trái, rê sang trái thì ngược lại; dừng là tới nơi", () => {
+    for (const d of [1, -1]) { const b = make(960); run(b, 1); run(b, 1, (t) => [960 + d * t * 500, 500]); expect(Math.sign(b.frame.x - b.frame.cx)).toBe(-d); run(b, 1); expect(atPointer(b.frame, 1)).toBe(true); expect(Math.sign(b.frame.x - b.frame.cx)).toBe(-d); }
+  });
+  it("sát mép trái, phải: đổi bên để không đè lên điểm trỏ; góc màn hình thì không coi là đang ở chỗ con trỏ", () => {
+    for (const x of [4, 1916]) { const f = run(make(x), 3); expect(Math.abs(f.x - x)).toBeGreaterThan(28); expect(f.x).toBeGreaterThan(20); expect(f.x).toBeLessThan(1900); }
+    expect(atPointer(run(make(300, 300, { mode: "corner" }), 3), 1)).toBe(false);
+  });
+  it("vẽ trong hình con trỏ: chạy nhanh cỡ nào cũng không rời quá tầm, thu dây không giật", () => {
+    const b = make(300, 500); run(b, 1); run(b, 0.3, (t) => [300 + t * 3000, 500]); let wasX = b.frame.x, jump = 0;
+    b.options({ scale: 1, sleepSec: 300, mode: "follow", calm: true, kind: "cat", solo: true, tether: true, rand: () => 0.5 });
+    for (let i = 0; i < 30; i++) { b.step(1 / 60); jump = Math.max(jump, Math.abs(b.frame.x - wasX)); wasX = b.frame.x; }
+    expect(jump).toBeLessThan(90); run(b, 1, (t) => [1200 - t * 900, 500]); expect(Math.hypot(b.frame.x - b.frame.cx, b.frame.y - b.frame.cy)).toBeLessThan(73);
+  });
+});
+
+describe("tâm trí không giật cục", () => {
+  it("rê chuột làm việc bình thường: không rình rồi bỏ dở liên tục", () => {
+    const b = createSymbiBrain({ scale: 1, sleepSec: 300, mode: "follow", calm: false, kind: "cat", rand: (() => { let q = 7; return () => (q = (q * 16807) % 2147483647) / 2147483647; })() }); b.room({ x: 0, y: 0, width: 1920, height: 1080 }); b.pointer(900, 500, 0);
+    let was: string | null = null, starts = 0;
+    for (let i = 1; i <= 60 * 60; i++) { const t = i / 60, k = Math.floor(t / 1.5), u = Math.min(1, (t % 1.5) / 0.7), e = u * u * (3 - 2 * u), at = (n: number) => 960 + 600 * Math.sin(n * 2.4); b.pointer(at(k) + (at(k + 1) - at(k)) * e, 500, t * 1000); b.step(1 / 60); if (b.frame.whim && b.frame.whim !== was) starts++; was = b.frame.whim; }
+    expect(starts).toBeLessThan(6);
+  });
+  it("giữ phím âm lượng hay vuốt ve mãi không làm lại từ đầu giữa chừng", () => {
+    const b = createSymbiBrain({ scale: 1, sleepSec: 300, mode: "follow", calm: false, kind: "dog" }); b.pointer(900, 500, 0); b.volume(); let back = 0, at = 0;
+    for (let i = 0; i < 60; i++) { b.volume(); b.step(1 / 60); if (b.frame.act === "roar" && b.frame.at < at) back++; at = b.frame.at; } expect(back).toBe(0);
   });
 });

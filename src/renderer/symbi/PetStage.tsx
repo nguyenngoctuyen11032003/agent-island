@@ -8,6 +8,7 @@ import type { Lang } from "../i18n";
 import dict from "./i18n";
 import { createPet, type Pet } from "./pets";
 import { createPlayer, createSpeed } from "./player";
+import { createDot } from "./pointer";
 import "./settings.css";
 
 const BUTTONS: Record<number, SymbiButton> = { 0: "left", 1: "middle", 2: "right" };
@@ -26,13 +27,13 @@ export function PetStage({ settings, lang }: { settings: SymbiSettings; lang: La
   const brain = useRef<SymbiBrain | null>(null);
   const scale = Math.min(MAX_SCALE, settings.size / 100);
 
-  useEffect(() => { brain.current?.options({ scale, sleepSec: settings.sleepSec, mode: "follow", calm, kind: settings.kind }); }, [scale, settings.sleepSec, calm, settings.kind]);
+  useEffect(() => { brain.current?.options({ scale, sleepSec: settings.sleepSec, mode: "follow", calm, kind: settings.kind, solo: settings.hideCursor }); }, [scale, settings.sleepSec, calm, settings.kind, settings.hideCursor]);
   useEffect(() => {
     const el = canvas.current, g = el?.getContext("2d");
     if (!el || !g) return;
-    const player = createPlayer(), speed = createSpeed(), cues = createCues();
+    const player = createPlayer(), speed = createSpeed(), cues = createCues(true), dot = createDot();
     let pet: Pet | null = null, raf = 0, last = 0, seen = true, w = 0, h = 0, dpr = 1;
-    const b = createSymbiBrain({ scale, sleepSec: live.current.settings.sleepSec, mode: "follow", calm: live.current.calm, kind: live.current.settings.kind });
+    const b = createSymbiBrain({ scale, sleepSec: live.current.settings.sleepSec, mode: "follow", calm: live.current.calm, kind: live.current.settings.kind, solo: live.current.settings.hideCursor });
     brain.current = b;
     const fit = () => {
       const r = el.getBoundingClientRect(), first = w === 0;
@@ -50,6 +51,7 @@ export function PetStage({ settings, lang }: { settings: SymbiSettings; lang: La
       const f = b.step(Math.max(0.001, dt * v));
       pet.step(f, sc);
       g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+      if (s.hideCursor) dot(g, f, sc, dt);
       pet.draw(g, { energy: s.energy, scale: sc, bones: x, say: PET_SAYS[s.kind][live.current.lang] });
       for (const c of cues(f, s.sound, t)) player.play(s.kind, c, s.sound);
       player.glide(s.kind, speed(f.cx, f.cy, f.dt), s.sound);
@@ -81,9 +83,9 @@ export function PetStage({ settings, lang }: { settings: SymbiSettings; lang: La
 
   return (
     <div className="pet-stage">
-      <canvas ref={canvas} role="img" aria-label={k.stage} />
+      <canvas ref={canvas} className={settings.hideCursor ? "solo" : undefined} role="img" aria-label={k.stage} />
       <div className="pet-actions" role="group" aria-label={k.actions}>
-        {SYMBI_DEMOS.map((d: SymbiDemo) => <button key={d} type="button" className="ghost" onClick={() => brain.current?.demo(d)}>{k[d]}</button>)}
+        {SYMBI_DEMOS.map((d: SymbiDemo) => <button key={d} type="button" className="ghost" disabled={d === "play" && calm} onClick={() => brain.current?.demo(d)}>{k[d]}</button>)}
       </div>
       <div className="pet-tools">
         <Segmented label={k.speed} size="sm" value={speed} onChange={setSpeed} options={[{ value: "0.25", label: "0.25×" }, { value: "0.5", label: "0.5×" }, { value: "1", label: "1×" }]} />

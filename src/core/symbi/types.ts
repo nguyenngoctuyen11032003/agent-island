@@ -1,4 +1,4 @@
-// Thú cưng theo chuột (Venom, mèo đen, chó con) và con trỏ mực: kiểu, cài đặt, bảng màu. Không phụ thuộc Electron hay DOM.
+// Thú cưng theo chuột (Venom, mèo đen, chó con): kiểu, cài đặt, bảng màu. Không phụ thuộc Electron hay DOM.
 
 export const SYMBI_ENERGIES = ["white", "gold", "green", "blue", "violet", "red"] as const;
 export const SYMBI_SOUNDS = ["off", "subtle", "full"] as const;
@@ -10,10 +10,10 @@ export type SymbiKind = (typeof SYMBI_KINDS)[number];
 export type SymbiMode = (typeof SYMBI_MODES)[number];
 
 export interface SymbiSettings {
-  /** đổi bộ con trỏ Windows sang con trỏ mực */
-  cursor: boolean;
   /** hiện thú cưng trên màn hình */
   pet: boolean;
+  /** giấu con trỏ Windows, thú cưng đứng vào chỗ đó: chỉ còn chấm mờ khi đang di chuột */
+  hideCursor: boolean;
   /** nhân vật */
   kind: SymbiKind;
   /** đi theo chuột, hoặc nằm ở góc dưới phải màn hình */
@@ -28,7 +28,7 @@ export interface SymbiSettings {
   hideFullscreen: boolean;
 }
 export const SYMBI_LIMITS = { size: [50, 200], tendrils: [4, 10], sleepSec: [10, 300] } as const;
-export const DEFAULT_SYMBI: SymbiSettings = { cursor: false, pet: false, kind: "venom", mode: "follow", size: 100, tendrils: 8, energy: "white", sound: "off", sleepSec: 30, hideFullscreen: true };
+export const DEFAULT_SYMBI: SymbiSettings = { pet: false, hideCursor: false, kind: "venom", mode: "follow", size: 100, tendrils: 8, energy: "white", sound: "off", sleepSec: 30, hideFullscreen: true };
 
 export type SymbiAct = "idle" | "move" | "run" | "grip" | "charge" | "scroll" | "load" | "roar" | "purr" | "dizzy" | "rest" | "sleep" | "wake";
 /** việc tự làm lúc rảnh: nhìn quanh, chải chuốt (mèo liếm chân, chó gãi tai, Venom gợn mình), vươn vai (chó: chúi mời chơi), rình rồi vồ, đánh hơi, cọ vào con trỏ, ngáp */
@@ -83,18 +83,10 @@ export const VENOM_GLOSS: Rgb = [226, 230, 238];
 export const VENOM_RIM: Rgb = [150, 156, 172];
 /** mèo đen, chó con: màu lông, viền nhãn dán */
 export const STICKER: Rgb = [248, 248, 244];
-export const PUP_COAT: Rgb = [214, 148, 84];
-export const PUP_SHADE: Rgb = [186, 118, 60];
-export const PUP_EAR: Rgb = [122, 74, 44];
-export const PUP_CREAM: Rgb = [255, 240, 216];
-export const PUP_LINE: Rgb = [74, 42, 26];
 /** lời trong bong bóng khi kêu */
 export const PET_SAYS: Record<SymbiKind, { vi: string; en: string }> = { venom: { vi: "", en: "" }, cat: { vi: "Meo!", en: "Meow!" }, dog: { vi: "Gâu!", en: "Woof!" } };
 /** màu mặc định hợp với từng nhân vật */
 export const SYMBI_NATURAL: Record<SymbiKind, SymbiEnergy> = { venom: "white", cat: "gold", dog: "gold" };
-/** con trỏ mực: chàm đậm, chàm */
-export const MUC_DEEP: Rgb = [26, 20, 62];
-export const MUC_BODY: Rgb = [72, 56, 150];
 export const SYMBI_TOOTH: Rgb = [250, 250, 244];
 export const SYMBI_MAW: Rgb = [74, 10, 18];
 export const SYMBI_TONGUE: Rgb = [226, 58, 76];
@@ -117,7 +109,7 @@ export function normalizeSymbi(raw: unknown, fb: SymbiSettings = DEFAULT_SYMBI):
   // bản trước gọi Venom là "ink" và tô xanh: đổi sang tên mới, màu xanh mặc định cũ thành mắt trắng
   const r = src.kind === "ink" ? { ...src, kind: "venom", energy: src.energy === "blue" || src.energy === undefined ? "white" : src.energy } : src;
   return {
-    cursor: flag(r.cursor, fb.cursor), pet: flag(r.pet, fb.pet), kind: one(r.kind, SYMBI_KINDS, fb.kind), mode: one(r.mode, SYMBI_MODES, fb.mode),
+    pet: flag(r.pet, fb.pet), hideCursor: flag(r.hideCursor, fb.hideCursor), kind: one(r.kind, SYMBI_KINDS, fb.kind), mode: one(r.mode, SYMBI_MODES, fb.mode),
     size: num(r.size, ...SYMBI_LIMITS.size, fb.size), tendrils: num(r.tendrils, ...SYMBI_LIMITS.tendrils, fb.tendrils),
     energy: one(r.energy, SYMBI_ENERGIES, fb.energy), sound: one(r.sound, SYMBI_SOUNDS, fb.sound),
     sleepSec: num(r.sleepSec, ...SYMBI_LIMITS.sleepSec, fb.sleepSec), hideFullscreen: flag(r.hideFullscreen, fb.hideFullscreen),

@@ -15,7 +15,7 @@ const dict = defineNs({
     sound: "Âm thanh", soundD: "Mỗi nhân vật một giọng riêng; vuốt chuột có tiếng lướt theo tốc độ tay. Đầy đủ có thêm tiếng cuộn, nhấn giữ và thở khi ngủ.", off: "Tắt", subtle: "Nhỏ", full: "Đầy đủ",
     sleepSec: "Ngủ sau", seconds: "{n} giây",
     fullscreen: "Ẩn khi toàn màn hình", fullscreenD: "Khi chơi game, xem phim hoặc trình chiếu.",
-    cursor: "Con trỏ mực", cursorD: "Đổi bộ con trỏ của Windows sang kiểu giọt mực. Tắt công tắc hoặc thoát app là trả lại bộ cũ.",
+    hide: "Ẩn con trỏ chuột", hideD: "Chỉ còn thú cưng đứng thay con trỏ. Đang di chuột thì có chấm mờ chỉ đúng điểm bấm, dừng tay thì chấm tan. Tắt công tắc hoặc thoát app là con trỏ trở lại.",
     saveFail: "Không lưu được cài đặt thú cưng.",
   },
   en: {
@@ -31,7 +31,7 @@ const dict = defineNs({
     sound: "Sound", soundD: "Each character has its own voice, and swipes whoosh with the speed of your hand. Full adds scroll, hold and sleeping sounds.", off: "Off", subtle: "Quiet", full: "Full",
     sleepSec: "Sleep after", seconds: "{n} s",
     fullscreen: "Hide in full screen", fullscreenD: "While you play games, watch films or present.",
-    cursor: "Ink pointer", cursorD: "Swaps the Windows pointer set for an ink-drop one. Turning this off or quitting the app restores yours.",
+    hide: "Hide the pointer", hideD: "The pet stands in for the pointer. A faint dot marks the exact spot while you move and fades when you stop. Turning this off or quitting the app brings the pointer back.",
     saveFail: "Could not save the pet settings.",
   },
 });

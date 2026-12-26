@@ -38,6 +38,7 @@ export function SymbiSettingsGroup({ settings, lang, setFeature, setMsg }: Pick<
   return (
     <Group title={k.group}>
       <Row title={k.pet} desc={k.petD}><Toggle on={s.pet} onChange={(v) => save({ pet: v })} label={k.pet} /></Row>
+      <Row title={k.hide} desc={k.hideD}><Toggle on={s.pet && s.hideCursor} onChange={(v) => save(v ? { hideCursor: true, pet: true } : { hideCursor: false })} label={k.hide} /></Row>
       <Row title={k.kind}>
         <Segmented<SymbiKind> label={k.kind} value={s.kind} onChange={pick} options={[{ value: "venom", label: k.venom }, { value: "cat", label: k.cat }, { value: "dog", label: k.dog }]} />
       </Row>
@@ -53,7 +54,6 @@ export function SymbiSettingsGroup({ settings, lang, setFeature, setMsg }: Pick<
       <Row title={k.sound} desc={k.soundD}><Segmented<SymbiSettings["sound"]> label={k.sound} value={s.sound} onChange={(sound) => save({ sound })} options={[{ value: "off", label: k.off }, { value: "subtle", label: k.subtle }, { value: "full", label: k.full }]} /></Row>
       <Row title={k.sleepSec}><Slider label={k.sleepSec} value={s.sleepSec} min={SYMBI_LIMITS.sleepSec[0]} max={SYMBI_LIMITS.sleepSec[1]} step={5} format={(v) => k.seconds.replace("{n}", String(v))} onChange={(sleepSec) => slide({ sleepSec })} /></Row>
       <Row title={k.fullscreen} desc={k.fullscreenD}><Toggle on={s.hideFullscreen} onChange={(v) => save({ hideFullscreen: v })} label={k.fullscreen} /></Row>
-      <Row title={k.cursor} desc={k.cursorD}><Toggle on={s.cursor} onChange={(v) => save({ cursor: v })} label={k.cursor} /></Row>
     </Group>
   );
 }

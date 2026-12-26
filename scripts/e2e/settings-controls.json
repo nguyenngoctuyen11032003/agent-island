@@ -92,7 +92,7 @@
   "Giao diện / - / vi-tri / Vị trí / chọn một": ["features.symbi.mode"],
   "Giao diện / - / ngu-sau / Ngủ sau / thanh trượt": ["features.symbi.sleepSec"],
   "Giao diện / - / an-khi-toan-man-hinh / Ẩn khi toàn màn hình / công tắc": ["features.symbi.hideFullscreen"],
-  "Giao diện / - / con-tro-muc / Con trỏ mực / công tắc": ["features.symbi.cursor"],
+  "Giao diện / - / an-con-tro-chuot / Ẩn con trỏ chuột / công tắc": ["features.symbi.hideCursor", "features.symbi.pet"],
   "Giao diện / - / - / Vuốt hai ngón trên touchpad / công tắc": ["features.ui.gestures.touchpad"],
   "Giao diện / - / - / Cuộn chuột để đổi âm lượng / công tắc": ["features.ui.gestures.wheelVolume"],
   "Giao diện / - / - / Màn hình cảm ứng / công tắc": ["features.ui.gestures.touch"],

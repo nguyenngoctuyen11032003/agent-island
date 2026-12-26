@@ -6,6 +6,20 @@
 
 ## [Chưa phát hành]
 
+### Thú cưng có tâm trí, tự làm việc riêng (2026-12-26)
+
+Kiểm bằng test tự động, phim từng khung và app đã build với vị trí chuột giả lập. Âm thanh kiểm bằng phổ và số đo, chưa nghe thử trên loa. Chưa xem tận mắt trên màn hình thật: chấm mờ khi ẩn con trỏ, thú cưng trên menu Start.
+
+- **Ẩn con trỏ chuột** thay cho công tắc "Bộ con trỏ mực": bật lên thì chỉ còn thấy thú cưng, chân đứng sát điểm trỏ, một chấm mờ hiện khi đang rê rồi tan. Tắt công tắc, tắt thú cưng hoặc thoát app là trả lại con trỏ cũ. Ứng dụng tự vẽ con trỏ riêng thì vẫn thấy con trỏ của nó.
+- **Không bị che:** thú cưng nằm trên thanh tác vụ; khi con trỏ ở trên menu Start, Tìm kiếm (nơi không cửa sổ thường nào phủ lên được) thì thú cưng được vẽ bằng chính hình con trỏ.
+- **Chân mèo và chó không còn giãn:** trước đây lúc vỗ bị kéo dài gấp ba, bốn lần; nay cả thân nhào tới, chân chỉ duỗi hết tầm. Bấm trái vỗ chân trái, bấm phải vỗ chân phải. Tua của Venom vẫn co giãn tự do.
+- **Tự làm lúc rảnh** theo hoàn cảnh: nhìn quanh, chải chuốt, vươn vai, rình rồi vồ con trỏ đang nhúc nhích, đánh hơi, cọ vào con trỏ, ngáp. Chạy nhiều thì mệt, được vuốt ve thì quấn, bị bấm dồn thì khó chịu; đang gõ chữ hoặc bật giảm chuyển động thì ngồi yên.
+- **Mèo đen** vẽ lại theo lối nhãn dán: bóng liền khối, lông mun hắt sáng nhẹ từ trên, tai cao, mũi hồng, mắt là hai vòng màu có đồng tử co giãn và đốm sáng.
+- **Chó con** vẽ lại cho ra chó: mõm dài, ngực nở, đuôi vẫy từ gốc, sủa hai tiếng khớp nhịp nhảy. Sửa lỗi mắt và vòng cổ không đổi theo "Màu mắt và điểm nhấn".
+- **Venom** có đầu lớn rõ mặt, hàm răng kim, lưỡi dài; tua không còn rối khi cuộn, ngủ, chờ máy.
+- **Âm thanh** thêm mười tiếng cho các việc tự làm, mỗi nhân vật một bộ; kêu xong hoặc bị ngắt thì nhỏ dần chứ không cụt.
+- **Nhẹ hơn:** đường viền ít điểm hơn, chỉ tính vùng có hình.
+
 ### Thú cưng chuyển động mượt và giống sinh vật thật hơn (2026-12-26)
 
 Kiểm bằng test tự động, phim từng khung và app đã build với vị trí chuột giả lập. Âm thanh kiểm bằng số đo, chưa nghe thử trên loa.
@@ -24,13 +38,12 @@ Kiểm bằng test tự động, ảnh chụp từng hành động và app đã 
 - **Mèo đen** vẽ lại: thân liền khối viền nhãn dán, mắt hổ phách có đồng tử co giãn, liếm chân khi rảnh, lấy đà rồi mới vỗ, vươn vai và ngáp khi tỉnh.
 - **Âm thanh** tổng hợp lại, mỗi nhân vật một bộ giọng riêng. Vuốt chuột có tiếng lướt bám theo tốc độ tay; mẫu tính sẵn nên không trễ lần đầu.
 
-### Thú cưng theo chuột và bộ con trỏ mực (2026-12-26)
+### Thú cưng theo chuột (2026-12-26)
 
 Kiểm bằng test tự động và trên app đã build, vị trí chuột giả lập. Mặc định tắt.
 
 - **Thú cưng theo chuột** ở Cài đặt › Giao diện: chọn Venom, mèo đen hoặc chó con. Phản ứng khi bấm, kéo, nhấn giữ, cuộn, lắc chuột, đổi âm lượng, máy bận; ngủ khi bạn nghỉ tay. Cú bấm xuyên qua thú cưng.
 - **Tùy chỉnh:** cỡ 50–200%, số xúc tu, màu, vị trí, thời gian ngủ, âm thanh (tắt, nhỏ, đầy đủ), ẩn khi toàn màn hình. Có khung thử ngay trong Cài đặt.
-- **Bộ con trỏ mực** thay 13 con trỏ của Windows; tắt công tắc hoặc thoát app là trả lại bộ cũ.
 - **Nhịp vẽ theo màn hình** khi thú cưng cử động, thưa dần khi nghỉ và ngừng hẳn khi ngủ lâu.
 
 ### Thanh trạng thái dưới quả cầu, Venom mượt hơn (2026-12-25)

@@ -1,11 +1,15 @@
 // E2E 14: thú cưng theo chuột trong app thật. Vị trí chuột được giả lập trong main (không đụng chuột thật của người đang dùng máy):
 // cửa sổ phủ mở/đóng theo công tắc, bám theo chuột, nhịp khung đều, nghỉ thì gần như không tốn CPU, đổi nhân vật và cỡ tại chỗ, trang Cài đặt.
+import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Cdp, getJson } from "../lib/cdp.mjs";
 import { freePort, startScenario, sleep } from "../lib/app.mjs";
 
 const OUT = process.env.PET_OUT ?? "";
+/** dấu vân tay hình mũi tên đang dùng của Windows, đọc từ một tiến trình khác */
+const ARROW = `Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition 'using System; using System.Drawing; using System.Runtime.InteropServices; public static class P { [DllImport("user32.dll")] static extern IntPtr LoadCursor(IntPtr h, int n); [DllImport("user32.dll")] static extern bool DrawIconEx(IntPtr dc, int x, int y, IntPtr c, int w, int h, uint s, IntPtr b, uint f); public static string H() { using (var b = new Bitmap(64, 64)) { using (var g = Graphics.FromImage(b)) { g.Clear(Color.Teal); var d = g.GetHdc(); DrawIconEx(d, 0, 0, LoadCursor(IntPtr.Zero, 32512), 0, 0, 0, IntPtr.Zero, 3); g.ReleaseHdc(d); } uint n = 17; for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++) n = unchecked(n * 31 + (uint)b.GetPixel(x, y).ToArgb()); return n.ToString("x8"); } } }'; [P]::H()`;
+const arrowHash = () => execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(ARROW, "utf16le").toString("base64")], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
 const q = (a, p) => [...a].sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(p * a.length))];
 const S = await startScenario("s14-pet", { timeoutMs: 180_000 });
 await S.run(async () => {
@@ -22,7 +26,9 @@ await S.run(async () => {
     globalThis.__pet = () => e.BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('symbi-overlay')); return true; })()`);
   const pet = async () => JSON.parse(await m.eval("JSON.stringify(__pet() ? { b: __pet().getBounds(), v: __pet().isVisible(), o: __pet().getOpacity() } : null)"));
   const set = (patch) => S.c.eval(`window.island.invoke("settings:set", { features: { symbi: ${JSON.stringify(patch)} } }).then(() => true)`);
-  const cpu = async (ms) => { await m.eval("__e.app.getAppMetrics().length"); await sleep(ms); return JSON.parse(await m.eval("JSON.stringify(__e.app.getAppMetrics().map((x) => [x.type, x.cpu.percentCPUUsage]))")).reduce((a, [, v]) => a + v, 0) * Number(await m.eval("process.mainModule.require('os').cpus().length")); };
+  // chia theo tiến trình để biết tốn ở đâu: chính, vẽ (GPU), các trang
+  let split = "";
+  const cpu = async (ms) => { await m.eval("__e.app.getAppMetrics().length"); await sleep(ms); const rows = JSON.parse(await m.eval("JSON.stringify(__e.app.getAppMetrics().map((x) => [x.type, x.cpu.percentCPUUsage]))")), n = Number(await m.eval("process.mainModule.require('os').cpus().length")), by = {}; for (const [k, v] of rows) by[k] = (by[k] ?? 0) + v * n; split = Object.entries(by).map(([k, v]) => `${k} ${v.toFixed(0)}`).join(" "); return rows.reduce((a, [, v]) => a + v, 0) * n; };
 
   S.ok("mặc định không có cửa sổ thú cưng", (await pet()) === null);
   const base = await cpu(3000);
@@ -43,19 +49,21 @@ await S.run(async () => {
       await o.eval("__t.length = 0, true");
       const used = await cpu(3000), t = JSON.parse(await o.eval("JSON.stringify(__t)")), gaps = t.slice(1).map((v, i) => v - t[i]);
       const f = JSON.parse(await o.eval("JSON.stringify(__f)"));
-      S.info(`${kind} ${name}`, `${(t.length / 3).toFixed(0)} khung/s, p50 ${q(gaps, 0.5).toFixed(1)} p95 ${q(gaps, 0.95).toFixed(1)} max ${Math.max(...gaps).toFixed(0)} ms, CPU ${used.toFixed(0)}% một lõi (nền ${base.toFixed(0)}%), act ${f.act}`);
+      S.info(`${kind} ${name}`, `${(t.length / 3).toFixed(0)} khung/s, p50 ${q(gaps, 0.5).toFixed(1)} p95 ${q(gaps, 0.95).toFixed(1)} max ${Math.max(...gaps).toFixed(0)} ms, CPU ${used.toFixed(0)}% một lõi (nền ${base.toFixed(0)}%; ${split}), act ${f.act}`);
       S.ok(`${kind} ${name}: đủ nhịp và đều`, t.length / 3 >= 45 && q(gaps, 0.95) < 34, `${(t.length / 3).toFixed(0)} khung/s`);
       S.ok(`${kind} ${name}: thân bám sát con trỏ`, Math.hypot(f.x - f.cx, f.y - f.cy) < 260, `${Math.hypot(f.x - f.cx, f.y - f.cy).toFixed(0)}px`);
       await shot(`${kind}-${name}`);
     }
     await m.eval("__path = null, true"); await sleep(1200); await shot(`${kind}-đứng`);
   }
-  const still = await pet(); await sleep(600);
-  S.ok("chuột đứng yên: cửa sổ đứng yên", JSON.stringify((await pet()).b) === JSON.stringify(still.b));
+  // cú bấm, cuộn thật của người đang dùng máy vẫn lọt vào app: thử lại vài lần, chỉ cần có một lúc yên
+  let calm = false; for (let i = 0; i < 6 && !calm; i++) { const still = await pet(); await sleep(600); calm = JSON.stringify((await pet()).b) === JSON.stringify(still.b); }
+  S.ok("chuột đứng yên: cửa sổ đứng yên", calm);
   await set({ size: 180 }); await sleep(700);
   const big = await pet(); S.ok("đổi cỡ tại chỗ", big.b.width >= 538 && big.v, JSON.stringify(big.b)); await shot("to-180");
   await set({ size: 100 });
-  await sleep(11_500);
+  await sleep(10_500); for (let i = 0; i < 30 && (await o.eval("__f.act")) !== "sleep"; i++) await sleep(1000);
+  await sleep(1000);
   const slept = JSON.parse(await o.eval("JSON.stringify(__f)")), at0 = await o.eval("globalThis.__acts = [], window.island.symbi.on('frame', (f) => __acts.push(f.act + (f.live ? '*' : ''))), __t.length = 0, true"), r1 = await cpu(4000), frames = await o.eval("__t.length"), more = [r1];
   // lúc mới ngủ tiến trình chính còn một đợt việc chừng 8 giây: đo tới khi yên, tối đa 5 khoảng
   while (Math.min(...more) - base >= 9 && more.length < 5) more.push(await cpu(4000));
@@ -65,8 +73,14 @@ await S.run(async () => {
   S.ok("ngủ: gần như không tốn thêm CPU", rest - base < 9, `${(rest - base).toFixed(1)}%`);
   await m.eval("__p = { x: __p.x + 120, y: __p.y }, true"); await sleep(250);
   S.ok("chuột động đậy: tỉnh dậy ngay", (await o.eval("__f.act")) !== "sleep", await o.eval("__f.act"));
+  // ẩn con trỏ: hình mũi tên của Windows đổi thành chấm mờ, tắt là trả lại đúng hình cũ (chỉ đổi hình, không đụng vị trí chuột)
+  const arrow0 = arrowHash();
+  await set({ hideCursor: true }); await sleep(2500); const arrow1 = arrowHash(); S.ok("ẩn con trỏ: mũi tên của Windows được thay", arrow0 !== "" && arrow1 !== arrow0, `${arrow0} → ${arrow1}`);
+  await set({ hideCursor: false }); await sleep(1500); S.ok("tắt ẩn con trỏ: trả lại đúng mũi tên cũ", arrowHash() === arrow0);
+  await set({ hideCursor: true }); await sleep(1500); S.ok("bật lại vẫn ẩn", arrowHash() !== arrow0);
   await set({ pet: false }); await sleep(1500);
   S.ok("tắt: cửa sổ đóng hẳn", (await pet()) === null);
+  S.ok("tắt thú cưng: con trỏ cũ trở lại", arrowHash() === arrow0); await set({ hideCursor: false });
   // trang Cài đặt: khung thử vẽ được, bấm nút hành động có phản ứng, không tràn ngang
   const all = (patch) => S.c.eval(`window.island.invoke("settings:set", ${JSON.stringify(patch)}).then(() => true)`);
   const st = await S.openSettings();
@@ -78,7 +92,7 @@ await S.run(async () => {
   const seen = () => st.eval(`(()=>{ const c = ${stage}; if (!c) return -1; const d = c.getContext("2d").getImageData(0,0,c.width,c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 200) n++; return n; })()`);
   await st.eval(`${stage}?.scrollIntoView({ block: "center" }), true`); await sleep(900);
   S.ok("Cài đặt: khung thử có hình", (await seen()) > 800, String(await seen()));
-  S.ok("Cài đặt: đủ nút hành động", (await st.eval(`document.querySelectorAll(".pet-actions button").length`)) === 12);
+  S.ok("Cài đặt: đủ nút hành động", (await st.eval(`document.querySelectorAll(".pet-actions button").length`)) === 13);
   for (const [n, theme, language, kind] of [["toi-vi", "dark", "vi", "venom"], ["sang-en", "light", "en", "cat"]]) {
     await all({ language, languageAuto: false, features: { ui: { scheme: theme }, } }); await sleep(500);
     const label = kind === "cat" ? /^(Mèo đen|Black cat)$/ : /^Venom$/;
