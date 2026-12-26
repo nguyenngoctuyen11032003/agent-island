@@ -1,15 +1,12 @@
 // E2E 14: thú cưng theo chuột trong app thật. Vị trí chuột được giả lập trong main (không đụng chuột thật của người đang dùng máy):
 // cửa sổ phủ mở/đóng theo công tắc, bám theo chuột, nhịp khung đều, nghỉ thì gần như không tốn CPU, đổi nhân vật và cỡ tại chỗ, trang Cài đặt.
-import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Cdp, getJson } from "../lib/cdp.mjs";
+import { arrowHash } from "../lib/cursor.mjs";
 import { freePort, startScenario, sleep } from "../lib/app.mjs";
 
 const OUT = process.env.PET_OUT ?? "";
-/** dấu vân tay hình mũi tên đang dùng của Windows, đọc từ một tiến trình khác */
-const ARROW = `Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition 'using System; using System.Drawing; using System.Runtime.InteropServices; public static class P { [DllImport("user32.dll")] static extern IntPtr LoadCursor(IntPtr h, int n); [DllImport("user32.dll")] static extern bool DrawIconEx(IntPtr dc, int x, int y, IntPtr c, int w, int h, uint s, IntPtr b, uint f); public static string H() { using (var b = new Bitmap(64, 64)) { using (var g = Graphics.FromImage(b)) { g.Clear(Color.Teal); var d = g.GetHdc(); DrawIconEx(d, 0, 0, LoadCursor(IntPtr.Zero, 32512), 0, 0, 0, IntPtr.Zero, 3); g.ReleaseHdc(d); } uint n = 17; for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++) n = unchecked(n * 31 + (uint)b.GetPixel(x, y).ToArgb()); return n.ToString("x8"); } } }'; [P]::H()`;
-const arrowHash = () => execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(ARROW, "utf16le").toString("base64")], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
 const q = (a, p) => [...a].sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(p * a.length))];
 const S = await startScenario("s14-pet", { timeoutMs: 180_000 });
 await S.run(async () => {

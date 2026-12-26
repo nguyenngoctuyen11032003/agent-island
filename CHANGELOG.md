@@ -10,9 +10,9 @@
 
 Kiểm bằng test tự động, phim từng khung và app đã build với vị trí chuột giả lập. Âm thanh kiểm bằng phổ và số đo, chưa nghe thử trên loa. Chưa xem tận mắt trên màn hình thật: chấm mờ khi ẩn con trỏ, thú cưng trên menu Start.
 
-- **Ẩn con trỏ chuột** thay cho công tắc "Bộ con trỏ mực": bật lên thì chỉ còn thấy thú cưng, chân đứng sát điểm trỏ, một chấm mờ hiện khi đang rê rồi tan. Tắt công tắc, tắt thú cưng hoặc thoát app là trả lại con trỏ cũ. Ứng dụng tự vẽ con trỏ riêng thì vẫn thấy con trỏ của nó.
+- **Ẩn con trỏ chuột** thay cho công tắc "Bộ con trỏ mực": bật lên thì chỉ còn thấy thú cưng, chân đứng sát điểm trỏ, một chấm mờ hiện khi đang rê rồi tan. Tắt công tắc, tắt thú cưng, thoát app hay app sập giữa chừng đều trả lại con trỏ cũ. Ứng dụng tự vẽ con trỏ riêng thì vẫn thấy con trỏ của nó.
 - **Không bị che:** thú cưng nằm trên thanh tác vụ; khi con trỏ ở trên menu Start, Tìm kiếm (nơi không cửa sổ thường nào phủ lên được) thì thú cưng được vẽ bằng chính hình con trỏ.
-- **Chân mèo và chó không còn giãn:** trước đây lúc vỗ bị kéo dài gấp ba, bốn lần; nay cả thân nhào tới, chân chỉ duỗi hết tầm. Bấm trái vỗ chân trái, bấm phải vỗ chân phải. Tua của Venom vẫn co giãn tự do.
+- **Chân mèo và chó không còn giãn:** trước đây lúc vỗ bị kéo dài gấp ba, bốn lần; nay cả thân nhào tới, chân chỉ duỗi hết tầm. Bấm trái vỗ chân trái, bấm phải vỗ chân phải. Bấm khi vừa rê nhanh hay sát mép màn hình vẫn trúng chỗ. Tua của Venom vẫn co giãn tự do, quấn con trỏ không bị tuột khi kéo vòng.
 - **Tự làm lúc rảnh** theo hoàn cảnh: nhìn quanh, chải chuốt, vươn vai, rình rồi vồ con trỏ đang nhúc nhích, đánh hơi, cọ vào con trỏ, ngáp. Chạy nhiều thì mệt, được vuốt ve thì quấn, bị bấm dồn thì khó chịu; đang gõ chữ hoặc bật giảm chuyển động thì ngồi yên.
 - **Mèo đen** vẽ lại theo lối nhãn dán: bóng liền khối, lông mun hắt sáng nhẹ từ trên, tai cao, mũi hồng, mắt là hai vòng màu có đồng tử co giãn và đốm sáng.
 - **Chó con** vẽ lại cho ra chó: mõm dài, ngực nở, đuôi vẫy từ gốc, sủa hai tiếng khớp nhịp nhảy. Sửa lỗi mắt và vòng cổ không đổi theo "Màu mắt và điểm nhấn".

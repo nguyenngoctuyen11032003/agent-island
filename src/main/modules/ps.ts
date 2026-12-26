@@ -26,6 +26,12 @@ export function runPs(script: string, args: string[] = [], timeout = 15000): Pro
   });
 }
 
+/** PowerShell sống lâu hơn app một chút: Windows giết con trực tiếp ngay khi app chết, còn con của cmd.exe thì không, nên script kịp thấy stdin đóng và dọn dẹp. */
+export const looseArgs = (script: string): string[] => ["/d", "/s", "/c", `"powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "${script}""`];
+export function spawnLoose(script: string): ChildProcessWithoutNullStreams {
+  return spawn("cmd.exe", looseArgs(script), { windowsHide: true, windowsVerbatimArguments: true, stdio: ["pipe", "pipe", "pipe"] });
+}
+
 /** Tiến trình PowerShell thường trú, giao tiếp theo dòng JSON. */
 export function spawnPs(script: string, onLine: (l: string) => void): ChildProcessWithoutNullStreams {
   return spawnLines("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script], onLine);

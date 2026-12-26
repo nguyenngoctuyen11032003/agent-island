@@ -5,7 +5,7 @@ import type { FeatureContext } from "../ipc-registry";
 import { rendererUrl } from "../app/windows";
 import { controlView, onControlChange } from "../cu/control";
 import { createFullscreenWatch } from "../modules/fullscreen-watch";
-import { runPs, writeScript } from "../modules/ps";
+import { spawnLoose, writeScript } from "../modules/ps";
 import { DATA_DIR } from "../paths";
 import { fragmentOf } from "../settings-fragments";
 import symbiFragment from "../settings-fragments/symbi";
@@ -39,7 +39,14 @@ export function register(ctx: FeatureContext): void {
     setTimer: (fn, ms) => setTimeout(fn, ms),
     clearTimer: (h) => clearTimeout(h as NodeJS.Timeout),
   });
-  const restore = (): void => { void runPs(writeScript("symbi-restore.ps1", RESTORE_SCRIPT)).then(() => { if (!hiding) rmSync(marker, { force: true }); }).catch(() => { /* lần khởi động sau thử lại */ }); };
+  // tách khỏi app: app vừa thoát thì vẫn trả xong con trỏ. Trả xong mà lại đang giấu thì đặt lại chấm mờ
+  const restore = (): void => {
+    try {
+      const p = spawnLoose(writeScript("symbi-restore.ps1", RESTORE_SCRIPT)); p.stdin.on("error", () => { /* đã thoát */ }); p.stdin.end(); p.stdout.resume(); p.stderr.resume();
+      p.on("error", () => { /* lần khởi động sau thử lại */ });
+      p.on("exit", (code) => { if (hiding) input.reapply(); else if (code === 0) rmSync(marker, { force: true }); });
+    } catch { /* lần khởi động sau thử lại */ }
+  };
   const input = createSymbiInput({
     restore,
     log: (m) => ctx.log(m),

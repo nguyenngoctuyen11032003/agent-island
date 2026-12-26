@@ -149,7 +149,7 @@ public static class AiSymbi {
         var b = Blank(n, hx, hy); Buffer.BlockCopy(px, 0, b, 44, px.Length);
         IntPtr h = CreateIconFromResourceEx(b, (uint)b.Length, false, 0x30000, n, n, 0);
         if (h != IntPtr.Zero) {
-          if (!riding) { riding = true; if (!cursorsOn) { cursorsOn = true; Say("K 1"); } }
+          if (!riding) { if (dotsOn) Level(4); riding = true; if (!cursorsOn) { cursorsOn = true; Say("K 1"); } }
           foreach (uint id in Main) { IntPtr k = CopyIcon(h); if (k != IntPtr.Zero && !SetSystemCursor(k, id)) DestroyCursor(k); }
           DestroyCursor(h);
         }
@@ -211,7 +211,7 @@ public static class AiSymbi {
   static IntPtr OnMsg(IntPtr h, uint m, IntPtr w, IntPtr l) {
     if (m == 0xFF) Raw(l);
     else if (m == 0x113) Poll();
-    else if (m == 0x8001) { string c; while (cmds.TryDequeue(out c)) Command(c); return IntPtr.Zero; }
+    else if (m == 0x8001) { string c; while (cmds.TryDequeue(out c)) { try { Command(c); } catch { } } return IntPtr.Zero; }
     else if (m == 0x8002) { Quit(); return IntPtr.Zero; }
     return DefWindowProc(h, m, w, l);
   }
@@ -229,7 +229,7 @@ public static class AiSymbi {
     t.IsBackground = true; t.Start();
     Say("R");
     Msg msg;
-    while (GetMessage(out msg, IntPtr.Zero, 0, 0) > 0) DispatchMessage(ref msg);
+    try { while (GetMessage(out msg, IntPtr.Zero, 0, 0) > 0) DispatchMessage(ref msg); } finally { Restore(); }
   }
 }
 '@

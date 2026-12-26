@@ -1,7 +1,11 @@
-import { readFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { FEATURE_EXPORT } from "../../src/core/settings-export";
 import { DEFAULT_SYMBI, type SymbiSettings } from "../../src/core/symbi/types";
+import { looseArgs } from "../../src/main/modules/ps";
 import { createSymbiController, WINDOW, type SymbiEnv, type SymbiShot } from "../../src/main/symbi/controller";
 import { createSymbiInput, parseSignal, type InputProcess } from "../../src/main/symbi/input";
 import dict from "../../src/renderer/symbi/i18n";
@@ -11,7 +15,7 @@ function setup() {
   const st = { cursor: { x: 900, y: 500 }, blocked: false, now: 0, opened: 0, alive: true }, covers: string[] = [], log: string[] = [], shots: SymbiShot[] = [];
   let timers: { at: number; fn: () => void; id: number }[] = [], seq = 0;
   const env: SymbiEnv = {
-    open: () => { st.opened++; st.alive = true; return { bounds: (b) => log.push(`bounds ${b.width}`), look: (l) => log.push(`look ${l.kind}`), frame: (f) => shots.push({ ...f }), ride: (on) => log.push(`ride ${on}`), show: () => log.push("show"), hide: () => log.push("hide"), destroy: () => log.push("destroy"), alive: () => st.alive }; },
+    open: () => { st.opened++; st.alive = true; return { bounds: (b) => log.push(`bounds ${b.width}`), look: (l) => log.push(`look ${l.kind}`), frame: (f) => shots.push({ ...f }), show: () => log.push("show"), hide: () => log.push("hide"), destroy: () => log.push("destroy"), alive: () => st.alive }; },
     cursor: () => st.cursor, display: () => ({ x: 0, y: 0, width: 1920, height: 1080 }), blocked: () => st.blocked, calm: () => false, lang: () => "vi", cover: (c) => covers.push(c), unride: () => log.push("unride"), now: () => st.now,
     setTimer: (fn, ms) => { const id = ++seq; timers.push({ at: st.now + ms, fn, id }); return id; }, clearTimer: (h) => { timers = timers.filter((t) => t.id !== h); },
   };
@@ -60,7 +64,7 @@ describe("vòng đời thú cưng", () => {
     k.c.apply(HIDE); k.live(1500); k.c.dispose(); expect(k.covers.at(-1)).toBe("off");
   });
   it("con trỏ vào menu Start: chuyển sang vẽ bằng con trỏ, ra ngoài hoặc bị ẩn thì thôi", () => {
-    const k = setup(); k.c.apply(ON); k.live(1000); k.c.signal({ kind: "above", on: true }); k.live(300); expect([k.c.riding, k.shots.at(-1)!.ride]).toEqual([true, true]); expect(k.log).toContain("ride true");
+    const k = setup(); k.c.apply(ON); k.live(1000); k.c.signal({ kind: "above", on: true }); k.live(300); expect([k.c.riding, k.shots.at(-1)!.ride]).toEqual([true, true]);
     k.c.signal({ kind: "above", on: false }); k.live(50); expect(k.c.riding).toBe(false); expect(k.log).toContain("unride"); k.c.signal({ kind: "above", on: true }); k.live(100); k.st.blocked = true; k.c.refresh(); k.advance(50); expect(k.c.riding).toBe(false);
     const c = setup(); c.c.apply({ ...ON, mode: "corner" }); c.c.signal({ kind: "above", on: true }); c.live(500); expect(c.c.riding).toBe(false);
   });
@@ -85,11 +89,21 @@ describe("tín hiệu chuột từ Windows", () => {
   });
   it("tiến trình phụ bị giết khi đang đổi con trỏ: tắt công tắc, thoát app hay hết lượt chạy lại đều trả con trỏ gốc", () => {
     const D = 32;
-    for (const pet of [false, true]) { const h = helper(); h.i.watch(pet); h.i.cursors(D); h.made[0]!.exit(); expect(h.restored.n).toBe(0); h.i.cursors(null); expect(h.restored.n).toBe(1); }
+    for (const pet of [false, true]) { const h = helper(); h.i.watch(pet); h.i.cursors(D); h.made[0]!.exit(); expect(h.restored.n).toBe(1); h.i.cursors(null); expect(h.restored.n).toBe(1); }
     const q = helper(); q.i.cursors(D); q.made[0]!.exit(); q.i.dispose(); expect(q.restored.n).toBe(1);
     const x = helper(); x.i.cursors(D); for (let k = 0; k < 12; k++) { x.made.at(-1)!.exit(); x.timers.shift()?.(); } expect(x.restored.n).toBeGreaterThanOrEqual(1);
     const r = helper(); r.i.cursors(D); r.i.cursors(null); r.made[0]!.exit(); expect(r.restored.n).toBe(1);
   });
+  it("thú cưng đã đứng sẵn chỗ con trỏ thì vừa giấu là báo luôn để chấm tan", () => { const h = helper(); h.i.watch(true); h.i.near(true); h.i.cursors(32); expect(h.made[0]!.sent).toEqual(["watch 1", "cur 32", "near 1"]); });
+  it("tắt lúc con trỏ đang ở trên menu Start: báo thôi, lần bật sau không vẽ nhầm bằng con trỏ", () => { const h = helper(); h.i.watch(true); h.made[0]!.out("A 1\n"); h.i.watch(false); expect(h.got.at(-1)).toEqual({ kind: "above", on: false }); });
+  it.runIf(process.platform === "win32")("app chết đột ngột thì script vẫn thấy stdin đóng và dọn dẹp xong", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "ai-loose-")), done = join(dir, "xong.txt"), ps = join(dir, "don dep.ps1"), ready = join(dir, "san-sang.txt");
+    writeFileSync(ps, `Set-Content -LiteralPath '${ready}' 1; while ($null -ne [Console]::In.ReadLine()) {}; Set-Content -LiteralPath '${done}' 1`);
+    const parent = spawn(process.execPath, ["-e", `require("child_process").spawn("cmd.exe", ${JSON.stringify(looseArgs(ps))}, { windowsHide: true, windowsVerbatimArguments: true, stdio: ["pipe","pipe","pipe"] }); setInterval(() => {}, 1000)`], { stdio: "ignore" });
+    const until = async (p: string) => { for (let i = 0; i < 200 && !existsSync(p); i++) await new Promise((r) => setTimeout(r, 100)); return existsSync(p); };
+    expect(await until(ready)).toBe(true); expect(existsSync(done)).toBe(false); parent.kill("SIGKILL"); expect(await until(done)).toBe(true);
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+  }, 60_000);
   it("tắt êm thì không cần trả thêm lần nữa", () => { const h = helper(); h.i.cursors(32); h.i.cursors(null); h.made[0]!.exit(0); h.i.dispose(); expect(h.restored.n).toBe(0); });
   it("vẽ bằng con trỏ: gửi đúng khung, xong khi Windows báo đã nhận; tiến trình chết giữa chừng thì trả con trỏ gốc và báo thôi", async () => {
     const h = helper(); h.i.watch(true); let done = 0; const px = new Uint8Array(32 * 32 * 4).fill(7), wait = h.i.picture({ n: 32, hx: 3, hy: 4, px }).then(() => { done++; });

@@ -43,6 +43,14 @@ describe("não", () => {
     const b = brainAt(); run(b, 2); b.pointer(1915, 5, 2000); run(b, 2);
     const f = b.frame; expect(Math.hypot(f.x - 1915, f.y - 5)).toBeLessThan(90); expect(f.x).toBeLessThanOrEqual(1920); expect(f.y).toBeGreaterThanOrEqual(0);
   });
+  it("rung tay qua lại thì đứng nguyên một bên, rê hẳn mới đổi bên", () => {
+    const b = brainAt(); let crossed = 0, was = 0; for (let i = 0; i < 360; i++) { b.pointer(Math.round(900 + Math.sin((i / 60) * Math.PI * 3) * 20), 200 + i, 2000 + i * 16.7); const f = b.step(1 / 60), q = Math.sign(f.x - f.cx); if (i > 60 && q !== was) crossed++; was = q; } expect(crossed).toBeLessThan(2);
+    const c = brainAt(); for (const dir of [1, -1]) { for (let i = 0; i < 40; i++) { c.pointer(900 + dir * i * 9, 500, 9000 + i * 16.7); c.step(1 / 60); } run(c, 0.6); expect(Math.sign(c.frame.x - c.frame.cx)).toBe(-dir); }
+  });
+  it("con trỏ sát mép trên: thú cưng vẫn được coi là đã tới; đang tránh menu chuột phải thì không", () => {
+    for (const y of [0, 15, 60]) { const b = brainAt({ solo: true }); b.pointer(900, y, 1000); run(b, 1.5); expect(atPointer(b.frame, 1), String(y)).toBe(true); }
+    const b = brainAt({ solo: true }); b.button("right", true); b.button("right", false); run(b, 1.5); expect(atPointer(b.frame, 1)).toBe(false);
+  });
   it("nghỉ, ngủ, ngừng vẽ, rồi tỉnh khi chuột động", () => {
     const b = brainAt({ sleepSec: 15 }); run(b, 12); expect(b.frame.act).toBe("rest"); run(b, 5); expect(b.frame.act).toBe("sleep"); expect(b.pace()).toBe(125);
     run(b, BRAIN.deepSec); expect(b.pace()).toBe(0);
@@ -135,6 +143,21 @@ describe("thân", () => {
       run(b, 0.7, () => { c.step(b.frame, 1); for (const p of c.paws) { long = Math.max(long, Math.hypot(p.px - p.jx, p.py - p.jy)); if (p.strike >= 0) { used.add(Math.sign(p.side)); miss = Math.min(miss, Math.hypot(p.px - b.frame.cx, p.py - b.frame.cy)); } } });
       expect([...used]).toEqual([side]); expect(long).toBeLessThan(26); expect(miss).toBeLessThan(6);
     }
+  });
+  it.each(["cat", "dog"] as const)("%s: rê nhanh, dừng rồi bấm ngay vẫn vỗ trúng; bấm sát mép trên màn hình cũng trúng", (kind) => {
+    const miss = (b: ReturnType<typeof brainAt>, c: ReturnType<typeof createBeast>) => { b.button("left", true); b.button("left", false); let m = 999; run(b, 0.6, () => { c.step(b.frame, 1); for (const p of c.paws) if (p.strike >= 0) m = Math.min(m, Math.hypot(p.px - b.frame.cx, p.py - b.frame.cy)); }); return m; };
+    for (const speed of [1000, 2500]) { const b = brainAt({ kind }), c = createBeast(kind, seeded()); for (let i = 0; i < 24; i++) { b.pointer(300 + (i * speed) / 60, 500, 2000 + i * 16.7); c.step(b.step(1 / 60), 1); } run(b, 0.05, () => c.step(b.frame, 1)); expect(miss(b, c), `${speed}`).toBeLessThan(8); }
+    const b = brainAt({ kind }), c = createBeast(kind, seeded()); b.pointer(900, 2, 1000); run(b, 2, () => c.step(b.frame, 1)); expect(miss(b, c)).toBeLessThan(8);
+  });
+  it("mèo: kéo chuột hay bấm lúc đang chạy thì thân không dài thành ống, không lộn ngược", () => {
+    for (const drag of [true, false]) { const b = brainAt({ kind: "cat" }), c = createBeast("cat", seeded()); let lo = 999, hi = 0; if (drag) b.button("left", true);
+      for (let i = 0; i < 100; i++) { b.pointer(300 + i * 13, 500, 2000 + i * 16.7); if (!drag && i === 60) { b.button("left", true); b.button("left", false); } c.step(b.step(1 / 60), 1); if (i > 40) { const q = c.chest.x - c.hip.x; lo = Math.min(lo, q); hi = Math.max(hi, Math.hypot(q, c.chest.y - c.hip.y)); } }
+      expect(hi).toBeLessThan(52); expect(lo).toBeGreaterThan(0); }
+  });
+  it.each([20, 25, 30, 60, 144])("vỗ ở %d khung/giây: thân không tự lắc qua lắc lại", (hz) => {
+    const b = brainAt({ kind: "cat" }), c = createBeast("cat", seeded()); for (let i = 0; i < hz; i++) c.step(b.step(1 / hz), 1); b.button("left", true); b.button("left", false);
+    const y: number[] = []; for (let i = 0; i < hz * 0.4; i++) { c.step(b.step(1 / hz), 1); y.push(c.yaw); }
+    let flips = 0; for (let i = 2; i < y.length; i++) { const p = y[i - 1]! - y[i - 2]!, q = y[i]! - y[i - 1]!; if (p * q < 0 && Math.min(Math.abs(p), Math.abs(q)) > 0.05) flips++; } expect(flips).toBeLessThan(2);
   });
   it("mèo vỗ: bàn chân giơ lên ngang đầu rồi chạm đúng điểm bấm trong 0,15 giây", () => {
     const b = brainAt(), c = createBeast("cat", seeded()); for (let i = 0; i < 60; i++) c.step(b.step(1 / 60), 1); const rest = c.paws[0]!.py; b.button("left", true);

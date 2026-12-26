@@ -1,6 +1,5 @@
-import { spawn as nodeSpawn } from "node:child_process";
 import type { SymbiButton, SymbiShape } from "../../core/symbi/types";
-import { writeScript } from "../modules/ps";
+import { spawnLoose, writeScript } from "../modules/ps";
 import { INPUT_SCRIPT } from "./input-script";
 
 /** Giữ tiến trình nghe chuột / đổi con trỏ sống, tự chạy lại khi chết ngoài ý muốn. Nội dung script: input-script.ts. */
@@ -64,7 +63,7 @@ const MAX_RESTARTS = 5, RESTART_WINDOW_MS = 120_000;
 export function createSymbiInput(o: InputOptions): SymbiInput {
   const platform = o.platform ?? process.platform, now = o.now ?? Date.now;
   const setTimer = o.setTimer ?? ((fn: () => void, ms: number) => setTimeout(fn, ms)), clearTimer = o.clearTimer ?? ((h: unknown) => clearTimeout(h as NodeJS.Timeout));
-  const spawnProc = o.spawn ?? (() => nodeSpawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", writeScript("symbi-input.ps1", INPUT_SCRIPT)], { windowsHide: true, stdio: ["pipe", "pipe", "pipe"] }) as unknown as InputProcess);
+  const spawnProc = o.spawn ?? (() => spawnLoose(writeScript("symbi-input.ps1", INPUT_SCRIPT)) as unknown as InputProcess);
   /** bộ con trỏ của ta có thể còn trên máy; chỉ hết khi tiến trình phụ báo đã trả hoặc thoát êm */
   let dirty = false;
   const recover = () => { if (!dirty) return; dirty = false; o.restore?.(); };
@@ -99,7 +98,7 @@ export function createSymbiInput(o: InputOptions): SymbiInput {
     p.stderr.on("data", () => { /* im lặng */ });
     p.stdin.on("error", () => { /* tiến trình đã thoát */ });
     p.on("error", (e) => end(`lỗi tiến trình: ${e.message}`));
-    p.on("exit", (code) => { if (set === null) { if (code === 0) dirty = false; else recover(); } end(`tiến trình thoát (mã ${code ?? "?"})`); });
+    p.on("exit", (code) => { if (code === 0 && set === null) dirty = false; else recover(); end(`tiến trình thoát (mã ${code ?? "?"})`); });
     if (watching) say("watch 1");
     if (set !== null) { dirty = true; say(curLine()); if (close) say("near 1"); }
   }
@@ -113,7 +112,9 @@ export function createSymbiInput(o: InputOptions): SymbiInput {
   function stop(): void {
     if (restart !== null) { clearTimer(restart); restart = null; }
     const p = proc; proc = null;
-    if (p) try { p.stdin.end(); } catch { /* đã thoát */ }
+    if (!p) return;
+    riding = false; took?.(); o.onSignal({ kind: "above", on: false });
+    try { p.stdin.end(); } catch { /* đã thoát */ }
   }
   const sync = () => { if (platform !== "win32") return; if (!wanted()) { stop(); return; } if (!proc && restart === null) { crashes = []; launch(); } };
 
@@ -122,7 +123,7 @@ export function createSymbiInput(o: InputOptions): SymbiInput {
     cursors(c) {
       if (c === set) return;
       set = c;
-      if (proc && wanted()) { if (set !== null) dirty = true; say(curLine()); }
+      if (proc && wanted()) { if (set !== null) dirty = true; say(curLine()); if (set !== null && close) say("near 1"); }
       else if (!proc && set === null) recover();
       sync();
     },

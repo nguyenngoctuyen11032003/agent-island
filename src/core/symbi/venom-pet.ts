@@ -15,6 +15,8 @@ const LONGEST = 106;
 export interface Arm {
   /** tua gáy (xoè sau đầu) hay tua chân (bám đất) */
   readonly up: boolean;
+  /** chiều quấn quanh con trỏ, chốt lúc bắt đầu vươn tới */
+  way: number;
   /** góc mọc trên màn hình; hai bên đối xứng nên khi quay mặt không tua nào phải chui qua tua khác */
   readonly base: number; readonly len: number; readonly thick: number; readonly phase: number;
   px: Float32Array; py: Float32Array;
@@ -30,7 +32,7 @@ export interface Arm {
   reach: number; hold: number; lazy: number;
 }
 export interface Drop { on: boolean; x: number; y: number; vx: number; vy: number; r: number; age: number }
-export interface Ring { on: boolean; x: number; y: number; age: number; big: boolean }
+export interface Ring { on: boolean; x: number; y: number; age: number; big: boolean; dir?: number }
 export interface V3 { x: number; y: number; z: number }
 
 export interface VenomPet {
@@ -74,7 +76,7 @@ export function createVenomPet(count: number, rand: () => number): VenomPet {
       return {
         up, base: up ? -PI / 2 + q * span : PI / 2 - q * span, len: up ? 62 + odd * 5 - Math.abs(q) * 6 : 46, thick: up ? 7.2 - Math.abs(q) * 1.6 + odd * 0.5 : 6.4 - Math.abs(Math.abs(q) - 0.5) * 1.6, phase: (up ? 0 : 2) + j * 0.75,
         px: new Float32Array(NODES), py: new Float32Array(NODES), h: 0, vh: 0, k: new Float32Array(N1), vk: new Float32Array(N1), l: new Float32Array(N1),
-        w: 1, sd: 1, strike: -1, hx: 0, hy: 0, late: 0, coil: false, reach: 0, hold: 0, lazy: 0,
+        w: 1, sd: 1, strike: -1, hx: 0, hy: 0, late: 0, coil: false, way: 1, reach: 0, hold: 0, lazy: 0,
       };
     });
   };
@@ -225,7 +227,7 @@ export function createVenomPet(count: number, rand: () => number): VenomPet {
     const slow = act === "sleep" || act === "rest", breath = Math.sin(T * (slow ? 1.5 : 2.3)), melt = c.melt, low = clamp(lowK, -0.3, 1), stand = 1 - melt;
     c.r = 16.6 * s * (1 + 0.012 * breath + 0.1 * roarK - 0.06 * runK);
     pullK = toward(pullK, act === "grip" ? 9 : act === "charge" ? 6 * f.charge : 0, 12, dt); const pull = pullK * s, quiver = act === "charge" ? Math.sin(T * 38) * 0.7 * s * f.charge : stalkK * Math.sin(T * 41) * 0.45 * s;
-    if (v > 20) { gx0 = toward(gx0, f.vx / v, 10, dt); gy0 = toward(gy0, f.vy / v, 10, dt); lean += wrap(Math.atan2(f.vy, f.vx) - lean) * (1 - Math.exp(-(5 + 13 * runK) * dt)); }
+    if (v > 20) { gx0 = toward(gx0, f.vx / v, 10, dt); gy0 = toward(gy0, f.vy / v, 10, dt); lean += wrap(Math.atan2(f.vy, f.vx) - lean) * (1 - Math.exp(-(30 - 12 * runK) * dt)); } // xoay hướng kéo tua lúc còn chậm, tua không quét vòng dưới bụng
     const dirX0 = Math.cos(lean), dirY0 = Math.sin(lean);
     walkK = toward(walkK, act === "move" || act === "run" ? ramp(14, 70, v) * (1 - runK) : 0, 9, dt);
     const hz = 0.9 + Math.min(v, 330) / 165; gait = (gait + dt * hz) % 1;
@@ -327,12 +329,13 @@ export function createVenomPet(count: number, rand: () => number): VenomPet {
 
       // với tới con trỏ khi đi, quấn lấy nó khi kéo, khi giữ, khi âu yếm
       const first = a === lead, second = a === aide, cuddle = whim === "nuzzle" && first ? arch(wu) ** 0.5 : 0;
+      if (a.hold < 0.12) a.way = Math.sin(a.base - toA) >= 0 ? -1 : 1;
       a.hold = toward(a.hold, (act === "grip" || act === "charge") && (first || second) ? 1 : cuddle, act === "grip" ? 18 : act === "charge" ? 12 : 6, dt);
       const tow = act === "move" && a.up && (first || second) ? ramp(20, 100, v) * (1 - runK) * Math.max(0, Math.sin(gait * PI * 2 + (first ? 0 : PI))) ** 0.5 : 0;
       a.reach = toward(a.reach, tow * 0.9, 9, dt);
       if (a.reach > 0.01) { const o = (Math.sin(a.base - toA) >= 0 ? 1 : -1) * (first ? 9 : 24) * s; reachTo(a.reach, rx, ry, lerp(rx, px1, 0.86) - Math.sin(toA) * o, lerp(ry, py1, 0.86) + Math.cos(toA) * o, -9 * s * sd, 0, 1); quick = Math.max(quick, 12 * a.reach); pin *= 1 - a.reach; }
       if (a.hold > 0.01) {
-        const rad = whim === "nuzzle" ? 11 : act === "charge" ? 14 - 6 * f.charge : first ? 8.5 : 10.5, way = Math.sin(a.base - toA) >= 0 ? -1 : 1;
+        const rad = whim === "nuzzle" ? 11 : act === "charge" ? 14 - 6 * f.charge : first ? 8.5 : 10.5, way = a.way;
         reachTo(a.hold, rx, ry, px1, py1, way * -7 * s, rad * s, way); quick = Math.max(quick, (whim === "nuzzle" ? 4 : 22) * a.hold); pin = lerp(pin, 0.9, a.hold); pinX = lerp(pinX, tx[N1]!, a.hold); pinY = lerp(pinY, ty[N1]!, a.hold); wide *= 1 - 0.35 * a.hold * (whim === "nuzzle" ? 1 : 0.3);
       }
       let sure = 0;

@@ -7,8 +7,7 @@ import type { SymbiSignal } from "./input";
 export interface SymbiLook { kind: SymbiKind; energy: SymbiEnergy; tendrils: number; scale: number; sound: SymbiSound; /** lời trong bong bóng khi kêu */ say: string; /** con trỏ Windows đang bị giấu */ hide: boolean }
 /** khung gửi cho lớp phủ: thêm góc trên trái của cửa sổ; ride: gửi hình về để vẽ bằng con trỏ; live: đang chạy đủ nhịp, lớp phủ gọi beat() mỗi khung màn hình */
 export type SymbiShot = SymbiFrame & { wx: number; wy: number; live: boolean; ride: boolean };
-export interface SymbiWin { bounds(b: Box): void; look(l: SymbiLook): void; frame(f: SymbiShot): void; /** vẽ bằng con trỏ thì cửa sổ trong suốt hẳn, không thành hai con */
-  ride(on: boolean): void; show(): void; hide(): void; destroy(): void; alive(): boolean }
+export interface SymbiWin { bounds(b: Box): void; look(l: SymbiLook): void; frame(f: SymbiShot): void; show(): void; hide(): void; destroy(): void; alive(): boolean }
 /** con trỏ Windows: để nguyên; giấu, thú cưng còn ở xa; giấu, thú cưng đã đứng vào chỗ đó */
 export type SymbiCover = "off" | "away" | "here";
 export interface SymbiEnv {
@@ -49,7 +48,7 @@ export function createSymbiController(env: SymbiEnv): SymbiController {
   const arm = (ms: number) => { stop(); timer = env.setTimer(() => tick(), ms); };
 
   const cover = (c: SymbiCover) => { if (c !== covered) { covered = c; env.cover(c); } };
-  const ride = (on: boolean) => { if (on === riding) return; riding = on; if (win?.alive()) win.ride(on); if (!on) env.unride(); };
+  const ride = (on: boolean) => { if (on === riding) return; riding = on; if (!on) env.unride(); };
 
   function close(): void { ride(false); cover("off"); stop(); if (win?.alive()) win.destroy(); win = null; brain = null; at = null; hidden = false; leaving = false; }
 

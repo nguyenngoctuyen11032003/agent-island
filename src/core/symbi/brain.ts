@@ -8,7 +8,7 @@ export interface BrainOptions { scale: number; sleepSec: number; mode: SymbiMode
 
 export const BRAIN = {
   /** thân đứng lệch sang bên con trỏ chừng này (px, cỡ 100%): chừa chỗ cho mũi tên; con trỏ được giấu thì sát hơn */
-  leash: 54, beside: 31,
+  leash: 54, beside: { cat: 31, dog: 31, venom: 44 },
   /** bàn chân thấp hơn tâm thân chừng này */
   feet: 21,
   calmSec: 3, curlSec: 14,
@@ -31,7 +31,7 @@ const approach = (v: number, to: number, rate: number, dt: number) => v + (to - 
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 
 /** thú cưng đã tới ngay chỗ con trỏ, đủ để đứng thay cho nó */
-export const atPointer = (f: SymbiFrame, scale: number): boolean => f.life > 0.8 && Math.hypot(f.x - f.cx, f.y + BRAIN.feet * scale - f.cy) < 66 * scale;
+export const atPointer = (f: SymbiFrame, scale: number): boolean => !f.aside && f.life > 0.8 && Math.hypot(f.x - f.cx, (f.y + BRAIN.feet * scale - f.cy) * (f.y > f.cy ? 0.5 : 1)) < 66 * scale;
 
 export interface SymbiBrain {
   readonly frame: SymbiFrame;
@@ -72,7 +72,7 @@ export function createSymbiBrain(first: BrainOptions): SymbiBrain {
   // tâm trí: việc đang tự làm, bao lâu nữa mới nghĩ ra việc mới, vừa làm gì, con trỏ có đang nhúc nhích như con mồi không
   let whim: SymbiWhim | null = null, whimT = 0, whimIn = 4, whimWas: SymbiWhim | null = null, prey = 0, arrived = false, glance = { x: 0, y: 0 }, near = 1, clicks = 0;
   // đang đứng bên nào của con trỏ, con trỏ đang chạy ngang nhanh cỡ nào
-  let side = -1, cross = -1, wasX = 0, drift = 0, rope = Infinity;
+  let side = -1, cross = -1, wasX = 0, trail = 0, drift = 0, rope = Infinity;
   const begin = (w: SymbiWhim) => {
     whim = w; whimT = 0;
     const a = rand() * Math.PI * 2; glance = { x: Math.cos(a) * 260 * o.scale, y: Math.sin(a) * 110 * o.scale - 30 * o.scale };
@@ -146,9 +146,10 @@ export function createSymbiBrain(first: BrainOptions): SymbiBrain {
       tx = f.cx - 57 * o.scale; ty = f.cy - 33 * o.scale;
     } else {
       // chân ngang điểm trỏ, thân theo sau; đang rê thì ở phía sau hướng rê, sát mép màn hình thì đổi bên. Trong tầm thì đứng yên
-      const s = o.scale, r = (o.solo || o.tether ? BRAIN.beside : BRAIN.leash) * s * (1 + 0.2 * f.small) * near, dx = f.x - f.cx, up = f.y + BRAIN.feet * s - f.cy, tight = near < 0.995 || near > 1.005;
+      const s = o.scale, r = (o.solo || o.tether ? BRAIN.beside[o.kind ?? "venom"] : BRAIN.leash) * s * (1 + 0.2 * f.small) * near, dx = f.x - f.cx, up = f.y + BRAIN.feet * s - f.cy, tight = near < 0.995 || near > 1.005;
       drift = approach(drift, (f.cx - wasX) / dt, 10, dt);
-      if (Math.abs(drift) > 90) side = drift > 0 ? -1 : 1; else if (Math.abs(dx) > 8 * s) side = dx < 0 ? -1 : 1;
+      trail = clamp(trail, f.cx - 36 * s, f.cx + 36 * s); // rê hẳn một đoạn mới đổi bên, tay rung qua lại thì không
+      if (Math.abs(drift) > 90) { if (Math.abs(f.cx - trail) > 35 * s) side = f.cx > trail ? -1 : 1; } else if (Math.abs(dx) > 8 * s) side = dx < 0 ? -1 : 1;
       if (bounds && f.cx - r < bounds.x + 34 * s) side = 1; else if (bounds && f.cx + r > bounds.x + bounds.width - 34 * s) side = -1;
       cross = approach(cross, side, 9, dt); // đổi bên thì vòng sang từ tốn chứ không phóng qua
       tx = f.cx + cross * clamp(dx * side, r * (tight ? 0.97 : 0.8), r * (tight ? 1.03 : 1.2)); ty = f.cy - BRAIN.feet * s + clamp(up, -9 * s, 9 * s);
@@ -158,7 +159,7 @@ export function createSymbiBrain(first: BrainOptions): SymbiBrain {
       tx = clamp(tx, bounds.x + m, bounds.x + bounds.width - m); ty = clamp(ty, bounds.y + 68 * o.scale, bounds.y + bounds.height - m);
     }
     wasX = f.cx;
-    const far = Math.hypot(tx - f.x, ty - f.y), w = f.act === "dizzy" ? 3 : 11.5 + Math.min(9, far * 0.035), n = Math.max(1, Math.ceil(dt / 0.008)), h = dt / n;
+    const far = Math.hypot(tx - f.x, ty - f.y), w = f.act === "dizzy" ? 3 : 11.5 + Math.min(9, far * 0.035), n = Math.max(1, Math.ceil(dt / 0.008)), h = dt / n, x0 = f.x, y0 = f.y;
     for (let i = 0; i < n; i++) {
       f.vx += ((tx - f.x) * w * w - f.vx * 1.8 * w) * h; f.vy += ((ty - f.y) * w * w - f.vy * 1.8 * w) * h;
       f.x += f.vx * h; f.y += f.vy * h;
@@ -166,7 +167,7 @@ export function createSymbiBrain(first: BrainOptions): SymbiBrain {
     // dây ngắn: hình con trỏ chỉ rộng chừng đó; thu dây dần chứ không giật về
     const dx = f.x - f.cx, dy = f.y - f.cy, d = Math.hypot(dx, dy), max = 72 * o.scale;
     if (!o.tether) rope = Infinity;
-    else { rope = Math.max(max, Math.min(d, rope === Infinity ? d : approach(rope, max, 14, dt))); if (d > rope) { f.x = f.cx + (dx / d) * rope; f.y = f.cy + (dy / d) * rope; } }
+    else { rope = Math.max(max, Math.min(d, rope === Infinity ? d : approach(rope, max, 14, dt))); if (d > rope) { f.x = f.cx + (dx / d) * rope; f.y = f.cy + (dy / d) * rope; f.vx = approach(f.vx, (f.x - x0) / dt, 20, dt); f.vy = approach(f.vy, (f.y - y0) / dt, 20, dt); } }
     if (far < 0.3 && Math.hypot(f.vx, f.vy) < 2) { f.vx = 0; f.vy = 0; }
   }
 
@@ -175,7 +176,7 @@ export function createSymbiBrain(first: BrainOptions): SymbiBrain {
     options(n) { o = n; f.calm = n.calm; busy = 0.6; },
     room(b) { bounds = b; },
     pointer(x, y, t) {
-      if (!seen) { seen = true; f.cx = f.gx = wasX = x; f.cy = f.gy = y; f.x = x - 48 * o.scale; f.y = y - BRAIN.feet * o.scale; return; }
+      if (!seen) { seen = true; f.cx = f.gx = wasX = trail = x; f.cy = f.gy = y; f.x = x - 48 * o.scale; f.y = y - BRAIN.feet * o.scale; return; }
       const d = Math.hypot(x - f.cx, y - f.cy);
       if (d === 0) return;
       f.cx = x; f.cy = y; busy = 0.25; stroll = null; dodge = dodge > 0 && d > 30 ? 0 : dodge;
@@ -217,7 +218,7 @@ export function createSymbiBrain(first: BrainOptions): SymbiBrain {
     step(dt) {
       dt = clamp(dt, 0.001, 0.25);
       f.dt = dt; f.at += dt;
-      busy = Math.max(0, busy - dt); dodge = Math.max(0, dodge - dt);
+      busy = Math.max(0, busy - dt); dodge = Math.max(0, dodge - dt); f.aside = dodge > 0;
       if (stroll) {
         stroll.t += dt;
         const a = stroll.t * 2.6, r = Math.min(1, stroll.t * 2) * 85;

@@ -16,10 +16,11 @@ const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 /** tai: thẳng đứng, bạt ra sau (chạy, kêu) hoặc xoè ngang (cau có); mỗi bên giật riêng */
 function placeEars(c: Beast): void {
   for (let i = 0; i < 2; i++) {
-    const side = i ? 1 : -1, e = EARS[i]!, t = c.twitch[i]!, back = clamp01(c.ear + t * 0.3) * (1 - 0.6 * clamp01(-Math.sin(c.headYaw) * 1.4)), flat = clamp01(c.flat + t * 0.28), lag = c.earLag * 0.6;
+    const side = i ? 1 : -1, e = EARS[i]!, t = c.twitch[i]!, back = clamp01(c.ear + t * 0.3) * (1 - ramp(-0.15, 0.35, -Math.sin(c.headYaw))), flat = clamp01(c.flat + t * 0.28), lag = c.earLag * 0.6;
     // cuộn tròn thì hai tai toè ra hai phía của bóng, không chụm lại thành cái mỏ
     c.onHead(side * lerp(1.55, 0.5, c.ball) + lag * 0.5, 0.4 - 0.1 * flat + c.ball * (0.5 + side * 0.42), 0.42, A);
     c.onHead(side * lerp(lerp(lerp(1.62, 2.55, back), 1.66, flat), 0.5, c.ball) + lag, lerp(lerp(lerp(1.2, 0.8, back), 0.56, flat), 0.95 + side * 0.56, c.ball), lerp(lerp(1.74, 1.6, Math.max(back, flat)), 1.3, c.ball), B);
+    { const dx = B.x - A.x, dy = B.y - A.y, l = Math.hypot(dx, dy) || 1, m = c.head.r * 1.25 * (1 - c.ball); if (l < m) { B.x = A.x + dx / l * m; B.y = A.y + dy / l * m; } }
     e.ax = A.x; e.ay = A.y; e.bx = B.x; e.by = B.y; c.onHead(side * 0.7, 0.75, 1, D); e.z = D.z;
   }
 }
@@ -59,7 +60,7 @@ function solid(s: number): Path2D {
   const out = new Path2D(); let p = out, area = 0, sx = 0, sy = 0, x0 = 0, y0 = 0;
   blob.trace((x, y) => { p = new Path2D(); p.moveTo(x, y); area = 0; sx = x0 = x; sy = y0 = y; },
     (cx, cy, x, y) => { p.quadraticCurveTo(cx, cy, x, y); area += x0 * cy - cx * y0 + cx * y - x * cy; x0 = x; y0 = y; },
-    () => { p.closePath(); area += x0 * sy - sx * y0; if (area * SOLID > 0 || Math.abs(area) > 260 * s * s) out.addPath(p); });
+    () => { p.closePath(); area += x0 * sy - sx * y0; if (area * SOLID > 0 || Math.abs(area) > 120 * s * s) out.addPath(p); });
   return out;
 }
 /** chiều đi của đường bao ngoài */
@@ -83,7 +84,7 @@ function ringEye(r: number, up: number, down: number): Path2D {
 }
 function eye(g: C2, c: Beast, side: number, s: number, deep: Rgb): void {
   c.onHead(side * 0.44, 0.02, 0.91, D);
-  const seen = ramp(0.1, 0.32, D.z); if (seen < 0.02) return;
+  const seen = ramp(0.2, 0.34, D.z); if (seen < 0.02) return;
   g.save(); g.globalAlpha *= seen; onFace(g, c, side * 0.44, 0.02); g.lineCap = "round"; g.lineJoin = "round"; g.strokeStyle = css(deep); g.lineWidth = 1.45 * s;
   if (c.dizzy > 0.5) { g.lineWidth = 1.2 * s; g.beginPath(); for (let i = 0; i <= 24; i++) { const a = i * 0.55 * side + c.time * 7 * side, r = (0.2 + i * 0.165) * s; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); } g.stroke(); }
   else {
@@ -138,7 +139,13 @@ function creases(g: C2, c: Beast, s: number): void {
 
 /** chân đang giơ trước mặt: che mắt, có nét viền xám để đọc được hình */
 function overFace(g: C2, p: Beast["paws"][number], s: number, a: number, arm: boolean, fur: CanvasGradient): void {
-  const y = p.py - 3.7 * s, mx = (p.jx + 2 * p.kx + p.px) / 4, my = (p.jy + 2 * p.ky + y) / 4;
+  const y = p.py - 3.7 * s;
+  if (arm) {
+    const q = new Path2D(), rim = g.createLinearGradient(p.jx, p.jy, p.px, y); q.moveTo(p.jx, p.jy); q.quadraticCurveTo(p.kx, p.ky, p.px, y); rim.addColorStop(0.25, css(FOLD, 0)); rim.addColorStop(0.6, css(FOLD, 0.85 * a * a));
+    g.save(); g.globalAlpha *= Math.min(1, a * 3); g.strokeStyle = rim; g.lineWidth = 9.9 * s; g.stroke(q); g.strokeStyle = fur; g.lineWidth = 8.1 * s; g.stroke(q);
+    const ux = p.px - p.kx, uy = y - p.ky, l = Math.hypot(ux, uy) || 1, dx = ux / l, dy = uy / l; g.strokeStyle = css(FOLD, 0.8 * a * a); g.lineWidth = 0.75 * s; g.beginPath(); for (const o of [-1.35, 1.35]) { g.moveTo(p.px + (dx * 1.4 - dy * o) * s, y + (dy * 1.4 + dx * o) * s); g.lineTo(p.px + (dx * 3.3 - dy * o) * s, y + (dy * 3.3 + dx * o) * s); } g.stroke(); g.restore(); return;
+  }
+  const mx = (p.jx + 2 * p.kx + p.px) / 4, my = (p.jy + 2 * p.ky + y) / 4;
   g.save(); g.globalAlpha *= Math.min(1, a * 3); g.strokeStyle = css(FOLD, 0.7 * a * a); g.lineWidth = 9.4 * s; g.beginPath(); g.moveTo(mx, my); g.quadraticCurveTo((p.kx + p.px) / 2, (p.ky + y) / 2, p.px, y); g.stroke();
   g.strokeStyle = fur; g.lineWidth = 8.1 * s; g.beginPath();
   if (arm) { g.moveTo(p.jx, p.jy); g.quadraticCurveTo(p.kx, p.ky, p.px, y); g.stroke(); g.lineWidth = 9.6 * s; g.beginPath(); g.moveTo(p.jx, p.jy); g.lineTo(mx, my); } else { g.moveTo(lerp(mx, p.jx, 0.45), lerp(my, p.jy, 0.45)); g.lineTo(mx, my); g.quadraticCurveTo((p.kx + p.px) / 2, (p.ky + y) / 2, p.px, y); }
@@ -164,20 +171,20 @@ export function drawCat(g: C2, c: Beast, o: DrawOptions): void {
   // đuôi vắt trước thân (nhìn từ sau lưng): một nét mảnh cho thấy nó nằm trên
   if (c.tailNear && c.ball < 0.5) { const a = 0.45 * ramp(0.35, 0.8, -Math.sin(c.yaw)); if (a > 0.02) { const { x, y } = c.tail, k = 2.3 * s * (c.look.x < 0 ? 1 : -1); g.beginPath(); g.moveTo(x[1]! + k, y[1]!); g.quadraticCurveTo(x[2]! + k, y[2]!, x[4]! + k, y[4]!); g.strokeStyle = css(FOLD, a); g.lineWidth = 0.62 * s; g.stroke(); } }
 
+  for (const r of c.rings) if (r.on) pats(g, r.x, r.y - 2 * s, r.dir ?? 0, r.age / (r.big ? 0.6 : 0.36), s, SYMBI_INK, STICKER);
   if (f.life > 0.4) { const iris = o.energy === "white" ? light : deep; eye(g, c, -1, s, iris); eye(g, c, 1, s, iris); mouth(g, c, s); nose(g, c, s); }
   // chờ máy: tám chấm xoay trên trán
   if (c.wait > 0.03) { g.save(); const z = onFace(g, c, 0, 0.82); g.globalAlpha *= c.wait * ramp(0.05, 0.3, z); for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU, k = ((((a - c.time * 5.2) / TAU) % 1) + 1) % 1; g.fillStyle = css(k > 0.75 ? light : deep, 0.2 + 0.8 * k); g.beginPath(); g.ellipse(Math.cos(a) * 4.1 * s, Math.sin(a) * 4.1 * s, 1.55 * s, 0.95 * s, a, 0, TAU); g.fill(); } g.restore(); }
 
   if (Math.sin(c.headYaw) > -0.2) {
     const busy = Math.max(c.lick, c.wipe); if (busy > 0.1) overFace(g, c.paws[c.lickPaw]!, s, ramp(0.1, 0.5, busy), c.wipe > c.lick, fur);
-    for (const p of c.paws) if (p.front && p.strike > 0.02 && p.strike < SLAP.hit * 0.75 && p.z > -3) overFace(g, p, s, ramp(0.02, 0.08, p.strike), true, fur);
+    for (const p of c.paws) if (p.front && p.strike > 0.02 && p.strike < 0.34 && p.z > -3) overFace(g, p, s, ramp(0.02, 0.08, p.strike) * (1 - ramp(0.2, 0.34, p.strike)), true, fur);
   }
   if (c.lick > 0.5) { // lưỡi thò ra giữa miệng và bàn chân, theo nhịp liếm
     const p = c.paws[c.lickPaw]!, k = ramp(-0.5, 0.8, Math.sin(c.whimT * 13)) * ramp(0.5, 0.9, c.lick); c.onHead(0, -0.52, 0.86, A); const dx = p.px - A.x, dy = p.py - 5 * s - A.y, l = Math.hypot(dx, dy) || 1;
     g.fillStyle = css(SYMBI_TONGUE); g.beginPath(); g.ellipse(A.x + (dx / l) * 1.6 * s, A.y + (dy / l) * 1.6 * s, 2.3 * s * k, 1.35 * s * k, Math.atan2(dy, dx), 0, TAU); g.fill();
   }
 
-  for (const r of c.rings) if (r.on) pats(g, r.x, r.y - 2 * s, Math.atan2(r.y - c.ground, r.x - mid), r.age / (r.big ? 0.6 : 0.36), s, SYMBI_INK, STICKER);
   if (c.shaking > 0.05) shakes(g, mid, (c.head.y + c.ground) / 2, 35 * s, s, c.time, c.shaking * 0.7, SYMBI_INK, STICKER);
   for (const m of c.motes) {
     if (!m.on || m.kind === "dust") continue;

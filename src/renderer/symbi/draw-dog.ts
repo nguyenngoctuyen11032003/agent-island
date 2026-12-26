@@ -261,11 +261,17 @@ export function drawDog(g: C2, c: Beast, o: DrawOptions): void {
   eye(g, c, -1, s, light, deep); eye(g, c, 1, s, light, deep); if (front > 0) { g.save(); if (front < 1) g.clip(skull); snout(g, c, s, front); g.restore(); }
   for (const i of [0, 1] as const) if (near[i]! > 0) ear(i, near[i]!);
 
+  for (const p of c.paws) if (p.front && p.strike > 0.03 && p.strike < 0.8 && Math.sin(c.headYaw) > -0.2) {
+    const a = ramp(0.04, 0.14, p.strike) * (1 - ramp(0.6, 0.8, p.strike)), y = p.py - 3.4 * s, mx = (p.jx + 2 * p.kx + p.px) / 4, my = (p.jy + 2 * p.ky + y) / 4, q = new Path2D(), arm = new Path2D(); if (a < 0.02) continue;
+    arm.moveTo(mx, my); arm.quadraticCurveTo((p.kx + p.px) / 2, (p.ky + y) / 2, p.px, y); q.ellipse(p.px, p.py - 2.4 * s, 5.4 * s, 4.6 * s, 0, 0, TAU);
+    g.save(); g.globalAlpha *= a; g.clip(body); g.strokeStyle = css(DOG_LINE, 0.5); g.lineWidth = 9.2 * s; g.stroke(arm); g.lineWidth = 1.8 * s; g.stroke(q); g.strokeStyle = coat; g.lineWidth = 7.4 * s; g.stroke(arm); g.fillStyle = cream; g.fill(q);
+    g.strokeStyle = css(DOG_LINE, 0.42); g.lineWidth = 0.95 * s; g.beginPath(); for (const o of [-1.4, 1.4]) { g.moveTo(p.px + o * s, p.py - 1.9 * s); g.lineTo(p.px + o * 1.08 * s, p.py + 0.1 * s); } g.stroke(); g.restore();
+  }
   // gãi tai: cẳng chân sau nằm trước tai
   if (m.scratch > 0.12) for (const p of c.paws) if (!p.front && p.side === m.near) {
     const a = ramp(0.12, 0.2, m.scratch), q = new Path2D(); g.save(); g.globalAlpha *= a; g.clip(body); g.beginPath(); g.moveTo(p.jx, p.jy); g.quadraticCurveTo(p.kx, p.ky, p.px, p.py - 3.4 * s); g.strokeStyle = css(DOG_LINE, 0.55); g.lineWidth = 9.2 * s; g.stroke(); q.ellipse(p.px, p.py - 2.4 * s, 5.4 * s, 4.6 * s, 0, 0, TAU); g.lineWidth = 2 * s; g.stroke(q); g.strokeStyle = coat; g.lineWidth = 7.4 * s; g.stroke(); g.fillStyle = cream; g.fill(q); g.strokeStyle = css(DOG_LINE, 0.42); g.lineWidth = 0.95 * s; g.beginPath(); for (const o of [-1.6, 1.6]) { g.moveTo(p.px + o * s, p.py - 5.6 * s); g.lineTo(p.px + o * 1.1 * s, p.py - 3.7 * s); } g.stroke(); g.restore();
   }
-  for (const r of c.rings) if (r.on) pats(g, r.x, r.y - 2 * s, Math.atan2(r.y - c.ground, r.x - mid), r.age / (r.big ? 0.6 : 0.36), s, DOG_LINE, STICKER);
+  for (const r of c.rings) if (r.on) pats(g, r.x, r.y - 2 * s, r.dir ?? 0, r.age / (r.big ? 0.6 : 0.36), s, DOG_LINE, STICKER);
   if (c.shaking > 0.05) shakes(g, mid, (c.head.y + c.ground) / 2, 38 * s, s, c.time, c.shaking, DOG_LINE, STICKER);
 
   // chờ máy: vòng xoay tám chấm trên đầu

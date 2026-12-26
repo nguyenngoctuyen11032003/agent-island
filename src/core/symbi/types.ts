@@ -68,6 +68,8 @@ export interface SymbiFrame {
   calm: boolean;
   /** việc đang tự làm khi `act` là idle, và tiến độ 0..1 của nó */
   whim: SymbiWhim | null; wu: number;
+  /** đang tránh menu chuột phải: không đứng thay cho con trỏ */
+  aside?: boolean;
   /** điểm đang để mắt tới (con trỏ, hoặc chỗ khác khi nhìn quanh) */
   gx: number; gy: number;
   /** thể lực 0..1 (chạy nhiều thì tụt, nghỉ thì hồi), gắn bó 0..1 (được vuốt ve thì tăng), cảnh giác 0..1 (bị bấm dồn thì tăng) */
