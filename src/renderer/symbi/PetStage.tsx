@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createSymbiBrain, type SymbiBrain } from "../../core/symbi/brain";
 import { createCues } from "../../core/symbi/cues";
-import { PET_SAYS, SYMBI_DEMOS, type SymbiButton, type SymbiDemo, type SymbiSettings } from "../../core/symbi/types";
+import { PET_SAYS, petScale, SYMBI_DEMOS, type SymbiButton, type SymbiDemo, type SymbiSettings } from "../../core/symbi/types";
 import { Segmented } from "../design";
 import { useMotionPrefs } from "../design/motion";
 import type { Lang } from "../i18n";
@@ -25,14 +25,14 @@ export function PetStage({ settings, lang }: { settings: SymbiSettings; lang: La
   const live = useRef({ settings, speed: 1, bones: false, calm, lang });
   live.current = { settings, speed: Number(speed), bones, calm, lang };
   const brain = useRef<SymbiBrain | null>(null);
-  const scale = Math.min(MAX_SCALE, settings.size / 100);
+  const scale = Math.min(MAX_SCALE, petScale(settings));
 
   useEffect(() => { brain.current?.options({ scale, sleepSec: settings.sleepSec, mode: "follow", calm, kind: settings.kind, solo: settings.hideCursor }); }, [scale, settings.sleepSec, calm, settings.kind, settings.hideCursor]);
   useEffect(() => {
     const el = canvas.current, g = el?.getContext("2d");
     if (!el || !g) return;
     const player = createPlayer(), speed = createSpeed(), cues = createCues(true), dot = createDot();
-    let pet: Pet | null = null, raf = 0, last = 0, seen = true, w = 0, h = 0, dpr = 1;
+    let slow = false, pet: Pet | null = null, raf = 0, last = 0, seen = true, w = 0, h = 0, dpr = 1;
     const b = createSymbiBrain({ scale, sleepSec: live.current.settings.sleepSec, mode: "follow", calm: live.current.calm, kind: live.current.settings.kind, solo: live.current.settings.hideCursor });
     brain.current = b;
     const fit = () => {
@@ -45,16 +45,18 @@ export function PetStage({ settings, lang }: { settings: SymbiSettings; lang: La
     const loop = (t: number) => {
       raf = requestAnimationFrame(loop);
       const dt = Math.min(0.05, (t - last) / 1000); last = t;
-      const { settings: s, speed: v, bones: x } = live.current, sc = Math.min(MAX_SCALE, s.size / 100);
+      const { settings: s, speed: v, bones: x } = live.current, sc = Math.min(MAX_SCALE, petScale(s));
       if (pet?.kind !== s.kind) pet = createPet(s.kind, s.tendrils); else pet.tendrils(s.tendrils);
       player.warm(s.kind, s.sound);
       const f = b.step(Math.max(0.001, dt * v));
       pet.step(f, sc);
       g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
       if (s.hideCursor) dot(g, f, sc, dt);
-      pet.draw(g, { energy: s.energy, scale: sc, bones: x, say: PET_SAYS[s.kind][live.current.lang] });
-      for (const c of cues(f, s.sound, t)) player.play(s.kind, c, s.sound);
-      player.glide(s.kind, speed(f.cx, f.cy, f.dt), s.sound);
+      pet.draw(g, { energy: s.energy, scale: sc, dpr, bones: x, say: PET_SAYS[s.kind][live.current.lang] });
+      // xem chậm thì tắt tiếng: tiếng không chậm theo được nên sẽ lệch hình
+      const heard = v === 1 ? s.sound : "off"; if (slow !== (v !== 1)) { slow = v !== 1; if (slow) { player.hush(); pet.hear("mute", -1); } }
+      for (const c of cues(f, heard, t)) pet.hear(c, player.play(s.kind, c, heard));
+      player.glide(s.kind, speed(f.cx, f.cy, f.dt), heard);
     };
     const run = () => { cancelAnimationFrame(raf); if (seen && !document.hidden) { last = performance.now(); raf = requestAnimationFrame(loop); } };
     // lăn chuột chỉ bị giữ lại sau khi đã bấm vào khung; chưa bấm thì trang vẫn cuộn bình thường

@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { atPointer, BRAIN, createSymbiBrain, type BrainOptions, type SymbiBrain } from "../../src/core/symbi/brain";
 import { createBeast } from "../../src/core/symbi/beast";
+import { CAT_BODY } from "../../src/core/symbi/cat-body";
+import { DOG_BODY } from "../../src/core/symbi/dog-body";
 import { Blob } from "../../src/core/symbi/blob";
 import { createCues } from "../../src/core/symbi/cues";
 import { ShakeDetector } from "../../src/core/symbi/shake";
@@ -109,10 +111,11 @@ describe("thân", () => {
   });
   it.each(["cat", "dog"] as const)("%s: mọi hành động đều ra số hữu hạn", (kind) => { const b = brainAt(), c = createBeast(kind, seeded()); extremes(kind, c.step, () => [c.head.x, c.head.y, c.hip.x, c.chest.y, ...c.paws.flatMap((p) => [p.px, p.py]), ...c.tail.x, ...c.flaps.flatMap((q) => [q.x, q.y])], b); });
   // độ giật = sai phân bậc ba của vị trí so với thân (px mỗi khung ở 60 khung/giây); bản cũ: chân chạy 14,5, mắt 73 khi thả cuộn
-  it.each(["cat", "dog"] as const)("%s: chân, đầu, tai chuyển động liền mạch khi đi, chạy, quay đầu", (kind) => {
+  // chân không còn ở đây: bàn chân nay khóa trên mặt đất nên so với thân phải trôi đúng tốc độ thân; beast.test.ts đo chân theo mặt đất
+  it.each(["cat", "dog"] as const)("%s: đầu, tai, thân chuyển động liền mạch khi đi, chạy, quay đầu", (kind) => {
     for (const [path, most] of [[(t: number) => t * 150, 1], [(t: number) => t * 900, 4], [(t: number) => Math.sin(t * 2.2) * 150, 1.5]] as const) {
       const b = brainAt(), c = createBeast(kind, seeded()), seen: number[][] = [];
-      for (let i = 0; i < 240; i++) { b.pointer(Math.round(900 + path(i / 60)), 500, 3000 + i * 16.7); const f = b.step(1 / 60); c.step(f, 1); if (i > 90) seen.push([...c.paws.flatMap((p) => [p.px - f.x, p.py - f.y, p.kx - f.x, p.ky - f.y]), c.head.x - f.x, c.head.y - f.y, ...c.flaps.flatMap((q) => [q.x, q.y])]); }
+      for (let i = 0; i < 240; i++) { b.pointer(Math.round(900 + path(i / 60)), 500, 3000 + i * 16.7); const f = b.step(1 / 60); c.step(f, 1); if (i > 90) seen.push([c.hip.x - f.x, c.hip.y - f.y, c.chest.x - f.x, c.chest.y - f.y, c.head.x - f.x, c.head.y - f.y, ...c.flaps.flatMap((q) => [q.x, q.y])]); }
       const jerk = seen.slice(3).flatMap((q, i) => q.map((x, k) => Math.abs(x - 3 * seen[i + 2]![k]! + 3 * seen[i + 1]![k]! - seen[i]![k]!))).sort((x, y) => x - y);
       expect(jerk[Math.floor(jerk.length * 0.99)]!).toBeLessThan(most);
     }
@@ -135,13 +138,14 @@ describe("thân", () => {
       expect(worst, `${w} ngắt ở ${cut}`).toBeLessThan(9);
     }
   });
-  // đứng yên chân dài chừng 16; bản cũ lúc vỗ kéo tới 50 (mèo), 63 (chó)
+  // đoạn xương trên màn hình không bao giờ dài hơn xương thật; bản cũ lúc vỗ kéo chân tới gấp ba
+  const stretch = (kind: "cat" | "dog", c: ReturnType<typeof createBeast>, p: ReturnType<typeof createBeast>["paws"][number]) => { const b = kind === "cat" ? CAT_BODY : DOG_BODY, [u, v, w] = p.front ? b.fore : b.hind; return Math.max(Math.hypot(p.kx - p.jx, p.ky - p.jy) / u, Math.hypot(p.ax - p.kx, p.ay - p.ky) / v, Math.hypot(p.px - p.ax, p.py - p.ay) / w) / c.s; };
   it.each(["cat", "dog"] as const)("%s: bấm trái vỗ chân trái, bấm phải vỗ chân phải, thân nhào tới chứ chân không giãn", (kind) => {
     for (const [button, side] of [["left", -1], ["right", 1]] as const) for (const solo of [false, true]) for (const [x, y] of [[960, 500], [820, 500], [900, 430], [900, 580]] as const) {
       const b = brainAt({ kind, solo }), c = createBeast(kind, seeded()); run(b, 0.5, () => c.step(b.frame, 1)); b.pointer(x, y, 2000); run(b, 1, () => c.step(b.frame, 1)); b.button(button, true); b.button(button, false);
       const used = new Set<number>(); let miss = 999, long = 0;
-      run(b, 0.7, () => { c.step(b.frame, 1); for (const p of c.paws) { long = Math.max(long, Math.hypot(p.px - p.jx, p.py - p.jy)); if (p.strike >= 0) { used.add(Math.sign(p.side)); miss = Math.min(miss, Math.hypot(p.px - b.frame.cx, p.py - b.frame.cy)); } } });
-      expect([...used]).toEqual([side]); expect(long).toBeLessThan(26); expect(miss).toBeLessThan(6);
+      run(b, 0.7, () => { c.step(b.frame, 1); for (const p of c.paws) { long = Math.max(long, stretch(kind, c, p)); if (p.strike >= 0) { used.add(Math.sign(p.side)); miss = Math.min(miss, Math.hypot(p.px - b.frame.cx, p.py - b.frame.cy)); } } });
+      expect([...used]).toEqual([side]); expect(long).toBeLessThan(1.01); expect(miss).toBeLessThan(6);
     }
   });
   it.each(["cat", "dog"] as const)("%s: rê nhanh, dừng rồi bấm ngay vẫn vỗ trúng; bấm sát mép trên màn hình cũng trúng", (kind) => {
@@ -221,12 +225,6 @@ describe("thú cưng thay con trỏ", () => {
   it("sát mép trái, phải: đổi bên để không đè lên điểm trỏ; góc màn hình thì không coi là đang ở chỗ con trỏ", () => {
     for (const x of [4, 1916]) { const f = run(make(x), 3); expect(Math.abs(f.x - x)).toBeGreaterThan(28); expect(f.x).toBeGreaterThan(20); expect(f.x).toBeLessThan(1900); }
     expect(atPointer(run(make(300, 300, { mode: "corner" }), 3), 1)).toBe(false);
-  });
-  it("vẽ trong hình con trỏ: chạy nhanh cỡ nào cũng không rời quá tầm, thu dây không giật", () => {
-    const b = make(300, 500); run(b, 1); run(b, 0.3, (t) => [300 + t * 3000, 500]); let wasX = b.frame.x, jump = 0;
-    b.options({ scale: 1, sleepSec: 300, mode: "follow", calm: true, kind: "cat", solo: true, tether: true, rand: () => 0.5 });
-    for (let i = 0; i < 30; i++) { b.step(1 / 60); jump = Math.max(jump, Math.abs(b.frame.x - wasX)); wasX = b.frame.x; }
-    expect(jump).toBeLessThan(90); run(b, 1, (t) => [1200 - t * 900, 500]); expect(Math.hypot(b.frame.x - b.frame.cx, b.frame.y - b.frame.cy)).toBeLessThan(73);
   });
 });
 

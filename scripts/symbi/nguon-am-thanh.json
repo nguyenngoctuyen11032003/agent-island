@@ -1,0 +1,69 @@
+{
+  "ghiChu": "Bản thu gốc của tiếng thú cưng. Chỉ nhận tệp mà trang của chính nó ghi CC0 1.0 kèm liên kết giấy phép; đã mở từng trang ngày 2026-12-26. Tải tay từng tệp vào một thư mục, đặt đúng tên ở mục tep, rồi chạy lay-mau.py.",
+  "nguon": {
+    "meo-jorge": {
+      "trang": "https://archive.org/details/JorgeTheCatMeowing",
+      "tacGia": "người tải lên archive.org, không ghi tên",
+      "giayPhep": "CC0 1.0",
+      "lienKet": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "tep": "meo-jorge.mp3",
+      "dung": "meo, đáp lời"
+    },
+    "meo-duc-goi": {
+      "trang": "https://commons.wikimedia.org/wiki/File:Tomcat_calling.webm",
+      "tacGia": "Drummyfish",
+      "giayPhep": "CC0 1.0",
+      "lienKet": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "tep": "meo-duc-goi.webm",
+      "dung": "meo"
+    },
+    "meo-duc-doi": {
+      "trang": "https://commons.wikimedia.org/wiki/File:Tomcats_conflict.webm",
+      "tacGia": "Drummyfish",
+      "giayPhep": "CC0 1.0",
+      "lienKet": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "tep": "meo-duc-doi.webm",
+      "dung": "meo"
+    },
+    "meo-xiem": {
+      "trang": "https://commons.wikimedia.org/wiki/File:Meow_of_a_Siamese_cat_-_freemaster2.wav",
+      "tacGia": "freemaster2",
+      "giayPhep": "CC0 1.0",
+      "lienKet": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "tep": "meo-xiem.wav",
+      "dung": "meo"
+    },
+    "meo-khe": {
+      "trang": "https://commons.wikimedia.org/wiki/File:Cat_hissing_-_Zabuhailo.wav",
+      "tacGia": "Zabuhailo",
+      "giayPhep": "CC0 1.0",
+      "lienKet": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "tep": "meo-khe.wav",
+      "dung": "khè"
+    },
+    "cho-sua": {
+      "trang": "https://commons.wikimedia.org/wiki/File:Voice_Test_Error.wav",
+      "tacGia": "Kineticsquid",
+      "giayPhep": "CC0 1.0",
+      "lienKet": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "tep": "cho-sua.wav",
+      "dung": "sủa, đáp lời"
+    },
+    "cho-con": {
+      "trang": "https://commons.wikimedia.org/wiki/File:Puppy_at_a_night.ogg",
+      "tacGia": "Knites",
+      "giayPhep": "CC0 1.0",
+      "lienKet": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "tep": "cho-con.ogg",
+      "dung": "ư ử, đáp lời"
+    },
+    "cho-tho": {
+      "trang": "https://archive.org/details/perrojugando",
+      "tacGia": "Albert Murillo",
+      "giayPhep": "CC0 1.0",
+      "lienKet": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "tep": "cho-tho.wav",
+      "dung": "thở hồng hộc"
+    }
+  }
+}

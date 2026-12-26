@@ -94,6 +94,14 @@ Trên Windows, Codex chạy hook qua PowerShell. Hook ghi vào `hooks.json` có 
 
 **Hiệu ứng Venom.** Bật ở Cài đặt › Giao diện (mặc định tắt): đưa chuột lại gần viên thuốc thu nhỏ, những sợi nhớt đen vươn ra đón con trỏ. Sợi không chặn chuột. Nó tự tắt khi bạn giảm chuyển động, tiết kiệm pin, dùng tương phản cao, xem toàn màn hình, chơi game hoặc khi trợ lý đang điều khiển máy. Bật hiệu ứng làm app tốn thêm CPU trong lúc sợi đang động.
 
+**Thú cưng theo chuột.** Bật ở Cài đặt › Giao diện › Thú cưng và con trỏ (mặc định tắt). Có ba con, mỗi con một tính:
+
+- **Mèo đen** độc lập, tò mò: để ý trước rồi mới đi, có lúc chỉ ngồi nhìn theo; rình rồi vồ; bị bấm dồn thì cụp tai và bỏ ra xa.
+- **Chó con** nồng nhiệt: chạy theo ngay, có khi lố rồi quay lại; vẫy đuôi theo mức vui; cúi mời chơi.
+- **Umbra** là khối nhớt đen biết săn mồi: dò bằng tua rồi mới lao tới, thân thì quấn quanh con trỏ, ngủ thì tan thành vũng.
+
+Thú cưng không bao giờ chặn cú bấm. Khi bạn gõ chữ nó nép lại và im tiếng. Chỉnh được cỡ 50–200%, màu mắt, số tua, chỗ đứng (theo chuột hoặc nằm góc) và tiếng (tắt, nhỏ, đầy đủ; mặc định tắt). Bật **Ẩn con trỏ chuột** thì thú cưng thu nhỏ còn một phần ba và đứng thay con trỏ, kèm một chấm mờ chỉ đúng điểm bấm; tắt công tắc, thoát app hay app sập đều trả lại con trỏ cũ. Khi con trỏ vào menu Start hay ô Tìm kiếm, thú cưng mờ đi và con trỏ Windows bình thường hiện lại; ra khỏi đó thì thú cưng trở lại (thú cưng đang nằm góc thì ở yên, chỉ con trỏ Windows hiện lại).
+
 ## Không bỏ lỡ tin quan trọng
 
 Cần module **Thông báo** bật và phần chép thông báo Windows đã được đồng ý (bước "Không bỏ lỡ tin nhắn công việc" trong hướng dẫn làm quen, hoặc Cài đặt › Thông báo). Cài đặt nằm trong nhóm "Không bỏ lỡ tin quan trọng" của trang đó.

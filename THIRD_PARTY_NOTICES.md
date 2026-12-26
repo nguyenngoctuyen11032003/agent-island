@@ -28,6 +28,23 @@ Các thư viện dưới đây được đóng gói trong `app.asar` của trìn
 
 Icon giao diện (`src/renderer/icons.tsx` và các `icons.tsx` của từng khu vực) là SVG **tự thiết kế** trong repo: lưới 24 px, nét 1,5–2 px, đầu nét bo tròn, phát hành cùng giấy phép của dự án. Không có gói icon bên thứ ba nào trong phụ thuộc, không dùng SF Symbols của Apple. Một số hình đơn giản (ví dụ đồng hồ lịch sử, bút soạn thảo, mở rộng/thu nhỏ) giống ý tưởng phổ biến ở các bộ như Lucide (ISC) hay Feather (MIT); nếu sau này sao chép đường nét từ bộ nào thì phải ghi tên bộ, phiên bản và giấy phép vào đây. Icon ứng dụng do `scripts/make-icon.mjs` sinh ra. Icon của ứng dụng/nguồn (Gmail, Zalo, Telegram…) lấy từ chính ứng dụng trên máy người dùng lúc chạy, không đóng gói logo thương hiệu vào repo.
 
+## Mẫu âm thanh của thú cưng
+
+Giọng mèo và chó (`src/renderer/symbi/sounds/`) cắt từ các bản thu dưới đây. Trang của từng tệp ghi [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) (đọc ngày 2026-12-26). CC0 không bắt buộc ghi công; bảng này để truy nguồn.
+
+| Bản thu | Tác giả | Giấy phép | Trang tệp | Dùng làm |
+|---|---|---|---|---|
+| JorgeTheCatMeowing | người tải lên archive.org, không ghi tên | CC0 1.0 | https://archive.org/details/JorgeTheCatMeowing | meo, đáp lời |
+| Tomcat calling.webm | Drummyfish | CC0 1.0 | https://commons.wikimedia.org/wiki/File:Tomcat_calling.webm | meo |
+| Tomcats conflict.webm | Drummyfish | CC0 1.0 | https://commons.wikimedia.org/wiki/File:Tomcats_conflict.webm | meo |
+| Meow of a Siamese cat - freemaster2.wav | freemaster2 | CC0 1.0 | https://commons.wikimedia.org/wiki/File:Meow_of_a_Siamese_cat_-_freemaster2.wav | meo |
+| Cat hissing - Zabuhailo.wav | Zabuhailo | CC0 1.0 | https://commons.wikimedia.org/wiki/File:Cat_hissing_-_Zabuhailo.wav | khè |
+| Voice Test Error.wav | Kineticsquid | CC0 1.0 | https://commons.wikimedia.org/wiki/File:Voice_Test_Error.wav | sủa, đáp lời |
+| Puppy at a night.ogg | Knites | CC0 1.0 | https://commons.wikimedia.org/wiki/File:Puppy_at_a_night.ogg | ư ử, đáp lời |
+| perrojugando | Albert Murillo | CC0 1.0 | https://archive.org/details/perrojugando | thở hồng hộc |
+
+Đã sửa: cắt đoạn, khử ồn, đổi cao độ và tốc độ, cân độ to (`scripts/symbi/lay-mau.py`). Tiếng của Umbra, tiếng gừ của mèo và chó, tiếng chân, tiếng gió và mọi tiếng còn lại do `src/core/symbi/voice.ts` tổng hợp bằng công thức.
+
 ## Môi trường chạy
 
 | Thành phần | Phiên bản | Giấy phép | Nguồn |

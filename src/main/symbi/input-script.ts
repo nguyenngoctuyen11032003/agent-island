@@ -5,10 +5,10 @@
  *  - Giấu con trỏ: SetSystemCursor đổi mọi con trỏ thành một chấm mờ (Windows tự vẽ nên không trễ). Chấm hiện khi tay đang rê hoặc
  *    thú cưng còn ở xa, tan khi dừng tay và thú cưng đã đứng vào chỗ đó. Chỉ trong phiên đăng nhập này, không ghi registry.
  *    Tự trả con trỏ gốc khi thoát hoặc khi app chết (stdin đóng).
- *  - Menu Start, Tìm kiếm, bảng thông báo nằm ở lớp cao hơn mọi cửa sổ thường: báo khi con trỏ tới đó, rồi nhận từng khung hình
- *    thú cưng làm hình con trỏ (con trỏ luôn được vẽ trên tất cả).
+ *  - Menu Start, Tìm kiếm, bảng thông báo nằm ở lớp cao hơn mọi cửa sổ thường: lớp phủ không vẽ đè được nên báo khi con trỏ
+ *    tới gần đó để thú cưng né đi và con trỏ gốc được trả lại.
  * Không đọc bàn phím, không đọc nội dung cửa sổ, không gửi thao tác nào ra ngoài.
- * In ra: "R" sẵn sàng; "L1/L0 R1/R0 M1/M0"; "W <nấc>"; "C a|t|w|h"; "V"; "K 1|0" (đã giấu con trỏ / đã trả lại); "A 1|0" (con trỏ ở gần cửa sổ lớp cao); "I" (đã nhận khung hình);
+ * In ra: "R" sẵn sàng; "L1/L0 R1/R0 M1/M0"; "W <nấc>"; "C a|t|w|h"; "V"; "K 1|0" (đã giấu con trỏ / đã trả lại); "A 1|0" (con trỏ ở gần cửa sổ lớp cao);
  * "E <mã>".
  */
 export const INPUT_SCRIPT = String.raw`
@@ -71,8 +71,8 @@ public static class AiSymbi {
   static IntPtr hWait, hBusy, hText;
   // chấm mờ: năm mức đậm nhạt, 0 = tan hẳn
   static readonly IntPtr[] dots = new IntPtr[5]; static int level = -1, lastX, lastY, movedAt; static bool near, dotsOn;
-  // thú cưng đang được vẽ bằng hình con trỏ
-  static readonly uint[] Main = { 32512, 32649, 32513, 32650, 32514 }; static bool riding, above, noBand; static int away;
+  // con trỏ đang ở gần cửa sổ lớp cao
+  static bool above, noBand; static int away;
 
   static void Say(string s) { try { Console.Out.Write(s + "\n"); Console.Out.Flush(); } catch { Quit(); } }
   static void Restore() { if (cursorsOn) { cursorsOn = false; SystemParametersInfo(0x57, 0, IntPtr.Zero, 0); } }
@@ -103,7 +103,7 @@ public static class AiSymbi {
       if (s != shape) { shape = s; Say("C " + s); }
     }
     Above(c.x, c.y);
-    if (dotsOn && !riding) { if (!near) Level(4); else if (level > 0 && unchecked(Environment.TickCount - movedAt) > 450) Level(level - 1); }
+    if (dotsOn) { if (!near) Level(4); else if (level > 0 && unchecked(Environment.TickCount - movedAt) > 450) Level(level - 1); }
     if (++tick % 6 == 0) Volume();
   }
   static void Volume() {
@@ -127,42 +127,21 @@ public static class AiSymbi {
     watching = on; vol = null; lastVol = -1;
     if (on) SetTimer(win, (IntPtr)1, 33, IntPtr.Zero); else KillTimer(win, (IntPtr)1);
   }
+  static int pad = 80;
   static bool High(int x, int y) {
     IntPtr h = WindowFromPoint(((long)y << 32) | (uint)x); uint band;
     if (h == IntPtr.Zero) return false;
     return GetWindowBand(GetAncestor(h, 2), out band) && band > 2;
   }
-  /** dò cả bốn phía: thú cưng đứng cạnh con trỏ cũng bị che */
+  /** dò cả bốn phía, xa theo cỡ thân: thú cưng đứng cạnh con trỏ cũng bị che */
   static void Above(int x, int y) {
     if (noBand) return;
     bool on;
-    try { on = High(x, y) || High(x - 80, y) || High(x + 80, y) || High(x, y - 80) || High(x, y + 40); } catch { noBand = true; return; }
+    try { on = High(x, y) || High(x - pad, y) || High(x + pad, y) || High(x, y - pad) || High(x, y + pad / 2); } catch { noBand = true; return; }
     away = on ? 0 : away + 1;
     if (on != above && (on || away >= 3)) { above = on; Say(on ? "A 1" : "A 0"); }
   }
-  /** một khung hình thú cưng: cạnh, điểm trỏ, điểm ảnh BGRA (base64), dòng dưới lên */
-  static void Picture(string[] p) {
-    int n, hx, hy;
-    if (p.Length == 5 && int.TryParse(p[1], out n) && int.TryParse(p[2], out hx) && int.TryParse(p[3], out hy) && n >= 32 && n <= 256 && hx >= 0 && hy >= 0 && hx < n && hy < n) {
-      byte[] px = Convert.FromBase64String(p[4]);
-      if (px.Length == n * n * 4) {
-        var b = Blank(n, hx, hy); Buffer.BlockCopy(px, 0, b, 44, px.Length);
-        IntPtr h = CreateIconFromResourceEx(b, (uint)b.Length, false, 0x30000, n, n, 0);
-        if (h != IntPtr.Zero) {
-          if (!riding) { if (dotsOn) Level(4); riding = true; if (!cursorsOn) { cursorsOn = true; Say("K 1"); } }
-          foreach (uint id in Main) { IntPtr k = CopyIcon(h); if (k != IntPtr.Zero && !SetSystemCursor(k, id)) DestroyCursor(k); }
-          DestroyCursor(h);
-        }
-      }
-    }
-    Say("I");
-  }
-  static void Unride() {
-    if (!riding) return;
-    riding = false; level = -1;
-    if (dotsOn) Moved(); else { Restore(); Say("K 0"); }
-  }
-  static void Moved() { movedAt = Environment.TickCount; if (dotsOn && !riding) Level(4); }
+  static void Moved() { movedAt = Environment.TickCount; if (dotsOn) Level(4); }
   /** SetSystemCursor giữ luôn ảnh được đưa vào nên mỗi lần đưa một bản sao */
   static int Level(int l) {
     if (l == level) return Ids.Length;
@@ -194,16 +173,14 @@ public static class AiSymbi {
   static void Cursors(int n) {
     for (int i = 0; i < 5; i++) { if (dots[i] != IntPtr.Zero) DestroyCursor(dots[i]); dots[i] = Dot(n, i / 4.0); }
     level = -1; movedAt = Environment.TickCount; dotsOn = true;
-    if (riding) return;
     // nạp hỏng thì giữ nguyên cờ: lần đặt trước vẫn có thể còn trên máy
     if (Level(4) > 0) { cursorsOn = true; Say("K 1"); } else { dotsOn = false; Say("E 9"); }
   }
   static void Command(string c) {
     if (c == "watch 1") Watch(true);
     else if (c == "watch 0") Watch(false);
-    else if (c == "cur 0") { dotsOn = false; if (!riding) { cursorsOn = true; Restore(); Say("K 0"); } }
-    else if (c == "img 0") Unride();
-    else if (c.StartsWith("img ")) Picture(c.Split(' '));
+    else if (c == "cur 0") { dotsOn = false; cursorsOn = true; Restore(); Say("K 0"); }
+    else if (c.StartsWith("pad ")) { int n; if (int.TryParse(c.Substring(4), out n)) pad = Math.Max(80, Math.Min(200, n)); }
     else if (c == "near 1") near = true;
     else if (c == "near 0") near = false;
     else if (c.StartsWith("cur ")) { int n; if (int.TryParse(c.Substring(4), out n) && n >= 32 && n <= 128) Cursors(n); }

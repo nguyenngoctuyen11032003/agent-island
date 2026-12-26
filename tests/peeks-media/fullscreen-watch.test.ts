@@ -26,6 +26,8 @@ describe("decideFullscreen", () => {
   it("toàn màn hình ở màn hình KHÁC màn hình của island → island giữ nguyên", () => {
     expect(decideFullscreen(game, on, { x: 1920, y: 0, w: 2560, h: 1440 })).toBe(false);
     expect(decideFullscreen(game, on, { ...mon })).toBe(true);
+    // phóng 125%: khung đổi ra điểm ảnh lệch 1 px vẫn là cùng một màn hình
+    expect(decideFullscreen({ ...game, monitor: { x: 0, y: 0, w: 2560, h: 1440 } }, on, { x: 0, y: 0, w: 2561, h: 1441 })).toBe(true);
     expect(decideFullscreen({ ...game, monitor: undefined }, on, mon)).toBe(true);
   });
 });

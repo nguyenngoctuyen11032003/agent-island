@@ -5,7 +5,10 @@ import { SYMBI_INK, type Rgb, type SymbiEnergy } from "../../core/symbi/types";
 export type C2 = CanvasRenderingContext2D;
 export const TAU = Math.PI * 2;
 export const css = (c: Rgb, a = 1) => `rgb(${c[0]} ${c[1]} ${c[2]} / ${a})`;
-export interface DrawOptions { energy: SymbiEnergy; scale: number; bones?: boolean; /** lời trong bong bóng khi kêu */ say?: string }
+export interface DrawOptions { energy: SymbiEnergy; scale: number; bones?: boolean; /** lời trong bong bóng khi kêu */ say?: string;
+  /** điểm ảnh thật trên một DIP */ dpr?: number;
+  /** bộ tự hạ chất lượng: 2 = đủ, 1 = bớt lớp sáng và nửa số hạt, 0 = tối giản */ detail?: 0 | 1 | 2;
+  /** hệ số độ phân giải của khối dựng (1 = đủ) */ res?: number }
 
 /** bóng đổ mềm trên mặt đất */
 export function shadow(g: C2, x: number, y: number, r: number, wide: number, a: number): void {
@@ -46,21 +49,6 @@ export function ribbon(px: Float32Array, py: Float32Array, from: number, to: num
   for (let i = 1; i < n - 1; i++) p.quadraticCurveTo(lx[i]!, ly[i]!, (lx[i]! + lx[i + 1]!) / 2, (ly[i]! + ly[i + 1]!) / 2);
   p.lineTo(lx[n - 1]!, ly[n - 1]!); p.lineTo(rx[n - 1]!, ry[n - 1]!);
   for (let i = n - 2; i > 0; i--) p.quadraticCurveTo(rx[i]!, ry[i]!, (rx[i]! + rx[i - 1]!) / 2, (ry[i]! + ry[i - 1]!) / 2);
-  p.lineTo(rx[0]!, ry[0]!); p.closePath();
-  return p;
-}
-
-/** dải thuôn đầu tròn (đuôi): như ribbon nhưng ngọn bo tròn, gốc phẳng để chìm vào thân */
-export function taper(px: Float32Array, py: Float32Array, ra: number, rb: number): Path2D {
-  const p = new Path2D(), n = px.length, z = n - 1;
-  for (let i = 0; i < n; i++) {
-    const a = i ? i - 1 : 0, b = i < z ? i + 1 : z, dx = px[b]! - px[a]!, dy = py[b]! - py[a]!, l = Math.hypot(dx, dy) || 1, h = ra + (rb - ra) * (i / z);
-    lx[i] = px[i]! - (dy / l) * h; ly[i] = py[i]! + (dx / l) * h; rx[i] = px[i]! + (dy / l) * h; ry[i] = py[i]! - (dx / l) * h;
-  }
-  p.moveTo(lx[0]!, ly[0]!);
-  for (let i = 1; i < z; i++) p.quadraticCurveTo(lx[i]!, ly[i]!, (lx[i]! + lx[i + 1]!) / 2, (ly[i]! + ly[i + 1]!) / 2);
-  const q = Math.atan2(ly[z]! - py[z]!, lx[z]! - px[z]!); p.arc(px[z]!, py[z]!, rb, q, q - Math.PI, true);
-  for (let i = z - 1; i > 0; i--) p.quadraticCurveTo(rx[i]!, ry[i]!, (rx[i]! + rx[i - 1]!) / 2, (ry[i]! + ry[i - 1]!) / 2);
   p.lineTo(rx[0]!, ry[0]!); p.closePath();
   return p;
 }

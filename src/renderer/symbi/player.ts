@@ -1,5 +1,7 @@
 import { GLIDE, GLIDE_SPEED, glideAmount, voiceSteps, VOICE_FULL_ONLY, VOICE_RATE, VOICE_VARIANTS, VOICES, windSteps, type Cue, type Voice } from "../../core/symbi/voice";
+import type { TakeBank } from "../../core/symbi/takes";
 import type { SymbiKind, SymbiSound } from "../../core/symbi/types";
+import { loadTakes } from "./sounds";
 
 /** Phát tiếng thú cưng bằng WebAudio, ưu tiên không trễ: mẫu tính sẵn từng lát lúc máy rảnh nên không khựng hình, thiết bị âm thanh thức dậy
  *  ngay khi chuột nhúc nhích, còn tiếng vuốt là một luồng gió chạy liên tục mà độ to và cao độ bám theo tốc độ chuột từng khung. */
@@ -28,7 +30,7 @@ interface Live { voice: Voice; src: AudioBufferSourceNode; gain: GainNode; level
 interface Job { key: string; make: () => Generator<void, Float32Array, void>; run: Generator<void, Float32Array, void> | null; then: (() => void) | null; until: number }
 
 export function createPlayer() {
-  let ctx: AudioContext | null = null, out: AudioNode | null = null, sleep: ReturnType<typeof setTimeout> | null = null, armed = 0, wind: Wind | null = null, dead = false, opening = false, warmed = "", jobs: Job[] = [], ticking = false, spare = 0;
+  let ctx: AudioContext | null = null, out: AudioNode | null = null, sleep: ReturnType<typeof setTimeout> | null = null, armed = 0, wind: Wind | null = null, dead = false, opening = false, warmed = "", jobs: Job[] = [], ticking = false, spare = 0, muted = false, bank: TakeBank | undefined;
   const cache = new Map<string, AudioBuffer>(), spoken = new Map<string, number>();
   let live: Live[] = [];
 
@@ -84,8 +86,8 @@ export function createPlayer() {
   /** tắt dần một tiếng, hoặc mọi tiếng */
   function hush(voice?: Voice): void { for (const x of live) if (!voice || x.voice === voice) fade(x, FADE[x.voice] ?? 0.035); }
 
-  function start(kind: SymbiKind, voice: Voice, variant: number, soft: boolean, level: number, late = 0): void {
-    const c = wake(), b = cache.get(`${kind}:${voice}:${variant}`); if (!c || !b || !out || late > b.duration * 0.6) return;
+  function start(kind: SymbiKind, voice: Voice, variant: number, soft: boolean, level: number, late = 0): boolean {
+    const c = wake(), b = cache.get(`${kind}:${voice}:${variant}`); if (!c || !b || !out || late > b.duration * 0.6) return false;
     // cùng một giọng thì tiếng mới thay tiếng cũ; đông quá thì tiếng cũ nhất nhường chỗ
     if (voice !== "tap") hush(voice);
     const on = live.filter((x) => !x.dying); if (on.length >= MAX_LIVE) fade(on[0]!, 0.02);
@@ -93,12 +95,12 @@ export function createPlayer() {
     if (LEAD.has(voice)) for (const x of on) if (!LEAD.has(x.voice) && x.voice !== "tap") { x.gain.gain.setTargetAtTime(x.level * 0.3, c.currentTime, 0.04); x.gain.gain.setTargetAtTime(x.level, c.currentTime + b.duration * 0.85, 0.18); }
     // mỗi lần lệch cao độ và độ to một chút: không lần nào giống hệt lần nào
     const src = c.createBufferSource(), gain = c.createGain(), loud = level * (0.88 + Math.random() * 0.16) * (soft ? 0.55 : 1);
-    src.buffer = b; src.playbackRate.value = (0.97 + Math.random() * 0.06) * (soft ? 0.97 : 1); if (late > 0) { gain.gain.setValueAtTime(0, c.currentTime); gain.gain.linearRampToValueAtTime(loud, c.currentTime + 0.03); } else gain.gain.value = loud;
+    src.buffer = b; src.playbackRate.value = voice === "content" ? 1 : (0.97 + Math.random() * 0.06) * (soft ? 0.97 : 1); if (late > 0) { gain.gain.setValueAtTime(0, c.currentTime); gain.gain.linearRampToValueAtTime(loud, c.currentTime + 0.03); } else gain.gain.value = loud;
     // kêu khẽ không chỉ nhỏ hơn mà còn tối hơn: ít hơi, ít gắt
     if (soft) { const dim = c.createBiquadFilter(); dim.type = "lowpass"; dim.Q.value = 0; dim.frequency.value = 2400; src.connect(dim).connect(gain); } else src.connect(gain);
     gain.connect(out); const me: Live = { voice, src, gain, level: loud, dying: false }; live.push(me);
     src.onended = () => { live = live.filter((x) => x !== me); gain.disconnect(); };
-    src.start(0, late); spoken.set(`${kind}:${voice}`, variant);
+    src.start(0, late); spoken.set(`${kind}:${voice}`, variant); return true;
   }
 
   function blow(c: AudioContext, kind: SymbiKind): Wind | null {
@@ -121,35 +123,41 @@ export function createPlayer() {
       // chỉ giữ tiếng của nhân vật đang dùng cho nhẹ bộ nhớ
       for (const k of cache.keys()) if (LEVEL[level] === 0 || !k.startsWith(`${kind}:`)) cache.delete(k);
       if (LEVEL[level] === 0) return;
-      const add = (voice: Voice, v: number) => { if (v < VOICE_VARIANTS[voice] && (level === "full" || !VOICE_FULL_ONLY.has(voice))) jobs.push({ key: `${kind}:${voice}:${v}`, make: () => voiceSteps(kind, voice, v), run: null, then: null, until: 0 }); };
+      const add = (voice: Voice, v: number) => { if (v < VOICE_VARIANTS[voice] && (level === "full" || !VOICE_FULL_ONLY.has(voice))) jobs.push({ key: `${kind}:${voice}:${v}`, make: () => voiceSteps(kind, voice, v, bank), run: null, then: null, until: 0 }); };
       // tiếng chạm chuột trước hết, rồi gió, rồi mỗi tiếng một kiểu, sau cùng mới tới các kiểu còn lại
       for (let v = 0; v < VOICE_VARIANTS.tap; v++) add("tap", v);
       jobs.push({ key: `${kind}:wind`, make: () => windSteps(kind), run: null, then: null, until: 0 });
-      for (let v = 0; v < 4; v++) for (const x of VOICES) if (x !== "tap") add(x, v);
       jobs = jobs.filter((j) => !cache.has(j.key));
       open(); pump();
+      // giọng thật nạp ở nền rồi mới tính các tiếng còn lại; không nạp được thì dùng giọng tổng hợp
+      const rest = (b?: TakeBank): void => { if (warmed !== want || dead) return; bank = b; for (let v = 0; v < 5; v++) for (const x of VOICES) if (x !== "tap") add(x, v); jobs = jobs.filter((j, i) => !cache.has(j.key) && jobs.findIndex((q) => q.key === j.key) === i); pump(); };
+      if (other) bank = undefined;
+      loadTakes(kind).then(rest, () => rest());
     },
-    play(kind: SymbiKind, cue: Cue, level: SymbiSound): void {
+    /** trả về biến thể vừa phát (để miệng nhép theo bằng mouthOf), -1 khi không phát ngay được */
+    play(kind: SymbiKind, cue: Cue, level: SymbiSound): number {
+      if (cue === "mute" || cue === "unmute") { muted = cue === "mute"; if (muted) { for (const j of jobs) j.then = null; hush(); if (ctx) calmWind(ctx); } return -1; }
       const [name, how] = cue.split(":") as [Voice, "soft" | "stop" | undefined];
-      if (how === "stop") { for (const j of jobs) if (j.key.startsWith(`${kind}:${name}:`)) j.then = null; hush(name); return; }
-      if (LEVEL[level] === 0) return;
+      if (how === "stop") { for (const j of jobs) if (j.key.startsWith(`${kind}:${name}:`)) j.then = null; hush(name); return -1; }
+      if (LEVEL[level] === 0 || muted) return -1;
       try {
         // không lặp lại kiểu vừa nghe; kiểu nào có sẵn thì dùng ngay
         const was = spoken.get(`${kind}:${name}`) ?? -1, n = VOICE_VARIANTS[name], ready: number[] = [];
         for (let v = 0; v < n; v++) if (cache.has(`${kind}:${name}:${v}`)) ready.push(v);
         const fresh = ready.length > 1 ? ready.filter((v) => v !== was) : ready, soft = how === "soft";
-        if (fresh.length) { start(kind, name, fresh[Math.floor(Math.random() * fresh.length)]!, soft, LEVEL[level]); return; }
+        if (fresh.length) { const v = fresh[Math.floor(Math.random() * fresh.length)]!; return start(kind, name, v, soft, LEVEL[level]) ? v : -1; }
         // chưa kịp tính: đẩy lên đầu hàng, xong trong chớp mắt thì vẫn kêu
-        if (!wake()) return;
-        const key = `${kind}:${name}:0`, i = jobs.findIndex((j) => j.key === key), j: Job = i >= 0 ? jobs.splice(i, 1)[0]! : { key, make: () => voiceSteps(kind, name, 0), run: null, then: null, until: 0 };
+        if (!wake()) return -1;
+        const key = `${kind}:${name}:0`, i = jobs.findIndex((j) => j.key === key), j: Job = i >= 0 ? jobs.splice(i, 1)[0]! : { key, make: () => voiceSteps(kind, name, 0, bank), run: null, then: null, until: 0 };
         const long = LONG.has(name), from = performance.now();
         j.then = () => { try { start(kind, name, 0, soft, LEVEL[level], long ? (performance.now() - from) / 1000 : 0); } catch { /* máy không có loa */ } }; j.until = from + (long ? LONG_MS : LATE_MS); jobs.unshift(j);
         if (name === "tap") tick(); else pump();
       } catch { /* máy không có loa */ }
+      return -1;
     },
     /** gọi mỗi khung với tốc độ chuột (px/giây) */
     glide(kind: SymbiKind, speed: number, level: SymbiSound): void {
-      if (LEVEL[level] === 0 || speed <= 0) return;
+      if (LEVEL[level] === 0 || muted || speed <= 0) return;
       try {
         // chuột vừa nhúc nhích đã đánh thức thiết bị, nên tới lúc cần tiếng là có ngay
         const c = wake(), k = glideAmount(speed);

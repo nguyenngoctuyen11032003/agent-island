@@ -3,30 +3,34 @@ import { pose, type Body, type Pose } from "./beast-pose";
 import { POUNCE_AT, WHIM_SEC, type Rgb, type SymbiFrame } from "./types";
 
 export const DOG_BODY: Body = {
-  head: 13, tail: 3,
+  head: 11.6, tail: 3, hind: [9.8, 10.4, 6], fore: [9.8, 11, 2.6], wide: { hip: 6.7, chest: 8, waist: 6.2 }, track: { hind: 4.5, front: 4.4 }, step: { reach: 24, slow: 1.3, more: 4.1, raise: [5.6, 8, 9.5] },
   poses: {
-    stand: pose(-10, 22, 8, 23.5, 15, 38.5, { tl: 0.85, tc: 0.065 }),
-    prowl: pose(-10.5, 22, 8.5, 23, 17, 36.5, { tl: 0.7, tc: 0.07 }),
-    run: pose(-12.5, 20.5, 11, 21, 21, 31.5, { tl: 0.35, tc: 0.05, ear: 0.75 }),
-    sit: pose(-6.5, 10, 2, 21.5, 5.5, 38.5, { tl: 0, tc: 0.03 }),
-    loaf: pose(-9, 9.5, 5, 11.5, 12, 24.5, { tuck: 0.9, tl: 0.02, tc: 0.02 }),
-    curl: pose(-8.5, 9.6, 3.5, 9.6, 10.5, 13.5, { tuck: 1, tl: -0.1, wrap: 1, ear: 0.1 }),
-    stretch: pose(-10, 21.5, 7.5, 11.5, 14.5, 23, { tl: 1.2, tc: 0.06, ear: 0.1 }),
-    crouch: pose(-9.5, 17.5, 8, 11, 16.5, 19, { tl: 0.6, tc: 0.08, ear: 0.05 }),
-    call: pose(-10, 21.5, 7, 24.5, 12.5, 40.5, { tl: 0.95, tc: 0.05, ear: 0.25, hp: 0.12 }),
-    rear: pose(-8, 15, 1.5, 27, 4.5, 42.5, { tl: 0.9, tc: 0.08, hp: 0.05 }),
-    pounce: pose(-10, 18, 9, 11.5, 17, 23, { tl: 1.15, tc: 0.07, hp: -0.06 }),
-    ball: pose(-4.5, 12, 4.5, 12, 7.5, 13, { tuck: 1, tl: 0.1, tc: 0.36, ear: 0.6 }),
-    flop: pose(-9, 10.5, 7, 10.5, 19, 9.5, { tuck: 0.35, roll: 1, tl: 0, tc: 0.03, ear: 0.2 }),
+    stand: pose(-10, 20.8, 8.5, 21.2, 14, 34, { tl: 0.95, tc: 0.12 }),
+    prowl: pose(-10.5, 20.4, 9, 20.4, 16.5, 32, { tl: 0.8, tc: 0.12 }),
+    run: pose(-11.5, 19, 10.5, 19, 20, 27.6, { tl: 0.35, tc: 0.07, ear: 0.75 }),
+    sit: pose(-6, 8.8, 2.6, 21.8, 5.8, 35.4, { seat: 1, tl: 0.12, tc: 0.05, gh: 1.4, ar: 0.6 }),
+    loaf: pose(-8.5, 7.8, 5.5, 9, 12.5, 20.5, { tuck: 0.9, seat: 0.7, tl: 0.02, tc: 0.03, gh: 1.4, gc: 0.4, ff: 5, ar: 0.6 }),
+    curl: pose(-8, 7.2, 5, 7, 9.5, 8.6, { tuck: 1, coil: 1, wrap: 1, seat: 0.7, tl: -0.1, gh: 1, ear: 0.1 }),
+    stretch: pose(-10, 21.4, 9, 9.4, 16.5, 18.6, { tl: 1.25, tc: 0.08, ff: 10, ear: 0.1, ar: -2.4 }),
+    crouch: pose(-9.5, 15, 8, 10.6, 16.5, 18.2, { tl: 0.7, tc: 0.1, ff: 4, ear: 0.05 }),
+    call: pose(-10, 20.8, 7.8, 22.2, 12.5, 36, { tl: 1, tc: 0.1, ear: 0.25, hp: 0.12 }),
+    rear: pose(-6.5, 14, 0.5, 26, 4, 39.4, { tl: 0.9, tc: 0.1, hp: 0.05 }),
+    pounce: pose(-10, 17.8, 8.5, 12.4, 15.5, 23.6, { tl: 1.15, tc: 0.1, hp: -0.06, ff: 3 }),
+    /** cuộn chuột: rượt theo đuôi mình */
+    reel: pose(-9.5, 19.6, 8, 19.2, 15, 27.6, { tl: -0.12, tc: 0.0, ear: 0.4 }),
+    flop: pose(-9, 7.4, 7.5, 7.6, 17.5, 6.6, { roll: 0.42, tl: 0.05, tc: 0.03, ear: 0.2, tuck: 0.4 }),
+    stalk: pose(-10, 14.6, 8, 10, 17, 16.6, { tl: 0.6, tc: 0.1, ff: 4 }),
+    sniff: pose(-10.5, 20, 8.5, 16.4, 18, 18.6, { tl: 0.9, tc: 0.1, hp: -0.24, ff: 3 }),
+    nuzzle: pose(-10, 20.4, 8.8, 19.8, 16.8, 30.4, { tl: 1.1, tc: 0.09, hp: -0.06 }),
+    groom: pose(-6, 8.8, 2.6, 21.2, 6.5, 33.6, { seat: 1, tl: 0.1, tc: 0.04, gh: 1.4 }),
   },
 };
-/** cúi đánh hơi, bay người khi vồ, đứng nép cọ đầu */
-const SNIFF = pose(-10.5, 20.5, 6.5, 16.5, 15.5, 18, { tl: 0.8, tc: 0.08, hp: -0.22 });
-const LEAP = pose(-12, 17, 10, 20, 19, 30, { tl: 0.7, tc: 0.05, ear: 0.4 });
-const NUDGE = pose(-9.5, 18, 8.5, 18.5, 17.5, 30, { tl: 1.1, tc: 0.07, hp: -0.1 });
+const SNIFF = DOG_BODY.poses.sniff, NUDGE = DOG_BODY.poses.nuzzle;
+/** bay người khi vồ */
+const LEAP = pose(-11, 17, 9.5, 19, 18, 28, { tl: 0.7, tc: 0.08, ear: 0.4 });
 
 /** màu lông chó: vàng nâu, yên lưng sẫm, tai sẫm, kem */
-export const DOG_COAT: Rgb = [226, 154, 84], DOG_FAR: Rgb = [196, 124, 64], DOG_SADDLE: Rgb = [146, 88, 52], DOG_EAR: Rgb = [128, 74, 44], DOG_CREAM: Rgb = [255, 245, 228], DOG_SOCK: Rgb = [218, 188, 156], DOG_LINE: Rgb = [78, 44, 28], DOG_NOSE: Rgb = [46, 30, 30], DOG_DUST: Rgb = [190, 176, 158];
+export const DOG_COAT: Rgb = [226, 154, 84], DOG_SADDLE: Rgb = [146, 88, 52], DOG_EAR: Rgb = [128, 74, 44], DOG_CREAM: Rgb = [255, 245, 228], DOG_LINE: Rgb = [78, 44, 28], DOG_NOSE: Rgb = [46, 30, 30], DOG_DUST: Rgb = [190, 176, 158];
 
 export interface DogMood {
   /** tư thế riêng của việc đang làm; đứng: không ngồi khi rảnh; góc quay thân mong muốn (0 = theo thường lệ) */
@@ -41,8 +45,6 @@ export interface DogMood {
   near: number;
   /** đuôi quấn ra trước khi cuộn ngủ 0..1 */
   coil: number;
-  /** trục thân trên màn hình (x, y, độ gần người xem): trước, phải, lên; và hướng cổ */
-  readonly fore: V3; readonly right: V3; readonly top: V3; readonly neck: V3;
   step(f: SymbiFrame, dt: number, v: number, busy: boolean): void;
 }
 export interface V3 { x: number; y: number; z: number }
@@ -65,7 +67,7 @@ export function createDogMood(rand: () => number): DogMood {
   let T = 0, W = 0, pace = 1 / 60, wagP = 0, wagW = 9, cock = -1, cockIn = 3 + rand() * 3, cockSide = 1, dreamIn = 2, fall = 0;
   const m: DogMood = {
     pose: null, stands: false, yaw: 0, rate: 0, up: 0, jump: 0, hip: 0, side: 0, hf: 0, hu: 0, cu: 0, turn: 0, nod: 0, tilt: 0, wag: 0, perk: 0, back: 0, mouth: 0, pant: 0, curlTongue: 0, squint: 0, happy: 0, glum: 0, scratch: 0, scratchAt: 0, paws: 0, dream: 0, near: 1, coil: 0,
-    fore: { x: 1, y: 0, z: 0 }, right: { x: 0, y: 0, z: 1 }, top: { x: 0, y: -1, z: 0 }, neck: { x: 0, y: -1, z: 0 }, step,
+    step,
   };
   function step(f: SymbiFrame, dt: number, v: number, busy: boolean): void {
     T += dt; const { act, wary, bond, energy } = f, u = f.wu, whim = act === "idle" && !busy ? f.whim : null; W = f.whim ? u * WHIM_SEC[f.whim] : W + dt;

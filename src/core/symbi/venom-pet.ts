@@ -47,6 +47,7 @@ export interface VenomPet {
   /** 0..1: chảy thành vũng; xoắn lò xo; vòng chờ; co (+) hay giãn (-) dọc; gợn chạy từ gốc ra ngọn; dựng gai */
   melt: number; twist: number; halo: number; squash: number; ripple: number; spike: number;
   orbit: number; tongue: number; tongueA: number;
+  /** 0..1: độ mở miệng theo tiếng đang kêu */ say: number;
   frame: SymbiFrame | null;
   step(f: SymbiFrame, scale: number): void;
   /** đổi số tua */
@@ -83,14 +84,14 @@ export function createVenomPet(count: number, rand: () => number): VenomPet {
   // dáng đang muốn có của tua hiện xét: góc gốc, độ cong, chiều dài đốt; và đường điểm tạm
   let H0 = 0, REF = 0; const K = new Float32Array(N1), L = new Float32Array(N1), tx = new Float32Array(NODES), ty = new Float32Array(NODES);
   let ready = false, last = "", blinkIn = 2, blinkAt = 0, dripIn = 1, turned = 1, bob = 0, bobV = 0, pvx = 0, pvy = 0, runK = 0, chargeK = 0, roarK = 0, whirl = 0, swayK = 0, sideV = 0, pullK = 0, gait = 0, walkK = 0, gx0 = 1, gy0 = 0, lean = 0, spinW = 0, lowK = 0;
-  let lookX = 1, lookY = 0, seeX = 1, seeY = 0, seeVX = 0, seeVY = 0, holdIn = 0, slowX = 1, slowY = 0, stalkK = 0, flexK = 0, clenchK = 0, groomK = 0, lashed = false, limpK = 0, dragX = 0, dragY = 0, snapK = 0, droopK = 0;
+  let lookX = 1, lookY = 0, seeX = 1, seeY = 0, seeVX = 0, seeVY = 0, holdIn = 0, slowX = 1, slowY = 0, stalkK = 0, flexK = 0, clenchK = 0, groomK = 0, lashed = false, limpK = 0, dragX = 0, dragY = 0, snapK = 0, droopK = 0, beat = 0;
 
   const c: VenomPet = {
     arms: build(count),
     drops: Array.from({ length: 18 }, () => ({ on: false, x: 0, y: 0, vx: 0, vy: 0, r: 0, age: 0 })),
     rings: Array.from({ length: 4 }, () => ({ on: false, x: 0, y: 0, age: 0, big: false })),
     x: 0, y: 0, hx: 0, hy: 0, r: 17, s: 1, yaw: 1, pitch: 0, roll: 0, side: 1, jaw: 0, open: 1, happy: 0, dizzy: 0, angry: 0, glow: 0.5, stretch: 0, time: 0, ground: 0,
-    melt: 0, twist: 0, halo: 0, squash: 0, ripple: -1, spike: 0, orbit: 0, tongue: 0, tongueA: 0, frame: null,
+    melt: 0, twist: 0, halo: 0, squash: 0, ripple: -1, spike: 0, orbit: 0, tongue: 0, tongueA: 0, say: 0, frame: null,
     count(n) { if (n !== c.arms.length) { c.arms.splice(0, c.arms.length, ...build(n)); ready = false; } },
     step, onHead,
   };
@@ -197,6 +198,7 @@ export function createVenomPet(count: number, rand: () => number): VenomPet {
     whirl = toward(whirl, act === "dizzy" ? ramp(0, 0.2, f.at) * (1 - ramp(1.15, 1.7, f.at)) : 0, 12, dt);
     limpK = toward(limpK, act === "dizzy" ? ramp(1.15, 1.75, f.at) * (1 - ramp(2.8, 3.4, f.at)) : 0, 6, dt); droopK = toward(droopK, ramp(0.35, 0.05, f.energy) * (1 - runK), 3, dt);
     swayK = toward(swayK, act === "purr" ? 1 : act === "idle" && !calm ? 0.3 * ramp(0.55, 1, f.bond) : 0, act === "purr" ? 6 : 3, dt); // thân thiết thì đung đưa khẽ cả lúc rảnh
+    beat = (beat + (1.75 + 5 * roarK + 2.6 * swayK) * dt) % TAU; // cộng dồn pha: đổi nhịp sóng mà không giật, dù đã chạy hàng giờ
     c.halo = toward(c.halo, act === "load" ? 1 : 0, 6, dt);
     c.spike = toward(c.spike, f.wary * (act === "idle" || act === "move" ? 1 : 0.3), 8, dt);
     stalkK = toward(stalkK, whim === "stalk" && wu < POUNCE_AT ? ramp(0, 0.2, wu) : 0, wu < POUNCE_AT ? 9 : 20, dt);
@@ -283,7 +285,7 @@ export function createVenomPet(count: number, rand: () => number): VenomPet {
         // mệt: tua sã xuống hai bên, cuộn lỏng
         if (droopK > 0.01) { h0 += wrap(-PI / 2 + out * (1.5 + 0.35 * Math.abs(cs)) - h0) * droopK * 0.6 * Math.abs(cs) ** 0.5; curl *= 1 + 0.2 * droopK * rear; }
         if (swayK > 0.01) h0 += swayK * 0.3 * Math.sin(T * 4.4 - 0.9);
-        fromArcBase(h0, curl, 1.45, len * (1 + 0.16 * rear + 0.2 * roarK + 0.34 * flexK - 0.3 * clenchK + 0.12 * tense - 0.12 * chargeK - 0.14 * droopK), (0.2 + 0.16 * swayK + 0.24 * roarK + 0.05 * flexK + 0.4 * mid) * alive, 1.75 + 5 * roarK + 2.6 * swayK, 3.1, -ph * 0.9);
+        fromArcBase(h0, curl, 1.45, len * (1 + 0.16 * rear + 0.2 * roarK + 0.34 * flexK - 0.3 * clenchK + 0.12 * tense - 0.12 * chargeK - 0.14 * droopK), (0.2 + 0.16 * swayK + 0.24 * roarK + 0.05 * flexK + 0.4 * mid) * alive, 0, 3.1, beat - ph * 0.9);
         // lả đi: mỗi tua rủ về phía mình như cành liễu
         if (limpK > 0.01) fromArc(ramp(0.3 - 0.3 * Math.abs(cs), 1.3 - 0.3 * Math.abs(cs), limpK * 1.3), a.base + 0.1 * Math.sin(T * 3.1 + ph), out * 1.95, 1.2, len * 0.74, 0.08, 3.1, 2, ph);
         // chờ máy: hai tua giữa khum lại nâng vòng xoay, tua ngoài xoè thấp nhường chỗ
@@ -342,7 +344,7 @@ export function createVenomPet(count: number, rand: () => number): VenomPet {
       if (a.strike >= 0) {
         if (a.late > 0) a.late -= dt;
         else {
-          const before = a.strike; a.strike += dt / (a.coil ? 0.62 : 0.42);
+          const before = a.strike; a.strike += dt / (!a.coil ? 0.42 : a.strike < HIT_AT ? 0.42 : 0.67); // cú quấn chạm cùng lúc với cú quật (khớp tiếng) rồi mới thu về chậm hơn
           if (before < HIT_AT && a.strike >= HIT_AT) { ring(a.hx, a.hy, false); splash(a.hx, a.hy, 3, 100 * s, s * 0.7); }
           if (a.strike >= 1) a.strike = -1;
           else {
@@ -383,7 +385,7 @@ export function createVenomPet(count: number, rand: () => number): VenomPet {
     c.angry = toward(c.angry, Math.max(act === "roar" || act === "charge" || act === "grip" ? 1 : act === "run" ? 0.7 : 0, stalkK, f.wary, snapK), 12, dt);
     const yawn = act === "wake" ? arch((f.at - 0.2) / 1) * 0.7 : whim === "yawn" ? arch((wu - 0.08) / 0.8) ** 0.7 * 1.05 : whim === "stretch" ? 0.35 * flexK : 0;
     const pounce = whim === "stalk" && wu >= POUNCE_AT && wu < 0.86 ? 0.8 : 0, lick = whim === "sniff" ? arch(wu) ** 0.5 : 0;
-    c.jaw = toward(c.jaw, Math.max(act === "roar" ? roarK : 0, yawn, pounce, 0.3 * lick, 0.2 * Math.max(act === "grip" ? 1 : 0, chargeK), 0.16 * c.spike, 0.2 * runK, 0.2 * (1 - melt)), 22, dt);
+    c.jaw = toward(c.jaw, Math.max(0.75 * c.say, act === "roar" ? roarK : 0, yawn, pounce, 0.3 * lick, 0.2 * Math.max(act === "grip" ? 1 : 0, chargeK), 0.16 * c.spike, 0.2 * runK, 0.2 * (1 - melt)), 22, dt);
     c.tongue = toward(c.tongue, Math.max(lick, act === "roar" ? 0.62 * roarK : 0, whim === "yawn" ? 0.5 * yawn : 0), 14, dt);
     c.tongueA = Math.atan2(f.gy - c.hy, f.gx - c.hx);
     c.glow = toward(c.glow, act === "sleep" ? 0 : act === "charge" ? 0.5 + 0.5 * f.charge : act === "roar" || act === "load" ? 1 : 0.4 + 0.1 * breath, 7, dt);

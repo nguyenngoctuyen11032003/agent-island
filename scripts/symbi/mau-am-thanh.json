@@ -1,0 +1,118 @@
+{
+  "cat/call-1.wav": {
+    "nguon": "meo-duc-goi",
+    "sha256": "183a76729486572299491f5b059ed0964ca9e87b2143c6bed5da77d115b18aa6"
+  },
+  "cat/call-2.wav": {
+    "nguon": "meo-jorge",
+    "sha256": "b1fe64be107250b65ce471344e34182f1054c1ef037796ebb403962773f08238"
+  },
+  "cat/call-3.wav": {
+    "nguon": "meo-xiem",
+    "sha256": "c2cd47388c7acbeb128ed123d77df25c40435f0f01a85d78397dc68e7747f701"
+  },
+  "cat/call-4.wav": {
+    "nguon": "meo-jorge",
+    "sha256": "16fc4b4c15861cac9853dd05dad27adca88e087f86aa3e9096a3440fac70ea15"
+  },
+  "cat/call-5.wav": {
+    "nguon": "meo-duc-doi",
+    "sha256": "155be3db1f78a3faa9cdff0dd96436a12f31f9d67cfe8e556d7098d6df01429a"
+  },
+  "cat/mew-1.wav": {
+    "nguon": "meo-jorge",
+    "sha256": "ca9fc1867dbbe2a32481b94920d89b6d10083f38ee72cdaa0a6574cab7083b3b"
+  },
+  "cat/mew-2.wav": {
+    "nguon": "meo-jorge",
+    "sha256": "34f117512977aac60f35c52c6baa730694169c1e9fe7a6216ebc809deda72f6f"
+  },
+  "cat/mew-3.wav": {
+    "nguon": "meo-jorge",
+    "sha256": "a54b4b82bb2b02b311e50636c7127bca0bf7cbead5ce7d5af5eb356d9ae7fa55"
+  },
+  "cat/mew-4.wav": {
+    "nguon": "meo-jorge",
+    "sha256": "f43e5b07e058b318777467a33ea83f71a32c219b71b2ea6e3a07917cfbd09487"
+  },
+  "cat/hiss-1.wav": {
+    "nguon": "meo-khe",
+    "sha256": "3192fb74378738621e2ffedc062bb85a1affa39b32bdeca2cebe12fb8ac47326"
+  },
+  "cat/hiss-2.wav": {
+    "nguon": "meo-khe",
+    "sha256": "96bfd9a5809a79260101a797f43ee335f4776a5a841eb1f0ff19babaf5a31f57"
+  },
+  "cat/hiss-3.wav": {
+    "nguon": "meo-khe",
+    "sha256": "0fb6f9b095e174977dc2c7ada54907344b3b9cac5eb3c437f44ba26c9743c64d"
+  },
+  "dog/bark-1.wav": {
+    "nguon": "cho-sua",
+    "sha256": "b9b8848d2df962a34d16b81032a749b8da66224ec7ef04e44f6aa60381f2d872"
+  },
+  "dog/bark-2.wav": {
+    "nguon": "cho-sua",
+    "sha256": "1d959347cac9dae015d4018296c6b5b56b368072b55c090c9e952edd43435e70"
+  },
+  "dog/bark-3.wav": {
+    "nguon": "cho-sua",
+    "sha256": "f2b9b24e170043ce1ceb05bc82fabdf7d3cc2cc6b6c4b42e7f8c38802dd69a14"
+  },
+  "dog/bark-4.wav": {
+    "nguon": "cho-sua",
+    "sha256": "74b416d2525fcdf685e95dcc17b79a3084ee9085c14fb95c86363ad0672e70f6"
+  },
+  "dog/bark-5.wav": {
+    "nguon": "cho-sua",
+    "sha256": "9dd553c925ec289de234e4aae2763441e558c55f1d52da9a9054084ff4f52688"
+  },
+  "dog/yap-1.wav": {
+    "nguon": "cho-sua",
+    "sha256": "4a3e69b0c3de2fed03b785cd1befe3d76d3110e28d02db19919a31d0d7cff12a"
+  },
+  "dog/yap-2.wav": {
+    "nguon": "cho-con",
+    "sha256": "1a995fa7c6623bdfbe92c4eb4c61fb42a79aab3878bb51b469003f594ecf1d24"
+  },
+  "dog/yap-3.wav": {
+    "nguon": "cho-con",
+    "sha256": "cc093699f4e7ef66dcc5a7aaae5e7664cb42b830ee6a137ac4fc6500d45c288f"
+  },
+  "dog/whine-1.wav": {
+    "nguon": "cho-con",
+    "sha256": "816c4a99a926e15b2ba43db26bb34e249e20c9807b5adc433d7f83078543fad1"
+  },
+  "dog/whine-2.wav": {
+    "nguon": "cho-con",
+    "sha256": "27425b571289adc53770ca4c1abd707668cf0fd1a12b1ce98da2fbb5db6fef0b"
+  },
+  "dog/whine-3.wav": {
+    "nguon": "cho-con",
+    "sha256": "290e89c27fe76d22b2b6e0d66d19ac9ef665393c035769d0faf51930356e3e95"
+  },
+  "dog/whine-4.wav": {
+    "nguon": "cho-con",
+    "sha256": "a12ff871e21ba13e4a31ebf49a6f1f3c7e8a09edb18594c3f8f330b1d99b49b6"
+  },
+  "dog/pant-1.wav": {
+    "nguon": "cho-tho",
+    "sha256": "aecc3741b9f1985b149cef7f8360bb4637636108388c2c4318bb318c83b89a82"
+  },
+  "dog/pant-2.wav": {
+    "nguon": "cho-tho",
+    "sha256": "d7748412a8e34f607d044a51ba2f05b42a99330f1ac88bff85ce1ef7979bcdcd"
+  },
+  "dog/pant-3.wav": {
+    "nguon": "cho-tho",
+    "sha256": "8d46f224af1dc970434a127ada6f4f9cd98b8eebfbb2510279d6796bf5b3e7c5"
+  },
+  "dog/pant-4.wav": {
+    "nguon": "cho-tho",
+    "sha256": "71970ae3c59e2c78549ca3edb0879d51b4d8a48a727c5e12c6e7a623674f1da8"
+  },
+  "dog/pant-5.wav": {
+    "nguon": "cho-tho",
+    "sha256": "d0363ffe9a7e8d70496ef6c546ab8311108239dc1f1069bb0685b805ee9ac93a"
+  }
+}

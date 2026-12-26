@@ -1,17 +1,21 @@
-/** Cửa sổ của thú cưng: nhỏ, trong suốt, luôn trên cùng, không nhận tiêu điểm, chuột xuyên hẳn qua. Vòng đời: controller.ts. */
+/** Cửa sổ của thú cưng: nhỏ, trong suốt, luôn trên cùng, không nhận tiêu điểm, chuột xuyên hẳn qua. Vòng đời: controller.ts.
+ *
+ *  Vì sao không phủ cả màn hình cho khỏi phải dời: app vẽ bằng phần mềm nên Windows ghép lại cả diện tích cửa sổ mỗi khung. Đo bằng scripts/symbi/window-lab.mjs:
+ *  phủ màn hình 1080p thì phần ghép hình tốn GPU gấp đôi cửa sổ nhỏ, diện tích cỡ 4K thì còn dưới 90 khung/giây và trễ 60 ms. */
 import { BrowserWindow } from "electron";
 import { secureWebPreferences } from "../security/web-prefs";
 import { keepTransparent } from "../transparent-window";
+import type { Box } from "../../core/symbi/brain";
 import type { SymbiLook, SymbiShot, SymbiWin } from "./controller";
 
 /** đợi trang vẽ khung đầu rồi mới cho hiện, không thì lóe một ô trắng */
 const REVEAL_MS = 120;
 const RAISE_MS = 250;
 
-export function createSymbiWindow(o: { url: string; preload: string; size: number }): SymbiWin {
+export function createSymbiWindow(o: { url: string; preload: string; at: Box }): SymbiWin {
   let loaded = false, wanted = false, look: SymbiLook | null = null, last: SymbiShot | null = null, reveal: ReturnType<typeof setTimeout> | null = null, raised = 0;
   const w = new BrowserWindow({
-    width: o.size, height: o.size, show: false, frame: false, transparent: true, resizable: false, movable: false, minimizable: false, maximizable: false, skipTaskbar: true, alwaysOnTop: true, fullscreenable: false,
+    ...o.at, show: false, frame: false, transparent: true, resizable: false, movable: false, minimizable: false, maximizable: false, skipTaskbar: true, alwaysOnTop: true, fullscreenable: false,
     hasShadow: false, focusable: false, backgroundColor: "#00000000", title: "Agent Island — Pet overlay", webPreferences: secureWebPreferences({ preload: o.preload, backgroundThrottling: false }),
   });
   w.setAlwaysOnTop(true, "screen-saver");
@@ -36,10 +40,8 @@ export function createSymbiWindow(o: { url: string; preload: string; size: numbe
     hide: () => { wanted = false; cancel(); if (!w.isDestroyed()) { w.setOpacity(0); w.hide(); } },
     bounds: (b) => { if (!w.isDestroyed()) w.setBounds(b); },
     look: (l) => { look = l; send("symbi:look", l); },
-    frame: (f) => {
-      // thanh tác vụ, cửa sổ luôn trên cùng khác vừa được bấm thì nhảy lên trước: giành lại chỗ
-      if (wanted && !w.isDestroyed() && performance.now() - raised > RAISE_MS) { raised = performance.now(); w.moveTop(); }
-      last = f; send("symbi:frame", f);
-    },
+    frame: (f) => { last = f; send("symbi:frame", f); },
+    // thanh tác vụ, cửa sổ luôn trên cùng khác vừa được bấm thì nhảy lên trước: giành lại chỗ
+    raise: () => { if (wanted && performance.now() - raised > RAISE_MS && !w.isDestroyed()) { raised = performance.now(); w.moveTop(); } },
   };
 }

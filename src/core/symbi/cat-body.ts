@@ -1,27 +1,27 @@
-// Vóc dáng và tư thế riêng của mèo: đầu nêm to, cổ chảy vào ngực, chân ngắn, đuôi dài.
+// Vóc dáng và tư thế riêng của mèo: thon, vai thấp, chân đặt gần một đường thẳng, lưng dẻo, đuôi dài.
 import { pose, type Body } from "./beast-pose";
 
 export const CAT_BODY: Body = {
-  head: 15.4, tail: 4.5,
+  head: 13.2, tail: 4.3, hind: [9.8, 10.2, 6], fore: [9.6, 10.8, 2.4], wide: { hip: 6.4, chest: 6.8, waist: 5.5 }, track: { hind: 3.6, front: 2.9 }, step: { reach: 23, slow: 1.05, more: 4.3, raise: [4.2, 6, 8] },
   poses: {
-    stand: pose(-12, 19, 8, 19.4, 13.5, 34, { tl: 0.85, tc: 0.12, gh: -0.7, gc: -0.3 }),
-    prowl: pose(-12.5, 18.4, 9, 18.4, 16.5, 31.5, { tl: 0.7, tc: 0.12, gh: -0.8, gc: -0.4 }),
-    run: pose(-14, 20, 12, 19.4, 22, 28, { tl: 0.24, tc: 0.03, ear: 0.9, gh: -1.8, gc: -1.1 }),
-    sit: pose(-6.5, 12.4, 1.5, 21, 6.5, 38.5, { gh: 3.8, gc: -1, tl: 0.1, tc: 0, wrap: 1 }),
-    loaf: pose(-12, 10.4, 3, 11, 10.5, 23, { gh: 1.6, gc: 1, tuck: 1, tl: 0, wrap: 0.5, hug: 1 }),
-    curl: pose(-13, 10, 1.5, 9.6, 12, 14, { gh: 1.3, gc: 1, tuck: 1, tl: 0, wrap: 0.5, hug: 1, ear: 0.08 }),
-    stretch: pose(-13, 21.5, 7, 11.4, 13.5, 25.5, { tl: 1.05, tc: 0.1, hp: 0.1, gh: -0.6, gc: -0.8 }),
-    crouch: pose(-12, 16.6, 6.5, 13, 14.5, 25.5, { tl: -0.1, tc: 0.13, gc: -0.5 }),
-    call: pose(-12, 19, 7.5, 19.8, 12.5, 35.5, { tl: 0.95, tc: 0.1, gh: -0.7, gc: -0.3, ear: 0.35, hp: 0.42 }),
-    rear: pose(-7.5, 14, -0.5, 27, 2.5, 42, { tl: 0.5, tc: 0.1, hp: 0.1 }),
-    /** ngay sau khi vỗ: rạp ngực, chúi đầu theo chân, mông vẫn cao */
-    pounce: pose(-11.5, 19.4, 7.5, 14, 11.5, 29, { tl: 0.85, tc: 0.1, hp: -0.12 }),
-    ball: pose(-2.5, 13.5, 2.5, 13.5, 4.5, 15.5, { gh: 3.4, gc: 3.8, tuck: 1, tl: 0.2, tc: 0.4, ear: 0.7 }),
-    /** choáng: bẹp dí trên sàn, cằm chạm đất, chân sau chổng lên */
-    flop: pose(-9.5, 9.6, 5.5, 9.4, 16.5, 13, { gh: 0.8, tl: 0, wrap: 1, ear: 0.4 }),
-    stalk: pose(-13.5, 14.2, 5.5, 11.6, 15.5, 21.5, { tl: -0.42, tc: 0.12, gc: -0.6 }),
-    sniff: pose(-12, 18.4, 8, 16, 19, 24, { tl: 0.8, tc: 0.12, gh: -0.6, hp: -0.1 }),
-    nuzzle: pose(-12, 19, 8.5, 18.6, 15.5, 31, { tl: 0.95, tc: 0.08, hp: 0.1, gh: -0.7, gc: -0.3 }),
-    bend: pose(-6.5, 12.4, 2, 20.5, 8, 35, { gh: 3.8, gc: -1, tl: 0.1, tc: 0, wrap: 1 }),
+    stand: pose(-10.5, 20.4, 8.5, 20.4, 14.5, 32.5, { tl: 0.95, tc: 0.12, ar: 0.6 }),
+    prowl: pose(-11, 20, 9, 19.6, 17.5, 29.2, { tl: 0.55, tc: 0.12 }),
+    run: pose(-11.5, 18.6, 10.5, 18, 21, 25, { tl: 0.2, tc: 0.04, ear: 0.7 }),
+    sit: pose(-6, 8.6, 2.6, 21.4, 6, 36.2, { seat: 1, wrap: 1, gh: 1.5, tl: 0, tc: 0, ar: 1.4 }),
+    loaf: pose(-8.5, 7.4, 4.5, 8.2, 11, 18.5, { tuck: 1, wrap: 1, gh: 1.5, gc: 0.8, tl: 0, seat: 0.7, ar: 1.6 }),
+    curl: pose(-8, 6.8, 5, 6.6, 9, 8.2, { tuck: 1, coil: 1, wrap: 1, gh: 1, gc: 0.6, tl: 0, seat: 0.7, ear: 0.1 }),
+    stretch: pose(-10.5, 21, 9.5, 9, 17.5, 16.6, { tl: 1.35, tc: 0.06, hp: 0.12, ff: 11, ar: -3 }),
+    crouch: pose(-9.5, 13.6, 8, 10.4, 16.5, 17.8, { tl: 0.1, tc: 0.14, ff: 4, ar: 1.2 }),
+    call: pose(-10.5, 20.2, 8, 20.8, 13, 34, { tl: 1.05, tc: 0.1, ear: 0.2, hp: 0.4 }),
+    rear: pose(-6.5, 13.4, -0.5, 25, 3, 38, { tl: 0.3, tc: 0.1, hp: 0.1, ar: -0.5 }),
+    pounce: pose(-10.5, 19.2, 8, 12, 14, 23.4, { tl: 0.95, tc: 0.1, hp: -0.12, ff: 3 }),
+    /** cuộn chuột: ngồi thẳng, hai chân trước khua luân phiên */
+    reel: pose(-5.4, 8.8, -0.8, 22, 2, 36.6, { seat: 1, wrap: 1, gh: 1.6, tl: 0, tc: 0, ar: 1 }),
+    /** choáng: nằm nghiêng, bốn chân duỗi */
+    flop: pose(-9, 7, 7.5, 7, 17, 6.2, { roll: 0.42, tl: 0, tc: 0.04, ear: 0.4, tuck: 0.4 }),
+    stalk: pose(-11, 13.4, 8, 9.4, 17.5, 15.4, { tl: -0.35, tc: 0.1, ff: 3, ear: -0.2 }),
+    sniff: pose(-10.5, 19.8, 8.5, 15.4, 18.5, 18.5, { tl: 0.8, tc: 0.12, hp: -0.25, ff: 3 }),
+    nuzzle: pose(-10.5, 20.2, 9, 19.6, 16.8, 30, { tl: 1.15, tc: 0.06, hp: 0.1, ar: 1.4 }),
+    groom: pose(-6, 8.6, 3, 20.6, 8, 32.8, { seat: 1, wrap: 1, gh: 1.5, tl: 0, tc: 0, ar: 1.6 }),
   },
 };

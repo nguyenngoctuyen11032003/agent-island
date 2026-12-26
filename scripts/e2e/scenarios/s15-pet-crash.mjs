@@ -11,7 +11,7 @@ await S.run(async () => {
     let now = before; for (let i = 0; i < 20 && now === before; i++) { await sleep(500); now = arrowHash(); }
     S.ok("đang ẩn: mũi tên đã được thay", before !== "" && now !== before, `${before} → ${now}`);
     S.app.child.kill("SIGKILL"); // chỉ tiến trình chính, như khi app sập hoặc bị tắt trong Task Manager
-    for (let i = 0; i < 16 && now !== before; i++) { await sleep(400); now = arrowHash(); }
+    for (let i = 0; i < 16 && (now !== before || !S.app.exited()); i++) { await sleep(400); now = arrowHash(); }
     S.ok("app bị giết: con trỏ cũ tự trở lại", S.app.exited() && now === before, `${now}`);
   } finally { if (arrowHash() !== before) restoreCursors(); }
 });

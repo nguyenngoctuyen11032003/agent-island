@@ -1,7 +1,7 @@
 import { DEFAULT_SYMBI, normalizeSymbi, type SymbiSettings } from "../../core/symbi/types";
 import { defineFragment } from "./types";
 
-/** Thú cưng theo chuột (Venom, mèo đen hoặc chó con), có thể giấu con trỏ Windows để chỉ còn thú cưng. Mặc định tắt. */
+/** Thú cưng theo chuột (Umbra, mèo đen hoặc chó con), có thể giấu con trỏ Windows để chỉ còn thú cưng. Mặc định tắt. */
 const symbi = defineFragment<SymbiSettings>({
   ns: "symbi",
   defaults: { ...DEFAULT_SYMBI },

@@ -1,7 +1,7 @@
 {
  "boQua": {
   "[Đđ]iện thoại|[Gg]hép đôi": "mở cổng trên mạng LAN (e2e chỉ dùng 127.0.0.1)",
-  "/ so-xuc-tu /": "chỉ hiện khi nhân vật là Venom",
+  "/ so-xuc-tu /": "chỉ hiện khi nhân vật là Umbra",
   "Quét cả ổ đĩa": "quét ổ đĩa thật của máy",
   "Chép thông báo Windows": "đọc thông báo Windows thật của máy",
   "^Giao diện / - / (?!Trình chiếu)[^/]+ / (Tên hồ sơ|Island hiển thị|Việc khẩn|Tin thường|Tóm tắt sau hồ sơ|Agent xin quyền|Âm thanh|Ẩn nội dung riêng tư) /": "chín hồ sơ còn lại dùng cùng một biểu mẫu với Trình chiếu",

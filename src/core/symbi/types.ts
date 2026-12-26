@@ -1,4 +1,4 @@
-// Thú cưng theo chuột (Venom, mèo đen, chó con): kiểu, cài đặt, bảng màu. Không phụ thuộc Electron hay DOM.
+// Thú cưng theo chuột (Umbra, mèo đen, chó con): kiểu, cài đặt, bảng màu. Không phụ thuộc Electron hay DOM.
 
 export const SYMBI_ENERGIES = ["white", "gold", "green", "blue", "violet", "red"] as const;
 export const SYMBI_SOUNDS = ["off", "subtle", "full"] as const;
@@ -30,8 +30,13 @@ export interface SymbiSettings {
 export const SYMBI_LIMITS = { size: [50, 200], tendrils: [4, 10], sleepSec: [10, 300] } as const;
 export const DEFAULT_SYMBI: SymbiSettings = { pet: false, hideCursor: false, kind: "venom", mode: "follow", size: 100, tendrils: 8, energy: "white", sound: "off", sleepSec: 30, hideFullscreen: true };
 
+/** Giấu con trỏ thì thú cưng đứng thay cho nó, nên chỉ còn một phần ba cỡ thường. */
+export const SOLO_SCALE = 1 / 3;
+/** tỉ lệ của thú cưng trên màn hình (1 = cỡ 100%) */
+export const petScale = (s: Pick<SymbiSettings, "size" | "hideCursor">): number => (s.size / 100) * (s.hideCursor ? SOLO_SCALE : 1);
+
 export type SymbiAct = "idle" | "move" | "run" | "grip" | "charge" | "scroll" | "load" | "roar" | "purr" | "dizzy" | "rest" | "sleep" | "wake";
-/** việc tự làm lúc rảnh: nhìn quanh, chải chuốt (mèo liếm chân, chó gãi tai, Venom gợn mình), vươn vai (chó: chúi mời chơi), rình rồi vồ, đánh hơi, cọ vào con trỏ, ngáp */
+/** việc tự làm lúc rảnh: nhìn quanh, chải chuốt (mèo liếm chân, chó gãi tai, Umbra gợn mình), vươn vai (chó: chúi mời chơi), rình rồi vồ, đánh hơi, cọ vào con trỏ, ngáp */
 export const SYMBI_WHIMS = ["gaze", "groom", "stretch", "stalk", "sniff", "nuzzle", "yawn"] as const;
 export type SymbiWhim = (typeof SYMBI_WHIMS)[number];
 /** giây của từng việc */
@@ -63,6 +68,7 @@ export interface SymbiFrame {
   spin: number;
   /** 0..1 khi nhấn giữ */
   charge: number;
+  /** các nút vừa bấm; thú cưng còn ở xa thì giữ lại tới khi chạy tới nơi (tối đa chừng 0,45 giây) */
   hits: SymbiButton[];
   /** giảm chuyển động */
   calm: boolean;
@@ -74,12 +80,15 @@ export interface SymbiFrame {
   gx: number; gy: number;
   /** thể lực 0..1 (chạy nhiều thì tụt, nghỉ thì hồi), gắn bó 0..1 (được vuốt ve thì tăng), cảnh giác 0..1 (bị bấm dồn thì tăng) */
   energy: number; bond: number; wary: number;
+  /** nét tâm trạng để hình thể hiện, đều 0..1: heed = đã để ý con trỏ (tai, mắt, tua hướng theo) mà thân chưa đi; huff = vừa bị chọc giận, đang quay đi;
+   *  glee = mức vui; quiet = nép lại, yên lặng (đang gõ chữ, có menu, làm việc liên tục) */
+  heed: number; huff: number; glee: number; quiet: number;
 }
 
 export type Rgb = readonly [number, number, number];
 export const SYMBI_INK: Rgb = [6, 7, 10];
 export const SYMBI_SHEEN: Rgb = [58, 64, 80];
-/** Venom: đen tuyền, vệt bóng, viền tách nền (cùng tông với tua ở đảo thu nhỏ) */
+/** Umbra: đen tuyền, vệt bóng, viền tách nền (cùng tông với tua ở đảo thu nhỏ) */
 export const VENOM_BLACK: Rgb = [4, 4, 6];
 export const VENOM_GLOSS: Rgb = [226, 230, 238];
 export const VENOM_RIM: Rgb = [150, 156, 172];

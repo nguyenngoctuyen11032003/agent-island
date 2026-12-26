@@ -6,6 +6,21 @@
 
 ## [Chưa phát hành]
 
+### Thú cưng có xương thật, giọng thật và tính nết riêng (2026-12-26)
+
+Kiểm bằng test tự động, bảng khung hình của mọi hành động và app đã build với vị trí chuột giả lập. Âm thanh kiểm bằng phổ và số đo, chưa nghe thử trên loa.
+
+- **Dựng hình có chiều sâu:** mèo và chó được nặn bằng khối 3D nhỏ với cùng một nguồn sáng, nên nhìn từ sau, quay đầu, cuộn tròn đều đúng khối, không còn bộ phận xuyên nhau.
+- **Mèo và chó không còn trượt chân:** bàn chân chống khóa xuống đất (trước đây trượt 10–69 px mỗi bước, nay 0), đi bốn nhịp, kiệu chéo chân, phi có pha bay và lưng gập duỗi, quay đầu bằng cách xoay cả thân.
+- **Mèo mun ánh trăng** và **chó con** vẽ lại từ đầu. Khối nhớt giữ nguyên dáng quen thuộc, nay tên hiển thị là **Umbra** (cài đặt cũ giữ nguyên), miệng nhép theo tiếng.
+- **Lưỡi** của cả ba con mọc từ trong miệng và đè lên môi dưới, trước đây thò ra từ dưới môi.
+- **Tính nết riêng:** mèo để ý rồi mới đi, có lúc chỉ nhìn; chó chạy theo ngay, có khi lố; Umbra dò rồi lao, thân thì quấn quanh con trỏ. Bị bấm dồn thì giận và tránh ra; gõ chữ thì nép lại.
+- **Tiếng mèo và chó là giọng thu thật** (chỉ dùng bản thu CC0 1.0, nguồn ghi ở `THIRD_PARTY_NOTICES.md`; tiếng gừ và gầm gừ là tổng hợp), miệng nhép theo tiếng, tiếng chạm khớp hình. Umbra có tiếng nhiều lớp mới. Lúc rảnh kêu thưa hơn.
+- **Ẩn con trỏ chuột** thì thú cưng thu nhỏ còn một phần ba.
+- **Hết rung khi chạy:** cửa sổ và hình nay luôn đi cùng nhau (lệch lúc chạy từ khoảng 25 px còn 0,6 px). Máy yếu thì tự bớt lớp sáng rồi độ phân giải để giữ nhịp, máy nghẹt không còn làm thú cưng đứng hình.
+- **Toàn màn hình trên máy phóng 125% hoặc 150%** nay được nhận ra đúng (áp dụng cả cho đảo).
+- **Menu Start và Tìm kiếm:** thú cưng mờ đi khi con trỏ vào đó rồi hiện lại lúc ra, con trỏ Windows trở về bình thường. Trước đây nó được vẽ bằng hình con trỏ nên giật.
+
 ### Thú cưng có tâm trí, tự làm việc riêng (2026-12-26)
 
 Kiểm bằng test tự động, phim từng khung và app đã build với vị trí chuột giả lập. Âm thanh kiểm bằng phổ và số đo, chưa nghe thử trên loa. Chưa xem tận mắt trên màn hình thật: chấm mờ khi ẩn con trỏ, thú cưng trên menu Start.

@@ -36,7 +36,8 @@ export interface FsConfig {
 }
 
 const exeName = (s: string) => s.trim().toLowerCase().replace(/\.exe$/, "");
-const sameRect = (a: Rect, b: Rect) => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
+/** Màn hình phóng 125%, 150%: đổi qua lại giữa điểm ảnh và đơn vị thường lệch 1–2 px, vẫn là cùng một màn hình. */
+const sameRect = (a: Rect, b: Rect) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y), Math.abs(a.w - b.w), Math.abs(a.h - b.h)) <= 3;
 
 /** `island`: khung màn hình của island (pixel vật lý, cùng hệ tọa độ với monitor). Không có → mọi màn hình đều tính. */
 export function decideFullscreen(f: FgFacts | undefined | null, cfg: FsConfig, island?: Rect): boolean {

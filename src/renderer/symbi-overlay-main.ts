@@ -1,73 +1,74 @@
 import "./symbi/overlay.css";
 import { createCues } from "../core/symbi/cues";
+import { slices } from "../core/symbi/flow";
+import { createGovernor } from "../core/symbi/governor";
+import { createPulse } from "../core/symbi/pulse";
 import type { SymbiEnergy, SymbiFrame, SymbiKind, SymbiSound } from "../core/symbi/types";
 import { createPet, type Pet } from "./symbi/pets";
 import { createPlayer, createSpeed } from "./symbi/player";
-import { arrow, createDot } from "./symbi/pointer";
 
-interface Look { kind: SymbiKind; energy: SymbiEnergy; tendrils: number; scale: number; sound: SymbiSound; say: string; hide: boolean }
+interface Look { kind: SymbiKind; energy: SymbiEnergy; tendrils: number; sound: SymbiSound; say: string }
+type Shot = SymbiFrame & { wx: number; wy: number; side: number; live: boolean; hz: number; scale: number };
 const canvas = document.getElementById("symbi") as HTMLCanvasElement;
 const g = canvas.getContext("2d")!;
-const cues = createCues(), player = createPlayer(), speed = createSpeed();
-// Lúc đang cử động, nhịp vẽ lấy theo màn hình; main ngừng gửi khung (ẩn, nghỉ) thì vòng này tự dừng.
-let riding = false, looping = false, live = false, seen = 0;
-const loop = (): void => {
-  if (!live || performance.now() - seen > 300) { looping = false; return; }
+const cues = createCues(), player = createPlayer(), speed = createSpeed(), governor = createGovernor(), pulse = createPulse();
+let look: Look | null = null, pet: Pet | null = null, side = 0, dpr = 0, was: SymbiFrame | null = null;
+
+// Nhịp vẽ lấy theo màn hình: mỗi nhịp hỏi main một khung, câu trả lời tới là vẽ ngay để kịp lên hình ở nhịp kế tiếp. Main thôi trả khung (ẩn, nghỉ) thì vòng này tự dừng.
+// Vẽ trước trong khoảng giữa hai nhịp chứ không vẽ trong nhịp: ở 144 Hz nét vẽ nặng làm khung lỡ hạn, lên hình trễ một nhịp so với cửa sổ, và thú rung.
+let looping = false, live = false, asking = false, seen = 0, skip = 0, /** khung đã vẽ, đợi nhịp kế tiếp đưa lên hình */ ready: Shot | null = null, cost = 0, /** nhịp của khung trước; 0 = vừa nghỉ */ last = 0, px = NaN, py = NaN, ps = 0, /** nhịp màn hình liền trước, và từ đó tới giờ có vẽ không */ tick = 0, drew = false;
+/** khung này lên hình ở nhịp này: báo main dời cửa sổ tới đúng chỗ của nó */
+const place = (f: Shot | null): void => { if (f && (f.wx !== px || f.wy !== py || f.side !== ps)) { px = f.wx; py = f.wy; ps = f.side; void window.island.symbi.invoke("place", px, py).catch(() => {}); } };
+const loop = (t: number): void => {
+  const f = ready; ready = null;
+  if (tick > 0) pulse.feed(t - tick, drew); tick = t; drew = false;
+  if (f) { if (last > 0 && f.live && pulse.room === 1) governor.feed(t - last, cost); last = t; }
+  if (!live || performance.now() - seen > 300) { looping = false; last = tick = 0; governor.rest(); pulse.rest(); place(f); return; }
+  // đã hạ hết mức mà một khung vẫn ăn gần trọn quãng của nó: bỏ các nhịp ở giữa, chừa cho trang thở, không thì chỉ riêng việc được gọi mỗi nhịp cũng làm trang đứng
+  if (f && cost > (600 / pulse.hz(f.hz)) * governor.q.every) { place(f); skip = governor.q.every; tick = 0; setTimeout(() => requestAnimationFrame(loop), Math.min(40, cost * 0.3)); return; }
   requestAnimationFrame(loop);
-  void window.island.symbi.invoke("beat").catch(() => {});
+  // đếm nhịp cả khi còn đang đợi câu trả lời, không thì trả lời muộn chút là khung kế trễ hẳn một nhịp
+  skip++; if (asking || skip < Math.max(governor.q.every, pulse.room)) { place(f); return; }
+  skip = 0; asking = true; if (f) { px = f.wx; py = f.wy; ps = f.side; }
+  // chỗ của khung vừa lên hình đi kèm luôn trong lời hỏi, khỏi tốn thêm một tin
+  void window.island.symbi.invoke("beat", t, f?.wx, f?.wy).then((v) => { if (v) show(v as Shot); }).catch(() => {}).finally(() => { asking = false; });
 };
-let look: Look | null = null, pet: Pet | null = null, side = 0, dpr = 0;
+const show = (f: Shot): void => { live = f.live; seen = performance.now(); cost = paint(f); drew = true; ready = f; };
 
-// Cỡ canvas theo cài đặt, không theo sự kiện resize: ở màn hình 125% cửa sổ dao động ±1px mỗi lần dời, đổi cỡ canvas theo là nháy.
-const fit = (scale: number): void => {
-  const want = Math.round(300 * scale) + 2, d = Math.min(2, window.devicePixelRatio || 1);
-  if (want === side && d === dpr) return;
+// Canvas theo cạnh cửa sổ main báo kèm khung, không theo sự kiện resize: đổi cỡ canvas theo cửa sổ là nháy.
+const fit = (edge: number): void => {
+  const d = window.devicePixelRatio || 1, want = Math.ceil(edge * d - 1e-6);
+  if (!(want > 0) || want === side && d === dpr) return;
   side = want; dpr = d;
-  canvas.width = canvas.height = Math.round(side * d);
-  canvas.style.width = canvas.style.height = `${side}px`;
-};
-
-// Trên menu Start, Tìm kiếm… không cửa sổ thường nào nằm trên được: thú cưng được vẽ vào ảnh gửi đi làm hình con trỏ, kèm dấu chỉ điểm trỏ.
-// Windows chỉ nhận chắc tới 256 px: khung ôm sát từng con để ít phải thu nhỏ; mũi tên và chấm luôn đúng cỡ thật.
-const RIDE = { cat: 150, dog: 150, venom: 208 } as const, MARGIN = 20, RIDE_MS = 30;
-const slate = document.createElement("canvas"), sg = slate.getContext("2d", { willReadFrequently: true })!, dot = createDot();
-let sending = false, sentAt = 0, /** Windows đã nhận hình: cửa sổ mới thôi vẽ, để không lúc nào mất hình */ taken = false;
-const ride = (f: SymbiFrame, l: Look, p: Pet): void => {
-  const t = performance.now();
-  if (sending || t - sentAt < RIDE_MS) return;
-  const d = window.devicePixelRatio || 1, box = RIDE[l.kind] * l.scale, n = Math.min(256, Math.round((box * d) / 8) * 8), z = n / box, keep = Math.max(MARGIN * l.scale, (20 * d) / z);
-  // thân ở giữa ảnh, nhưng điểm trỏ luôn phải nằm trong ảnh
-  const at = (v: number, c: number) => Math.min(c - keep, Math.max(c - box + keep, v - box / 2)), hx = Math.round((f.cx - at(f.x, f.cx)) * z), hy = Math.round((f.cy - at(f.y - 6 * l.scale, f.cy)) * z);
-  if (slate.width !== n) slate.width = slate.height = n;
-  sg.setTransform(1, 0, 0, 1, 0, 0); sg.clearRect(0, 0, n, n);
-  sg.setTransform(z, 0, 0, z, hx - f.cx * z, hy - f.cy * z);
-  p.draw(sg, { energy: l.energy, scale: l.scale, say: l.say });
-  sg.setTransform(d, 0, 0, d, hx - f.cx * d, hy - f.cy * d);
-  if (l.hide) dot(sg, f, l.scale, (t - sentAt) / 1000); else arrow(sg, f.cx, f.cy);
-  const src = new Uint32Array(sg.getImageData(0, 0, n, n).data.buffer), out = new Uint32Array(n * n);
-  // RGBA từ trên xuống → BGRA từ dưới lên
-  for (let y = 0; y < n; y++) for (let x = 0, a = y * n, b = (n - 1 - y) * n; x < n; x++) { const v = src[a + x]!; out[b + x] = (v & 0xff00ff00) | ((v & 0xff) << 16) | ((v >>> 16) & 0xff); }
-  sending = true; sentAt = t;
-  void window.island.symbi.invoke("ride", n, hx, hy, new Uint8Array(out.buffer)).then(() => { if (!taken && riding) { taken = true; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, canvas.width, canvas.height); } }).catch(() => {}).finally(() => { sending = false; });
+  canvas.width = canvas.height = side;
+  canvas.style.width = canvas.style.height = `${side / d}px`;
 };
 
 window.island.symbi.on("look", (l: Look) => {
   look = l;
-  if (pet?.kind !== l.kind) pet = createPet(l.kind, l.tendrils); else pet.tendrils(l.tendrils);
-  fit(l.scale); player.warm(l.kind, l.sound);
+  if (pet?.kind !== l.kind) { pet = createPet(l.kind, l.tendrils); was = null; } else pet.tendrils(l.tendrils);
+  player.warm(l.kind, l.sound);
 });
-window.island.symbi.on("frame", (f: SymbiFrame & { wx: number; wy: number; live: boolean; ride: boolean }) => {
-  if (!look || !pet) return;
-  fit(look.scale);
-  pet.step(f, look.scale);
+/** vẽ một khung, trả về số ms đã dùng */
+function paint(f: Shot): number {
+  const from = performance.now(); if (!look || !pet) return 0;
+  fit(f.side); governor.screen(pulse.hz(f.hz));
+  // vừa vắng mặt rồi hiện lại ở chỗ khác: thân mới, không kéo lê tay chân từ chỗ cũ
+  if (was && was.life <= 0 && f.life > 0) { pet = createPet(look.kind, look.tendrils); was = null; }
+  for (const s of slices(was, f)) pet.step(s, f.scale);
+  was = f;
+  // gốc tọa độ màn hình trong canvas: số nguyên điểm ảnh thật, để hình dựng sẵn không bị nhòe
+  const tx = -Math.round(f.wx * dpr), ty = -Math.round(f.wy * dpr);
   g.setTransform(1, 0, 0, 1, 0, 0);
-  g.clearRect(0, 0, canvas.width, canvas.height);
-  g.setTransform(dpr, 0, 0, dpr, -f.wx * dpr, -f.wy * dpr);
-  riding = f.ride; if (!riding) taken = false;
-  if (!taken) pet.draw(g, { energy: look.energy, scale: look.scale, say: look.say });
-  if (riding) ride(f, look, pet);
-  for (const v of cues(f, look.sound, performance.now())) player.play(look.kind, v, look.sound);
+  g.clearRect(0, 0, side, side);
+  g.setTransform(dpr, 0, 0, dpr, tx, ty);
+  pet.draw(g, { energy: look.energy, scale: f.scale, say: look.say, dpr, detail: governor.q.detail, res: governor.q.res });
+  const cost = performance.now() - from;
+  for (const v of cues(f, look.sound, performance.now())) pet.hear(v, player.play(look.kind, v, look.sound));
   player.glide(look.kind, speed(f.cx, f.cy, f.dt), look.sound);
-  live = f.live; seen = performance.now();
-  if (live && !looping) { looping = true; requestAnimationFrame(loop); }
-});
+  // cho công cụ đo và kịch bản e2e: khung nào vừa vẽ, gốc tọa độ ở đâu, mức chất lượng nào
+  window.dispatchEvent(new CustomEvent("symbi:drawn", { detail: { f, k: dpr, tx, ty, cost, q: governor.q, level: governor.level } }));
+  return cost;
+}
+// khung do hẹn giờ của main gửi: đang nghỉ, mới bật, hoặc màn hình tạm ngừng báo nhịp
+window.island.symbi.on("frame", (f: Shot) => { show(f); if (!looping) { looping = true; skip = governor.q.every; requestAnimationFrame(loop); } });
