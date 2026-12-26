@@ -96,8 +96,8 @@ Trên Windows, Codex chạy hook qua PowerShell. Hook ghi vào `hooks.json` có 
 
 **Thú cưng theo chuột.** Bật ở Cài đặt › Giao diện › Thú cưng và con trỏ (mặc định tắt). Có ba con, mỗi con một tính:
 
-- **Mèo đen** độc lập, tò mò: để ý trước rồi mới đi, có lúc chỉ ngồi nhìn theo; rình rồi vồ; bị bấm dồn thì cụp tai và bỏ ra xa.
-- **Chó con** nồng nhiệt: chạy theo ngay, có khi lố rồi quay lại; vẫy đuôi theo mức vui; cúi mời chơi.
+- **Mèo đen** lanh lẹ, điềm tĩnh: chuột đi là đi theo, tới nơi thì ngồi xuống cạnh con trỏ; bấm chuột thì vỗ vào điểm bấm; hay chải chuốt, rình rồi vồ; bị bấm dồn thì cụp tai và bỏ ra xa.
+- **Chó con** nồng nhiệt: thấy là chạy theo, vẫy đuôi theo mức vui, thè lưỡi, cúi mời chơi; bấm chuột cũng vỗ như mèo; giận chóng quên.
 - **Umbra** là khối nhớt đen biết săn mồi: dò bằng tua rồi mới lao tới, thân thì quấn quanh con trỏ, ngủ thì tan thành vũng.
 
 Thú cưng không bao giờ chặn cú bấm. Khi bạn gõ chữ nó nép lại và im tiếng. Chỉnh được cỡ 50–200%, màu mắt, số tua, chỗ đứng (theo chuột hoặc nằm góc) và tiếng (tắt, nhỏ, đầy đủ; mặc định tắt). Bật **Thu nhỏ con trỏ chuột** thì con trỏ Windows còn một phần ba, giữ đúng màu, hình và điểm bấm của bộ con trỏ bạn đang chọn, còn thú cưng không đổi cỡ; tắt công tắc, tắt thú cưng, thoát app hay app sập đều trả lại con trỏ cũ. Ứng dụng tự vẽ con trỏ riêng (một số game, phần mềm vẽ) thì vẫn hiện con trỏ của nó. Khi con trỏ vào menu Start hay ô Tìm kiếm, thú cưng mờ đi; ra khỏi đó thì nó trở lại (thú cưng đang nằm góc thì ở yên).

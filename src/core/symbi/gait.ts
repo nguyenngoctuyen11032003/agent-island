@@ -53,7 +53,7 @@ export function createGait(spec: GaitSpec): Gait {
           const ex = f.x - hx, ez = f.z - hz, err = Math.hypot(ex, ez) / s; f.rx = ex; f.rz = ez; f.h = 0;
           if (g.moving) {
             const p = frac(g.phase - off(i)), behind = -(ex * dx + ez * dz) / s;
-            if ((p >= g.duty && p < g.duty + (1 - g.duty) * 0.55 && behind > -E * 0.2) || behind > E / 2 + 5 || err > spec.reach * 0.8) lift(f, i, p >= g.duty ? (1 - p) / g.rate : 0.4 * (1 - g.duty) / g.rate + 0.05, raise, dx * E / 2 * s, dz * E / 2 * s, (230 + v * 0.8) * s, lerp(0.1, 0.06, Math.min(1, v / 420)));
+            if ((p >= g.duty && p < g.duty + (1 - g.duty) * 0.55 && behind > -E * 0.2) || behind > E / 2 + 5 || err > spec.reach * 0.8) lift(f, i, p >= g.duty ? (1 - p) / g.rate : 0.4 * (1 - g.duty) / g.rate + 0.05, raise, dx * E / 2 * s, dz * E / 2 * s, (230 + v * 0.8) * s, lerp(0.1, 0.075, Math.min(1, v / 420)));
           } else if (err > (swinging ? 5 : 2.6) && err > by) { by = err; worst = i; }
         }
         if (!f.down) {
