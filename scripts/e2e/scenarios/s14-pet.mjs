@@ -61,12 +61,14 @@ await S.run(async () => {
   await set({ size: 100 });
   await sleep(10_500); for (let i = 0; i < 30 && (await o.eval("__f.act")) !== "sleep"; i++) await sleep(1000);
   await sleep(1000);
-  const slept = JSON.parse(await o.eval("JSON.stringify(__f)")), at0 = await o.eval("globalThis.__acts = [], window.island.symbi.on('frame', (f) => __acts.push(f.act + (f.live ? '*' : ''))), __t.length = 0, true"), r1 = await cpu(4000), frames = await o.eval("__t.length"), more = [r1];
-  // lúc mới ngủ tiến trình chính còn một đợt việc chừng 8 giây: đo tới khi yên, tối đa 5 khoảng
-  while (Math.min(...more) - base >= 9 && more.length < 5) more.push(await cpu(4000));
-  const rest = Math.min(...more);
+  const slept = JSON.parse(await o.eval("JSON.stringify(__f)"));
+  await o.eval("globalThis.__acts = [], window.island.symbi.on('frame', (f) => __acts.push(f.act)), true");
+  // lúc mới ngủ tiến trình chính còn một đợt việc chừng 8 giây, và chuột thật của người dùng có thể đánh thức: chỉ tính khoảng ngủ trọn, tối đa 12 khoảng
+  const more = []; let frames = 0, woken = 0;
+  for (let i = 0; i < 12 && !(more.length && Math.min(...more) - base < 9); i++) { await o.eval("__acts.length = 0, true"); const v = await cpu(4000), a = JSON.parse(await o.eval("JSON.stringify(__acts)")); if (a.every((x) => x === "sleep")) { more.push(v); frames = a.length; } else woken++; }
+  const rest = more.length ? Math.min(...more) : 999;
   S.ok("nghỉ đủ lâu thì ngủ", slept.act === "sleep", slept.act); await shot("ngủ");
-  S.info("CPU khi ngủ", `${rest.toFixed(1)}% một lõi (nền ${base.toFixed(1)}%), ${frames} khung/4 s, ${await o.eval("[...new Set(__acts)].join(' ')")}`);
+  S.info("CPU khi ngủ", `${rest.toFixed(1)}% một lõi (nền ${base.toFixed(1)}%), ${frames} khung/4 s, ${more.length} khoảng ngủ trọn, ${woken} khoảng bị đánh thức`);
   S.ok("ngủ: gần như không tốn thêm CPU", rest - base < 9, `${(rest - base).toFixed(1)}%`);
   await m.eval("__p = { x: __p.x + 120, y: __p.y }, true"); await sleep(250);
   S.ok("chuột động đậy: tỉnh dậy ngay", (await o.eval("__f.act")) !== "sleep", await o.eval("__f.act"));
