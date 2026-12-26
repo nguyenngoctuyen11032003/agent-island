@@ -6,9 +6,10 @@ import type { SymbiLook, SymbiShot, SymbiWin } from "./controller";
 
 /** đợi trang vẽ khung đầu rồi mới cho hiện, không thì lóe một ô trắng */
 const REVEAL_MS = 120;
+const RAISE_MS = 250;
 
 export function createSymbiWindow(o: { url: string; preload: string; size: number }): SymbiWin {
-  let loaded = false, wanted = false, look: SymbiLook | null = null, last: SymbiShot | null = null, reveal: ReturnType<typeof setTimeout> | null = null;
+  let loaded = false, wanted = false, look: SymbiLook | null = null, last: SymbiShot | null = null, reveal: ReturnType<typeof setTimeout> | null = null, raised = 0;
   const w = new BrowserWindow({
     width: o.size, height: o.size, show: false, frame: false, transparent: true, resizable: false, movable: false, minimizable: false, maximizable: false, skipTaskbar: true, alwaysOnTop: true, fullscreenable: false,
     hasShadow: false, focusable: false, backgroundColor: "#00000000", title: "Agent Island — Pet overlay", webPreferences: secureWebPreferences({ preload: o.preload, backgroundThrottling: false }),
@@ -35,6 +36,10 @@ export function createSymbiWindow(o: { url: string; preload: string; size: numbe
     hide: () => { wanted = false; cancel(); if (!w.isDestroyed()) { w.setOpacity(0); w.hide(); } },
     bounds: (b) => { if (!w.isDestroyed()) w.setBounds(b); },
     look: (l) => { look = l; send("symbi:look", l); },
-    frame: (f) => { last = f; send("symbi:frame", f); },
+    frame: (f) => {
+      // thanh tác vụ, cửa sổ luôn trên cùng khác vừa được bấm thì nhảy lên trước: giành lại chỗ
+      if (wanted && !w.isDestroyed() && performance.now() - raised > RAISE_MS) { raised = performance.now(); w.moveTop(); }
+      last = f; send("symbi:frame", f);
+    },
   };
 }

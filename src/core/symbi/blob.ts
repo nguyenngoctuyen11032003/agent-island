@@ -2,6 +2,8 @@
 // Giá mỗi khung không đổi theo cỡ thú cưng vì ô lưới tính theo đơn vị thân. Thuần, không cấp phát sau khi tạo.
 
 const FAR = 1e3;
+/** bỏ một đỉnh khi nó lệch khỏi dây cung ít hơn ngần này ô, tối đa ngần này đỉnh liền nhau */
+const FLAT = 0.07, SKIP = 5;
 
 export class Blob {
   private readonly d: Float32Array;
@@ -9,21 +11,33 @@ export class Blob {
   private readonly ex: Float32Array;
   private readonly ey: Float32Array;
   private readonly starts: Int32Array;
+  private readonly loop: Int32Array;
   private x0 = 0;
   private y0 = 0;
   private h = 1;
+  /** vùng ô đã có hình: chỉ dọn và quét trong đó */
+  private i0 = 0;
+  private i1 = -1;
+  private j0 = 0;
+  private j1 = -1;
   constructor(private readonly n: number) {
-    this.d = new Float32Array(n * n); this.next = new Int32Array(n * n * 2); this.ex = new Float32Array(n * n * 2); this.ey = new Float32Array(n * n * 2); this.starts = new Int32Array(n * n * 2);
+    this.d = new Float32Array(n * n); this.next = new Int32Array(n * n * 2); this.ex = new Float32Array(n * n * 2); this.ey = new Float32Array(n * n * 2); this.starts = new Int32Array(n * n * 2); this.loop = new Int32Array(n * n * 2); this.d.fill(FAR);
   }
 
   /** bắt đầu hình mới: tâm lưới và cạnh một ô */
-  begin(cx: number, cy: number, step: number): void { this.h = step; this.x0 = cx - (step * (this.n - 1)) / 2; this.y0 = cy - (step * (this.n - 1)) / 2; this.d.fill(FAR); }
+  begin(cx: number, cy: number, step: number): void { this.h = step; this.x0 = cx - (step * (this.n - 1)) / 2; this.y0 = cy - (step * (this.n - 1)) / 2; 
+    const { n, d } = this;
+    if (this.i1 >= this.i0) for (let j = this.j0; j <= this.j1; j++) d.fill(FAR, j * n + this.i0, j * n + this.i1 + 1);
+    this.i0 = this.j0 = n; this.i1 = this.j1 = -1;
+  }
 
   /** viên thuốc thuôn từ (a, ra) tới (b, rb); k: bề rộng vùng chảy mềm vào phần đã có */
   add(ax: number, ay: number, ra: number, bx: number, by: number, rb: number, k: number): void {
     const { n, h, x0, y0, d } = this, m = k + 2 * h;
     const i0 = Math.max(0, Math.floor((Math.min(ax - ra, bx - rb) - m - x0) / h)), i1 = Math.min(n - 1, Math.ceil((Math.max(ax + ra, bx + rb) + m - x0) / h));
     const j0 = Math.max(0, Math.floor((Math.min(ay - ra, by - rb) - m - y0) / h)), j1 = Math.min(n - 1, Math.ceil((Math.max(ay + ra, by + rb) + m - y0) / h));
+    if (i0 > i1 || j0 > j1) return;
+    if (i0 < this.i0) this.i0 = i0; if (i1 > this.i1) this.i1 = i1; if (j0 < this.j0) this.j0 = j0; if (j1 > this.j1) this.j1 = j1;
     const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1e-6, dr = rb - ra;
     for (let j = j0; j <= j1; j++) {
       const py = y0 + j * h - ay;
@@ -40,13 +54,15 @@ export class Blob {
 
   /** đi quanh từng đường viền kín; gọi move ở điểm đầu, line ở các điểm sau, close khi khép */
   trace(move: (x: number, y: number) => void, curve: (cx: number, cy: number, x: number, y: number) => void, close: () => void): void {
-    const { n, h, x0, y0, d, next, ex, ey, starts } = this;
-    next.fill(-1);
+    const { n, h, x0, y0, d, next, ex, ey, starts, loop } = this;
+    if (this.i1 < this.i0) return;
+    const li = Math.max(0, this.i0 - 1), hi = Math.min(n - 2, this.i1), lj = Math.max(0, this.j0 - 1), hj = Math.min(n - 2, this.j1);
+    for (let j = lj; j <= hj + 1; j++) next.fill(-1, 2 * (j * n + li), 2 * (j * n + hi + 2));
     // mép lưới luôn là khoảng trống: phần tràn ra ngoài bị cắt gọn, đường viền vẫn kín
     for (let i = 0; i < n; i++) { d[i] = FAR; d[(n - 1) * n + i] = FAR; d[i * n] = FAR; d[i * n + n - 1] = FAR; }
     let count = 0;
     const link = (a: number, b: number): void => { next[a] = b; starts[count++] = a; };
-    for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
+    for (let j = lj; j <= hj; j++) for (let i = li; i <= hi; i++) {
       const o = j * n + i, a = d[o]!, b = d[o + 1]!, c = d[o + n + 1]!, e = d[o + n]!;
       const m = (a < 0 ? 1 : 0) | (b < 0 ? 2 : 0) | (c < 0 ? 4 : 0) | (e < 0 ? 8 : 0);
       if (m === 0 || m === 15) continue;
@@ -66,17 +82,21 @@ export class Blob {
     for (let q = 0; q < count; q++) {
       const s = starts[q]!;
       if (next[s] === -1) continue;
-      let p = s, to = next[s]!;
-      next[s] = -1;
-      const mx = (ex[p]! + ex[to]!) / 2, my = (ey[p]! + ey[to]!) / 2;
-      move(mx, my);
-      p = to;
-      while (p !== -1 && next[p] !== -1) {
-        to = next[p]!; next[p] = -1;
-        curve(ex[p]!, ey[p]!, (ex[p]! + ex[to]!) / 2, (ey[p]! + ey[to]!) / 2);
-        p = to;
+      // gom một vòng, bỏ các đỉnh gần như thẳng hàng: đường viền nhẹ đi nhiều lần cho phần tô mà mắt không thấy khác
+      let m = 0, p = s, shut = false;
+      while (p !== -1) { const to = next[p]!; if (to === -1) { shut = p === s; break; } next[p] = -1; loop[m++] = p; p = to; }
+      if (!shut || m < 3) continue;
+      let k = 0;
+      for (let i = 0, last = loop[m - 1]!, from = 0; i < m; i++) {
+        const c = loop[i]!, e = loop[(i + 1) % m]!, dx = ex[e]! - ex[last]!, dy = ey[e]! - ey[last]!, l = Math.hypot(dx, dy) || 1;
+        let flat = i - from < SKIP && l < SKIP * h;
+        for (let j = from; flat && j <= i; j++) { const o = loop[j]!; if (Math.abs((ex[o]! - ex[last]!) * dy - (ey[o]! - ey[last]!) * dx) > FLAT * h * l) flat = false; }
+        if (flat && m - i > 3) continue;
+        loop[k++] = c; last = c; from = i + 1;
       }
-      if (p === s) curve(ex[p]!, ey[p]!, mx, my);
+      const z = loop[k - 1]!, o = loop[0]!; let mx = (ex[z]! + ex[o]!) / 2, my = (ey[z]! + ey[o]!) / 2;
+      move(mx, my);
+      for (let i = 0; i < k; i++) { const c = loop[i]!, e = loop[(i + 1) % k]!; mx = (ex[c]! + ex[e]!) / 2; my = (ey[c]! + ey[e]!) / 2; curve(ex[c]!, ey[c]!, mx, my); }
       close();
     }
   }

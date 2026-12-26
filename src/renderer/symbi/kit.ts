@@ -15,6 +15,17 @@ export function shadow(g: C2, x: number, y: number, r: number, wide: number, a: 
   g.fillStyle = sh; g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fill(); g.restore();
 }
 
+/** bóng nhãn dán: vệt tiếp đất dưới thân và một vệt dài ngả sang phải (đèn ở phía trên bên trái); high: thân đang nhấc khỏi đất chừng nào */
+export function castShadow(g: C2, x: number, y: number, half: number, s: number, high: number, a: number): void {
+  const k = a / (1 + high * 0.05);
+  for (let i = 0; i < 2; i++) {
+    const r = i ? half * 0.9 + 13 * s : half + 5 * s, q = i ? k * 0.55 : k;
+    g.save(); g.translate(x + (i ? half * 0.75 + 10 * s : 3 * s) + high * 0.5, y + (i ? 0.6 : 1) * s); g.scale(1, i ? 0.17 : 0.26);
+    const m = g.createRadialGradient(0, 0, 0, 0, 0, r); m.addColorStop(0, css(SYMBI_INK, q)); m.addColorStop(0.55, css(SYMBI_INK, q * 0.55)); m.addColorStop(1, css(SYMBI_INK, 0));
+    g.fillStyle = m; g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fill(); g.restore();
+  }
+}
+
 /** đường viền liền khối của blob */
 export function outline(b: Blob): Path2D {
   const p = new Path2D();
@@ -35,6 +46,21 @@ export function ribbon(px: Float32Array, py: Float32Array, from: number, to: num
   for (let i = 1; i < n - 1; i++) p.quadraticCurveTo(lx[i]!, ly[i]!, (lx[i]! + lx[i + 1]!) / 2, (ly[i]! + ly[i + 1]!) / 2);
   p.lineTo(lx[n - 1]!, ly[n - 1]!); p.lineTo(rx[n - 1]!, ry[n - 1]!);
   for (let i = n - 2; i > 0; i--) p.quadraticCurveTo(rx[i]!, ry[i]!, (rx[i]! + rx[i - 1]!) / 2, (ry[i]! + ry[i - 1]!) / 2);
+  p.lineTo(rx[0]!, ry[0]!); p.closePath();
+  return p;
+}
+
+/** dải thuôn đầu tròn (đuôi): như ribbon nhưng ngọn bo tròn, gốc phẳng để chìm vào thân */
+export function taper(px: Float32Array, py: Float32Array, ra: number, rb: number): Path2D {
+  const p = new Path2D(), n = px.length, z = n - 1;
+  for (let i = 0; i < n; i++) {
+    const a = i ? i - 1 : 0, b = i < z ? i + 1 : z, dx = px[b]! - px[a]!, dy = py[b]! - py[a]!, l = Math.hypot(dx, dy) || 1, h = ra + (rb - ra) * (i / z);
+    lx[i] = px[i]! - (dy / l) * h; ly[i] = py[i]! + (dx / l) * h; rx[i] = px[i]! + (dy / l) * h; ry[i] = py[i]! - (dx / l) * h;
+  }
+  p.moveTo(lx[0]!, ly[0]!);
+  for (let i = 1; i < z; i++) p.quadraticCurveTo(lx[i]!, ly[i]!, (lx[i]! + lx[i + 1]!) / 2, (ly[i]! + ly[i + 1]!) / 2);
+  const q = Math.atan2(ly[z]! - py[z]!, lx[z]! - px[z]!); p.arc(px[z]!, py[z]!, rb, q, q - Math.PI, true);
+  for (let i = z - 1; i > 0; i--) p.quadraticCurveTo(rx[i]!, ry[i]!, (rx[i]! + rx[i - 1]!) / 2, (ry[i]! + ry[i - 1]!) / 2);
   p.lineTo(rx[0]!, ry[0]!); p.closePath();
   return p;
 }

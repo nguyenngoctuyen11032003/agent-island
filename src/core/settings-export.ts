@@ -191,7 +191,7 @@ export const FEATURE_EXPORT: Readonly<Record<string, readonly string[]>> = {
   startup: ["delaySec"],
   sound: ["volume", "need", "done", "error", "stopped", "limit", "reminder", "repeatNeed", "awayRecap", "doneMinSec"],
   priv: ["otpTtlMin", "maskOnShare"],
-  symbi: ["cursor", "pet", "kind", "mode", "size", "tendrils", "energy", "sound", "sleepSec", "hideFullscreen"],
+  symbi: ["pet", "hideCursor", "kind", "mode", "size", "tendrils", "energy", "sound", "sleepSec", "hideFullscreen"],
   ui: ["textScale", "scheme", "bubbles", "venom", "urgentSound", "haptics", "hotzone.widthPx", "hotzone.heightPx", "hotzone.delayMs",
     "gestures.touchpad", "gestures.wheelVolume", "gestures.touch", "focusHotkey",
     "placement.align", "placement.offsetY", "placement.offsetX", "placement.avoidNotch", "placement.pushWindows"],

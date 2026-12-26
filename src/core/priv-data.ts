@@ -51,6 +51,8 @@ const R = (id: string, match: RegExp, kind: PrivDataKind, o: Partial<Omit<DataRu
  * tệp chưa có luật vẫn được kiểm kê, XÓA khi "Xóa toàn bộ", nhưng KHÔNG bao giờ xuất.
  */
 export const DATA_RULES: readonly DataRule[] = [
+  // Dấu "đang giấu con trỏ chuột": giữ lại khi xóa dữ liệu để lần mở sau còn biết mà trả con trỏ
+  R("symbi-cursor", /^symbi-cursor\.on$/, "other", { export: "none", skip: "technical", keep: true }),
   // ── Bí mật: không xuất ──
   R("hook-token", /^token$/, "secrets", { secret: true, export: "none", skip: "secret" }),
   R("assistant-secret", /^secrets\.json$/, "secrets", { secret: true, export: "none", skip: "encrypted" }),

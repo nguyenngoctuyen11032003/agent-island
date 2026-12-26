@@ -1,63 +1,150 @@
-import { GLIDE, glideAmount, renderVoice, VOICE_RATE, VOICES, type Voice } from "../../core/symbi/voice";
+import { GLIDE, GLIDE_SPEED, glideAmount, voiceSteps, VOICE_FULL_ONLY, VOICE_RATE, VOICE_VARIANTS, VOICES, windSteps, type Cue, type Voice } from "../../core/symbi/voice";
 import type { SymbiKind, SymbiSound } from "../../core/symbi/types";
 
-/** Phát tiếng thú cưng bằng WebAudio, ưu tiên không trễ: mẫu tính sẵn từ lúc chọn nhân vật, thiết bị âm thanh thức dậy ngay khi chuột
- *  nhúc nhích, còn tiếng vuốt là một luồng gió chạy liên tục mà độ to và cao độ bám theo tốc độ chuột từng khung. */
+/** Phát tiếng thú cưng bằng WebAudio, ưu tiên không trễ: mẫu tính sẵn từng lát lúc máy rảnh nên không khựng hình, thiết bị âm thanh thức dậy
+ *  ngay khi chuột nhúc nhích, còn tiếng vuốt là một luồng gió chạy liên tục mà độ to và cao độ bám theo tốc độ chuột từng khung. */
 const LEVEL: Record<SymbiSound, number> = { off: 0, subtle: 0.42, full: 0.95 };
-const MAX_LIVE = 6, VARIANTS = 3;
+const MAX_LIVE = 6;
 /** im lâu chừng này thì trả thiết bị âm thanh */
 const REST_MS = 20_000;
+/** mỗi lần chỉ tính chừng này ms rồi nhường khung hình; tiếng đang chờ phát thì được hơn chút */
+const SLICE_MS = 2, IDLE_MS = 4, RUSH_MS = 5, BUSY_MS = 0.8;
+/** Tiếng chưa kịp tính mà quá chừng này ms thì bỏ: thà im còn hơn kêu trễ. Tiếng dài thì chờ được lâu hơn, và khi vào muộn sẽ vào đúng
+ *  đoạn đang diễn ra (bỏ phần đã qua) nên vẫn khớp với hình. */
+const LATE_MS = 90, LONG_MS = 600, LONG: ReadonlySet<Voice> = new Set<Voice>(["content", "daze", "rest", "wake", "charge", "groom", "stretch", "sniff", "nuzzle", "yawn", "tired"]);
+/** tiếng nền lùi xuống khi có giọng chính */
+const LEAD: ReadonlySet<Voice> = new Set<Voice>(["call", "daze", "huff"]);
+/** Đầu ra chung: dưới 0,7 giữ nguyên, trên đó uốn mềm và không bao giờ quá 1, nên vài tiếng chồng nhau không vỡ. Không thêm độ trễ. */
+function soften(c: AudioContext): AudioNode {
+  const pre = c.createGain(), bow = c.createWaveShaper(), n = 1025, curve = new Float32Array(n);
+  for (let i = 0; i < n; i++) { const x = ((i / (n - 1)) * 2 - 1) * 2, a = Math.abs(x); curve[i] = a < 0.7 ? x : Math.sign(x) * (0.7 + 0.28 * Math.tanh((a - 0.7) / 0.28)); }
+  pre.gain.value = 0.5; bow.curve = curve; pre.connect(bow).connect(c.destination); return pre;
+}
+/** giây để tắt dần khi bị cắt: tiếng dài và êm thì tắt chậm */
+const FADE: Partial<Record<Voice, number>> = { content: 0.1, rest: 0.14, nuzzle: 0.1, tired: 0.1, groom: 0.06 };
 
-interface Wind { kind: SymbiKind; src: AudioBufferSourceNode; band: BiquadFilterNode; gain: GainNode }
+interface Wind { kind: SymbiKind; src: AudioBufferSourceNode; band: BiquadFilterNode; top: BiquadFilterNode; gain: GainNode; at: number; tire: number }
+interface Live { voice: Voice; src: AudioBufferSourceNode; gain: GainNode; level: number; dying: boolean }
+interface Job { key: string; make: () => Generator<void, Float32Array, void>; run: Generator<void, Float32Array, void> | null; then: (() => void) | null; until: number }
 
 export function createPlayer() {
-  let ctx: AudioContext | null = null, live = 0, turn = 0, sleep: ReturnType<typeof setTimeout> | null = null, wind: Wind | null = null, dead = false, warming = "", armed = 0;
-  const cache = new Map<string, AudioBuffer>();
+  let ctx: AudioContext | null = null, out: AudioNode | null = null, sleep: ReturnType<typeof setTimeout> | null = null, armed = 0, wind: Wind | null = null, dead = false, opening = false, warmed = "", jobs: Job[] = [], ticking = false, spare = 0;
+  const cache = new Map<string, AudioBuffer>(), spoken = new Map<string, number>();
+  let live: Live[] = [];
 
-  /** mở (hoặc đánh thức) thiết bị âm thanh; tự nghỉ khi im đủ lâu */
-  function wake(): AudioContext {
-    ctx ??= new AudioContext({ latencyHint: "interactive" });
+  /** Mở thiết bị âm thanh lần đầu. Dựng thẳng AudioContext có thể đứng hình 60–350 ms vì phải đợi Windows trả lời, nên hỏi thiết bị ở nền
+   *  trước cho dịch vụ âm thanh thức dậy, dựng với đầu ra câm (còn 5–7 ms, đúng một lần) rồi mới nối sang loa, cũng ở nền. */
+  function open(): void {
+    if (opening || dead) return; opening = true;
+    const use = (c: AudioContext): void => { if (dead) { void c.close().catch(() => {}); return; } ctx = c; out = soften(c); arm(performance.now()); if (c.state === "suspended") void c.resume(); };
+    let gone = false;
+    const go = (): void => {
+      if (gone || dead) return; gone = true;
+      const plain = (): void => { try { use(new AudioContext({ latencyHint: "interactive" })); } catch { /* máy không có loa */ } };
+      try {
+        const mute = new AudioContext({ latencyHint: "interactive", sinkId: { type: "none" } } as AudioContextOptions) as AudioContext & { setSinkId?: (id: string) => Promise<void> };
+        if (!mute.setSinkId) { void mute.close(); plain(); return; }
+        mute.setSinkId("").then(() => use(mute), () => { void mute.close().catch(() => {}); plain(); });
+      } catch { plain(); }
+    };
+    const ask = navigator.mediaDevices?.enumerateDevices?.(); if (!ask) { go(); return; }
+    void ask.then(go, go); setTimeout(go, 1500);
+  }
+  /** đánh thức thiết bị (chưa mở xong thì null); tự nghỉ khi im đủ lâu */
+  function wake(): AudioContext | null {
+    if (!ctx) { open(); return null; }
     if (ctx.state === "suspended") void ctx.resume();
     const now = performance.now();
-    if (now - armed > 2000 || sleep === null) { armed = now; if (sleep) clearTimeout(sleep); sleep = setTimeout(() => { sleep = null; if (live === 0) void ctx?.suspend(); }, REST_MS); }
+    if (now - armed > 2000 || sleep === null) arm(now);
     return ctx;
   }
-  function buffer(c: AudioContext, kind: SymbiKind, voice: Voice, variant: number): AudioBuffer {
-    const key = `${kind}:${voice}:${variant}`;
-    let b = cache.get(key);
-    if (!b) { const data = renderVoice(kind, voice, variant); b = c.createBuffer(1, data.length, VOICE_RATE); b.getChannelData(0).set(data); cache.set(key, b); }
-    return b;
+  function arm(now: number): void { armed = now; if (sleep) clearTimeout(sleep); sleep = setTimeout(() => { sleep = null; if (live.length) arm(performance.now()); else void ctx?.suspend(); }, REST_MS); }
+
+  const keep = (key: string, data: Float32Array): void => { const b = new AudioBuffer({ length: data.length, numberOfChannels: 1, sampleRate: VOICE_RATE }); b.getChannelData(0).set(data); cache.set(key, b); };
+  /** đang vẽ thì xin phần thừa của từng khung; không vẽ gì thì mỗi lượt xin chỉ được một lần trong 50 ms, nên làm thêm vài lát nối theo rồi xin lại */
+  const later = (rush: boolean): void => { if (rush || spare > 0 || typeof requestIdleCallback !== "function") { if (!rush) spare--; setTimeout(() => tick(), rush ? 0 : 6); } else requestIdleCallback(tick, { timeout: 40 }); };
+  /** làm tiếp phần tính sẵn trong một khoảng rất ngắn */
+  function tick(idle?: IdleDeadline): void {
+    ticking = false; if (dead) return;
+    // máy bận tới mức chờ quá hạn vẫn phải nhích đều, không thì chẳng bao giờ xong
+    if (idle) spare = idle.didTimeout ? 2 : idle.timeRemaining() > 20 ? 4 : 0;
+    // chỉ lấy phần thời gian khung hình còn thừa; máy đang bận thì nhích từng chút
+    const end = performance.now() + (jobs[0]?.then ? RUSH_MS : idle ? Math.min(IDLE_MS, Math.max(BUSY_MS, idle.timeRemaining() * 0.5)) : SLICE_MS);
+    while (jobs.length && performance.now() < end) {
+      const j = jobs[0]!;
+      if (cache.has(j.key)) { jobs.shift(); continue; }
+      j.run ??= j.make(); const r = j.run.next();
+      if (r.done) { jobs.shift(); keep(j.key, r.value); if (j.then && performance.now() < j.until) j.then(); }
+    }
+    pump();
   }
-  function blow(c: AudioContext, kind: SymbiKind): Wind {
-    if (wind?.kind === kind) return wind;
-    if (wind) { wind.src.stop(); wind.gain.disconnect(); }
-    // gió: 2 giây nhiễu hồng nối vòng êm
-    const n = 2 * c.sampleRate, b = c.createBuffer(1, n, c.sampleRate), x = b.getChannelData(0);
-    let a = 0, d = 0, e = 0; for (let i = 0; i < n; i++) { const w = Math.random() * 2 - 1; a = 0.997 * a + w * 0.03; d = 0.963 * d + w * 0.08; e = 0.57 * e + w * 0.3; x[i] = (a + d + e) * 0.8; }
-    const m = Math.floor(c.sampleRate * 0.05); for (let i = 0; i < m; i++) { const k = i / m; x[i] = x[i]! * Math.sqrt(k) + x[n - m + i]! * Math.sqrt(1 - k); }
-    const src = c.createBufferSource(), band = c.createBiquadFilter(), gain = c.createGain();
-    src.buffer = b; src.loop = true; src.loopEnd = (n - m) / c.sampleRate; band.type = "bandpass"; band.Q.value = GLIDE[kind].q; gain.gain.value = 0;
-    src.connect(band).connect(gain).connect(c.destination); src.start();
-    return (wind = { kind, src, band, gain });
+  function pump(): void { if (!ticking && !dead && jobs.length) { ticking = true; later(jobs[0]!.then !== null); } }
+
+  function fade(x: Live, tau: number): void { if (x.dying || !ctx) return; x.dying = true; const t = ctx.currentTime; x.gain.gain.cancelAndHoldAtTime(t); x.gain.gain.setTargetAtTime(0, t, tau); x.src.stop(t + tau * 7); }
+  /** tắt dần một tiếng, hoặc mọi tiếng */
+  function hush(voice?: Voice): void { for (const x of live) if (!voice || x.voice === voice) fade(x, FADE[x.voice] ?? 0.035); }
+
+  function start(kind: SymbiKind, voice: Voice, variant: number, soft: boolean, level: number, late = 0): void {
+    const c = wake(), b = cache.get(`${kind}:${voice}:${variant}`); if (!c || !b || !out || late > b.duration * 0.6) return;
+    // cùng một giọng thì tiếng mới thay tiếng cũ; đông quá thì tiếng cũ nhất nhường chỗ
+    if (voice !== "tap") hush(voice);
+    const on = live.filter((x) => !x.dying); if (on.length >= MAX_LIVE) fade(on[0]!, 0.02);
+    // tiếng nền lùi xuống nhường giọng chính, giọng dứt thì dâng lên lại
+    if (LEAD.has(voice)) for (const x of on) if (!LEAD.has(x.voice) && x.voice !== "tap") { x.gain.gain.setTargetAtTime(x.level * 0.3, c.currentTime, 0.04); x.gain.gain.setTargetAtTime(x.level, c.currentTime + b.duration * 0.85, 0.18); }
+    // mỗi lần lệch cao độ và độ to một chút: không lần nào giống hệt lần nào
+    const src = c.createBufferSource(), gain = c.createGain(), loud = level * (0.88 + Math.random() * 0.16) * (soft ? 0.55 : 1);
+    src.buffer = b; src.playbackRate.value = (0.97 + Math.random() * 0.06) * (soft ? 0.97 : 1); if (late > 0) { gain.gain.setValueAtTime(0, c.currentTime); gain.gain.linearRampToValueAtTime(loud, c.currentTime + 0.03); } else gain.gain.value = loud;
+    // kêu khẽ không chỉ nhỏ hơn mà còn tối hơn: ít hơi, ít gắt
+    if (soft) { const dim = c.createBiquadFilter(); dim.type = "lowpass"; dim.Q.value = 0; dim.frequency.value = 2400; src.connect(dim).connect(gain); } else src.connect(gain);
+    gain.connect(out); const me: Live = { voice, src, gain, level: loud, dying: false }; live.push(me);
+    src.onended = () => { live = live.filter((x) => x !== me); gain.disconnect(); };
+    src.start(0, late); spoken.set(`${kind}:${voice}`, variant);
   }
 
+  function blow(c: AudioContext, kind: SymbiKind): Wind | null {
+    if (wind?.kind === kind) return wind;
+    const b = cache.get(`${kind}:wind`); if (!b || !out) return null;
+    calmWind(c);
+    const src = c.createBufferSource(), band = c.createBiquadFilter(), top = c.createBiquadFilter(), gain = c.createGain();
+    src.buffer = b; src.loop = true; band.type = "bandpass"; band.Q.value = GLIDE[kind].q; band.frequency.value = GLIDE[kind].low; top.type = "lowpass"; top.Q.value = 0; top.frequency.value = GLIDE[kind].low * 1.7; gain.gain.value = 0;
+    src.connect(band).connect(top).connect(gain).connect(out); src.start(0, Math.random() * b.duration);
+    return (wind = { kind, src, band, top, gain, at: c.currentTime, tire: 0 });
+  }
+  function calmWind(c: AudioContext): void { if (!wind) return; const t = c.currentTime; wind.gain.gain.cancelAndHoldAtTime(t); wind.gain.gain.setTargetAtTime(0, t, 0.02); wind.src.stop(t + 0.15); wind = null; }
+
   return {
-    /** tính sẵn mọi tiếng của nhân vật lúc máy rảnh, từng tiếng một để không khựng hình */
+    /** tính sẵn mọi tiếng của nhân vật; gọi lại mỗi khung cũng được, chỉ làm khi nhân vật hoặc mức âm thanh đổi */
     warm(kind: SymbiKind, level: SymbiSound): void {
-      if (LEVEL[level] === 0 || warming === kind) return;
-      warming = kind;
-      const jobs = Array.from({ length: VARIANTS }, (_, v) => VOICES.map((x) => [x, v] as const)).flat();
-      const next = (): void => { const j = jobs.shift(); if (!j || dead || warming !== kind) return; try { buffer(wake(), kind, j[0], j[1]); } catch { return; } setTimeout(next, 24); };
-      setTimeout(next, 0);
+      const want = `${kind}:${level}`; if (warmed === want || dead) return;
+      const other = !warmed.startsWith(`${kind}:`); warmed = want; jobs = [];
+      if (other || LEVEL[level] === 0) { hush(); if (ctx) calmWind(ctx); }
+      // chỉ giữ tiếng của nhân vật đang dùng cho nhẹ bộ nhớ
+      for (const k of cache.keys()) if (LEVEL[level] === 0 || !k.startsWith(`${kind}:`)) cache.delete(k);
+      if (LEVEL[level] === 0) return;
+      const add = (voice: Voice, v: number) => { if (v < VOICE_VARIANTS[voice] && (level === "full" || !VOICE_FULL_ONLY.has(voice))) jobs.push({ key: `${kind}:${voice}:${v}`, make: () => voiceSteps(kind, voice, v), run: null, then: null, until: 0 }); };
+      // tiếng chạm chuột trước hết, rồi gió, rồi mỗi tiếng một kiểu, sau cùng mới tới các kiểu còn lại
+      for (let v = 0; v < VOICE_VARIANTS.tap; v++) add("tap", v);
+      jobs.push({ key: `${kind}:wind`, make: () => windSteps(kind), run: null, then: null, until: 0 });
+      for (let v = 0; v < 4; v++) for (const x of VOICES) if (x !== "tap") add(x, v);
+      jobs = jobs.filter((j) => !cache.has(j.key));
+      open(); pump();
     },
-    play(kind: SymbiKind, voice: Voice, level: SymbiSound): void {
-      if (LEVEL[level] === 0 || live >= MAX_LIVE) return;
+    play(kind: SymbiKind, cue: Cue, level: SymbiSound): void {
+      const [name, how] = cue.split(":") as [Voice, "soft" | "stop" | undefined];
+      if (how === "stop") { for (const j of jobs) if (j.key.startsWith(`${kind}:${name}:`)) j.then = null; hush(name); return; }
+      if (LEVEL[level] === 0) return;
       try {
-        const c = wake(), src = c.createBufferSource(), gain = c.createGain();
-        src.buffer = buffer(c, kind, voice, turn++ % VARIANTS); src.playbackRate.value = 0.97 + Math.random() * 0.06; gain.gain.value = LEVEL[level];
-        src.connect(gain).connect(c.destination); live++;
-        src.onended = () => { live = Math.max(0, live - 1); gain.disconnect(); };
-        src.start();
+        // không lặp lại kiểu vừa nghe; kiểu nào có sẵn thì dùng ngay
+        const was = spoken.get(`${kind}:${name}`) ?? -1, n = VOICE_VARIANTS[name], ready: number[] = [];
+        for (let v = 0; v < n; v++) if (cache.has(`${kind}:${name}:${v}`)) ready.push(v);
+        const fresh = ready.length > 1 ? ready.filter((v) => v !== was) : ready, soft = how === "soft";
+        if (fresh.length) { start(kind, name, fresh[Math.floor(Math.random() * fresh.length)]!, soft, LEVEL[level]); return; }
+        // chưa kịp tính: đẩy lên đầu hàng, xong trong chớp mắt thì vẫn kêu
+        if (!wake()) return;
+        const key = `${kind}:${name}:0`, i = jobs.findIndex((j) => j.key === key), j: Job = i >= 0 ? jobs.splice(i, 1)[0]! : { key, make: () => voiceSteps(kind, name, 0), run: null, then: null, until: 0 };
+        const long = LONG.has(name), from = performance.now();
+        j.then = () => { try { start(kind, name, 0, soft, LEVEL[level], long ? (performance.now() - from) / 1000 : 0); } catch { /* máy không có loa */ } }; j.until = from + (long ? LONG_MS : LATE_MS); jobs.unshift(j);
+        if (name === "tap") tick(); else pump();
       } catch { /* máy không có loa */ }
     },
     /** gọi mỗi khung với tốc độ chuột (px/giây) */
@@ -66,20 +153,27 @@ export function createPlayer() {
       try {
         // chuột vừa nhúc nhích đã đánh thức thiết bị, nên tới lúc cần tiếng là có ngay
         const c = wake(), k = glideAmount(speed);
-        if (k === 0 && !wind) return;
-        const w = blow(c, kind), g = GLIDE[kind], t = c.currentTime;
-        w.gain.gain.cancelAndHoldAtTime(t); w.gain.gain.setTargetAtTime(k * g.gain * LEVEL[level] * 0.36, t, 0.014);
+        if (!c || (k === 0 && !wind)) return;
+        const w = blow(c, kind); if (!w) return;
+        const g = GLIDE[kind], t = c.currentTime, dt = Math.min(0.1, t - w.at); w.at = t;
+        // vung liên hồi thì tai quen dần: gió lùi xuống còn gần nửa, ngơi tay lại đầy
+        w.tire += ((k > 0.08 ? 1 : 0) - w.tire) * (1 - Math.exp(-dt / (k > 0.08 ? 0.9 : 0.35)));
+        w.gain.gain.cancelAndHoldAtTime(t); w.gain.gain.setTargetAtTime(k * (1 - 0.55 * w.tire) * g.gain * LEVEL[level], t, 0.016);
         // không có khung kế tiếp (chuột dừng, thú cưng bị ẩn) thì gió tự tắt
-        w.gain.gain.setTargetAtTime(0, t + 0.045, 0.045);
-        w.band.frequency.cancelAndHoldAtTime(t); w.band.frequency.setTargetAtTime(g.low * (g.high / g.low) ** k, t, 0.02);
+        w.gain.gain.setTargetAtTime(0, t + 0.05, 0.04);
+        // vung càng nhanh gió càng sáng; phần xì chói phía trên luôn bị chặn
+        const hz = g.low * (g.high / g.low) ** k; w.band.frequency.cancelAndHoldAtTime(t); w.band.frequency.setTargetAtTime(hz, t, 0.03); w.top.frequency.cancelAndHoldAtTime(t); w.top.frequency.setTargetAtTime(hz * 1.7, t, 0.03);
       } catch { /* máy không có loa */ }
     },
-    dispose(): void { dead = true; if (sleep) clearTimeout(sleep); void ctx?.close().catch(() => {}); ctx = null; wind = null; cache.clear(); },
+    hush,
+    dispose(): void { dead = true; jobs = []; if (sleep) clearTimeout(sleep); void ctx?.close().catch(() => {}); ctx = out = null; wind = null; live = []; cache.clear(); },
   };
 }
 
-/** Tốc độ con trỏ giữa hai khung, tính từ chính vị trí chuột chứ không phải thân thú cưng (thân luôn theo sau). */
+/** Tốc độ con trỏ giữa hai khung, tính từ chính vị trí chuột chứ không phải thân thú cưng (thân luôn theo sau). Lên trong một khung, xuống
+ *  êm trong vài khung: chuột báo vị trí không đều nên tốc độ thô nhấp nháy, nghe sẽ rè. Có trần để chuột nhảy màn hình hay hất rất mạnh
+ *  thì gió vẫn tắt ngay khi tay dừng, không ngân thêm. */
 export function createSpeed(): (x: number, y: number, dt: number) => number {
   let px = NaN, py = 0, v = 0;
-  return (x, y, dt) => { const now = Number.isNaN(px) ? 0 : Math.hypot(x - px, y - py) / Math.max(dt, 0.004); px = x; py = y; v = now > v ? now : v + (now - v) * (1 - Math.exp(-28 * dt)); return v < 1 ? 0 : v; };
+  return (x, y, dt) => { const now = Number.isNaN(px) ? 0 : Math.min(GLIDE_SPEED.full * 1.3, Math.hypot(x - px, y - py) / Math.max(dt, 0.004)); px = x; py = y; v += (now - v) * (1 - Math.exp(-(now > v ? 75 : 20) * dt)); return v < 1 ? 0 : v; };
 }

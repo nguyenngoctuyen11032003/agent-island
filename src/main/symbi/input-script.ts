@@ -1,11 +1,15 @@
 /**
- * Tiến trình PowerShell nền của thú cưng và con trỏ mực (C# qua Add-Type, cùng cách với key-tap.ts; không thêm phụ thuộc native).
+ * Tiến trình PowerShell nền của thú cưng (C# qua Add-Type, cùng cách với key-tap.ts; không thêm phụ thuộc native).
  *  - Nút và con lăn chuột: Raw Input ở chế độ nền. KHÔNG dùng hook chuột, nên không bao giờ làm trễ hay kẹt con trỏ thật.
  *  - Hình con trỏ hiện tại (mũi tên / nhập chữ / đang chờ / đang ẩn) và âm lượng: hỏi thưa.
- *  - Đổi bộ con trỏ bằng SetSystemCursor: chỉ trong phiên đăng nhập này, không ghi registry. Tự trả bộ con trỏ gốc khi thoát
- *    hoặc khi app chết (stdin đóng).
+ *  - Giấu con trỏ: SetSystemCursor đổi mọi con trỏ thành một chấm mờ (Windows tự vẽ nên không trễ). Chấm hiện khi tay đang rê hoặc
+ *    thú cưng còn ở xa, tan khi dừng tay và thú cưng đã đứng vào chỗ đó. Chỉ trong phiên đăng nhập này, không ghi registry.
+ *    Tự trả con trỏ gốc khi thoát hoặc khi app chết (stdin đóng).
+ *  - Menu Start, Tìm kiếm, bảng thông báo nằm ở lớp cao hơn mọi cửa sổ thường: báo khi con trỏ tới đó, rồi nhận từng khung hình
+ *    thú cưng làm hình con trỏ (con trỏ luôn được vẽ trên tất cả).
  * Không đọc bàn phím, không đọc nội dung cửa sổ, không gửi thao tác nào ra ngoài.
- * In ra: "R" sẵn sàng; "L1/L0 R1/R0 M1/M0"; "W <nấc>"; "C a|t|w|h"; "V"; "K 1|0" (đổi con trỏ xong / đã trả lại); "E <mã>".
+ * In ra: "R" sẵn sàng; "L1/L0 R1/R0 M1/M0"; "W <nấc>"; "C a|t|w|h"; "V"; "K 1|0" (đã giấu con trỏ / đã trả lại); "A 1|0" (con trỏ ở gần cửa sổ lớp cao); "I" (đã nhận khung hình);
+ * "E <mã>".
  */
 export const INPUT_SCRIPT = String.raw`
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
@@ -13,7 +17,6 @@ export const INPUT_SCRIPT = String.raw`
 Add-Type -TypeDefinition @'
 using System;
 using System.Collections.Concurrent;
-using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
 public static class AiSymbi {
@@ -34,7 +37,12 @@ public static class AiSymbi {
   [DllImport("user32.dll")] static extern uint GetRawInputData(IntPtr raw, uint cmd, byte[] data, ref uint size, uint header);
   [DllImport("user32.dll")] static extern bool GetCursorInfo(ref CurInfo c);
   [DllImport("user32.dll")] static extern IntPtr LoadCursor(IntPtr inst, IntPtr id);
-  [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr LoadImage(IntPtr inst, string name, uint type, int cx, int cy, uint flags);
+  [DllImport("user32.dll", SetLastError = true)] static extern IntPtr CreateIconFromResourceEx(byte[] bits, uint n, bool icon, uint ver, int cx, int cy, uint flags);
+  [DllImport("user32.dll")] static extern IntPtr CopyIcon(IntPtr h);
+  [DllImport("user32.dll")] static extern bool DestroyCursor(IntPtr h);
+  [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(long p);
+  [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint f);
+  [DllImport("user32.dll")] static extern bool GetWindowBand(IntPtr h, out uint band);
   [DllImport("user32.dll", SetLastError = true)] static extern bool SetSystemCursor(IntPtr cur, uint id);
   [DllImport("user32.dll")] static extern bool SystemParametersInfo(uint a, uint b, IntPtr p, uint f);
   [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vk);
@@ -54,14 +62,17 @@ public static class AiSymbi {
     int GetChannelVolumeLevel(uint c, out float v); int GetChannelVolumeLevelScalar(uint c, out float v); int SetMute(bool m, ref Guid g); [PreserveSig] int GetMute(out bool m);
   }
 
-  static readonly uint[] Ids = { 32512, 32649, 32513, 32514, 32650, 32515, 32646, 32645, 32644, 32642, 32643, 32648, 32651 };
-  static readonly string[] Files = { "arrow.cur", "hand.cur", "text.cur", "wait.ani", "busy.ani", "cross.cur", "move.cur", "ns.cur", "we.cur", "nwse.cur", "nesw.cur", "no.cur", "help.cur" };
+  static readonly uint[] Ids = { 32512, 32649, 32513, 32514, 32650, 32515, 32646, 32645, 32644, 32642, 32643, 32648, 32651, 32516 };
   static readonly ConcurrentQueue<string> cmds = new ConcurrentQueue<string>();
   static readonly byte[] buf = new byte[256];
   static readonly bool[] down = new bool[3];
   static WndProc proc; static IntPtr win; static bool watching, cursorsOn, gone;
   static char shape = 'a'; static int tick; static IVol vol; static float lastVol = -1; static bool lastMute;
   static IntPtr hWait, hBusy, hText;
+  // chấm mờ: năm mức đậm nhạt, 0 = tan hẳn
+  static readonly IntPtr[] dots = new IntPtr[5]; static int level = -1, lastX, lastY, movedAt; static bool near, dotsOn;
+  // thú cưng đang được vẽ bằng hình con trỏ
+  static readonly uint[] Main = { 32512, 32649, 32513, 32650, 32514 }; static bool riding, above, noBand; static int away;
 
   static void Say(string s) { try { Console.Out.Write(s + "\n"); Console.Out.Flush(); } catch { Quit(); } }
   static void Restore() { if (cursorsOn) { cursorsOn = false; SystemParametersInfo(0x57, 0, IntPtr.Zero, 0); } }
@@ -72,6 +83,7 @@ public static class AiSymbi {
     uint size = (uint)buf.Length, head = (uint)(8 + 2 * IntPtr.Size);
     uint got = GetRawInputData(l, 0x10000003, buf, ref size, head);
     if (got == uint.MaxValue || got < head + 8 || BitConverter.ToInt32(buf, 0) != 0) return;
+    if (dotsOn && (BitConverter.ToInt32(buf, (int)head + 12) != 0 || BitConverter.ToInt32(buf, (int)head + 16) != 0)) Moved();
     int f = BitConverter.ToUInt16(buf, (int)head + 4);
     if (f == 0) return;
     bool swap = GetSystemMetrics(23) != 0; int a = swap ? 1 : 0, b = swap ? 0 : 1;
@@ -86,9 +98,12 @@ public static class AiSymbi {
     Button(0, (GetAsyncKeyState(swap ? 2 : 1) & 0x8000) != 0); Button(1, (GetAsyncKeyState(swap ? 1 : 2) & 0x8000) != 0); Button(2, (GetAsyncKeyState(4) & 0x8000) != 0);
     var c = new CurInfo(); c.size = Marshal.SizeOf(typeof(CurInfo));
     if (GetCursorInfo(ref c)) {
+      if (c.x != lastX || c.y != lastY) { lastX = c.x; lastY = c.y; Moved(); }
       char s = (c.flags & 1) == 0 ? 'h' : c.cur == hText ? 't' : (c.cur == hWait || c.cur == hBusy) ? 'w' : 'a';
       if (s != shape) { shape = s; Say("C " + s); }
     }
+    Above(c.x, c.y);
+    if (dotsOn && !riding) { if (!near) Level(4); else if (level > 0 && unchecked(Environment.TickCount - movedAt) > 450) Level(level - 1); }
     if (++tick % 6 == 0) Volume();
   }
   static void Volume() {
@@ -112,28 +127,91 @@ public static class AiSymbi {
     watching = on; vol = null; lastVol = -1;
     if (on) SetTimer(win, (IntPtr)1, 33, IntPtr.Zero); else KillTimer(win, (IntPtr)1);
   }
-  static void Cursors(string dir, int size) {
-    int ok = 0;
-    for (int i = 0; i < Ids.Length; i++) {
-      string p = Path.Combine(dir, Files[i]);
-      if (!File.Exists(p)) continue;
-      IntPtr h = LoadImage(IntPtr.Zero, p, 2, size, size, 0x10);
-      if (h != IntPtr.Zero && SetSystemCursor(h, Ids[i])) ok++;
+  static bool High(int x, int y) {
+    IntPtr h = WindowFromPoint(((long)y << 32) | (uint)x); uint band;
+    if (h == IntPtr.Zero) return false;
+    return GetWindowBand(GetAncestor(h, 2), out band) && band > 2;
+  }
+  /** dò cả bốn phía: thú cưng đứng cạnh con trỏ cũng bị che */
+  static void Above(int x, int y) {
+    if (noBand) return;
+    bool on;
+    try { on = High(x, y) || High(x - 80, y) || High(x + 80, y) || High(x, y - 80) || High(x, y + 40); } catch { noBand = true; return; }
+    away = on ? 0 : away + 1;
+    if (on != above && (on || away >= 3)) { above = on; Say(on ? "A 1" : "A 0"); }
+  }
+  /** một khung hình thú cưng: cạnh, điểm trỏ, điểm ảnh BGRA (base64), dòng dưới lên */
+  static void Picture(string[] p) {
+    int n, hx, hy;
+    if (p.Length == 5 && int.TryParse(p[1], out n) && int.TryParse(p[2], out hx) && int.TryParse(p[3], out hy) && n >= 32 && n <= 256 && hx >= 0 && hy >= 0 && hx < n && hy < n) {
+      byte[] px = Convert.FromBase64String(p[4]);
+      if (px.Length == n * n * 4) {
+        var b = Blank(n, hx, hy); Buffer.BlockCopy(px, 0, b, 44, px.Length);
+        IntPtr h = CreateIconFromResourceEx(b, (uint)b.Length, false, 0x30000, n, n, 0);
+        if (h != IntPtr.Zero) {
+          if (!riding) { if (dotsOn) Level(4); riding = true; if (!cursorsOn) { cursorsOn = true; Say("K 1"); } }
+          foreach (uint id in Main) { IntPtr k = CopyIcon(h); if (k != IntPtr.Zero && !SetSystemCursor(k, id)) DestroyCursor(k); }
+          DestroyCursor(h);
+        }
+      }
     }
-    // nạp hỏng thì giữ nguyên cờ: bộ đặt lần trước vẫn có thể còn trên máy
-    if (ok > 0) cursorsOn = true;
-    Say(ok > 0 ? "K 1" : "E 9");
+    Say("I");
+  }
+  static void Unride() {
+    if (!riding) return;
+    riding = false; level = -1;
+    if (dotsOn) Moved(); else { Restore(); Say("K 0"); }
+  }
+  static void Moved() { movedAt = Environment.TickCount; if (dotsOn && !riding) Level(4); }
+  /** SetSystemCursor giữ luôn ảnh được đưa vào nên mỗi lần đưa một bản sao */
+  static int Level(int l) {
+    if (l == level) return Ids.Length;
+    level = l; int ok = 0;
+    foreach (uint id in Ids) { IntPtr h = CopyIcon(dots[l]); if (h == IntPtr.Zero) continue; if (SetSystemCursor(h, id)) ok++; else DestroyCursor(h); }
+    return ok;
+  }
+  /** khung rỗng của một con trỏ 32 bit: điểm trỏ, đầu ảnh, điểm ảnh, mặt nạ.
+   *  Ảnh trong suốt hẳn thì Windows bỏ qua độ mờ mà dùng mặt nạ: để toàn 1 = không vẽ gì */
+  static byte[] Blank(int n, int hx, int hy) {
+    int mask = (n + 31) / 32 * 4 * n; var b = new byte[44 + n * n * 4 + mask];
+    BitConverter.GetBytes((ushort)hx).CopyTo(b, 0); BitConverter.GetBytes((ushort)hy).CopyTo(b, 2);
+    BitConverter.GetBytes(40).CopyTo(b, 4); BitConverter.GetBytes(n).CopyTo(b, 8); BitConverter.GetBytes(n * 2).CopyTo(b, 12); b[16] = 1; b[18] = 32;
+    for (int i = b.Length - mask; i < b.Length; i++) b[i] = 255;
+    return b;
+  }
+  /** chấm xám đường kính 16 (ô 32), mép mềm, quầng sáng mỏng để còn thấy trên nền tối */
+  static IntPtr Dot(int n, double strength) {
+    var b = Blank(n, n / 2, n / 2); double k = 32.0 / n;
+    for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) {
+      double dx = (x - n / 2) * k, dy = (n - 1 - y - n / 2) * k, d = Math.Sqrt(dx * dx + dy * dy);
+      double core = Math.Max(0, Math.Min(1, (8.4 - d) / 2.8)) * 0.52, glow = Math.Max(0, 1 - Math.Abs(d - 8.2) / 2.2) * 0.4 * (1 - core), a = core + glow;
+      if (a <= 0) continue;
+      byte v = (byte)Math.Round((58 * core + 250 * glow) / a); int o = 44 + (y * n + x) * 4;
+      b[o] = b[o + 1] = b[o + 2] = v; b[o + 3] = (byte)Math.Round(a * strength * 255);
+    }
+    return CreateIconFromResourceEx(b, (uint)b.Length, false, 0x30000, n, n, 0);
+  }
+  static void Cursors(int n) {
+    for (int i = 0; i < 5; i++) { if (dots[i] != IntPtr.Zero) DestroyCursor(dots[i]); dots[i] = Dot(n, i / 4.0); }
+    level = -1; movedAt = Environment.TickCount; dotsOn = true;
+    if (riding) return;
+    // nạp hỏng thì giữ nguyên cờ: lần đặt trước vẫn có thể còn trên máy
+    if (Level(4) > 0) { cursorsOn = true; Say("K 1"); } else { dotsOn = false; Say("E 9"); }
   }
   static void Command(string c) {
     if (c == "watch 1") Watch(true);
     else if (c == "watch 0") Watch(false);
-    else if (c == "cur 0") { cursorsOn = true; Restore(); Say("K 0"); }
-    else if (c.StartsWith("cur ")) { int n = c.IndexOf(' ', 4), size; if (n > 0 && int.TryParse(c.Substring(4, n - 4), out size) && size >= 16 && size <= 256) Cursors(c.Substring(n + 1), size); }
+    else if (c == "cur 0") { dotsOn = false; if (!riding) { cursorsOn = true; Restore(); Say("K 0"); } }
+    else if (c == "img 0") Unride();
+    else if (c.StartsWith("img ")) Picture(c.Split(' '));
+    else if (c == "near 1") near = true;
+    else if (c == "near 0") near = false;
+    else if (c.StartsWith("cur ")) { int n; if (int.TryParse(c.Substring(4), out n) && n >= 32 && n <= 128) Cursors(n); }
   }
   static IntPtr OnMsg(IntPtr h, uint m, IntPtr w, IntPtr l) {
     if (m == 0xFF) Raw(l);
     else if (m == 0x113) Poll();
-    else if (m == 0x8001) { string c; while (cmds.TryDequeue(out c)) Command(c); return IntPtr.Zero; }
+    else if (m == 0x8001) { string c; while (cmds.TryDequeue(out c)) { try { Command(c); } catch { } } return IntPtr.Zero; }
     else if (m == 0x8002) { Quit(); return IntPtr.Zero; }
     return DefWindowProc(h, m, w, l);
   }
@@ -151,7 +229,7 @@ public static class AiSymbi {
     t.IsBackground = true; t.Start();
     Say("R");
     Msg msg;
-    while (GetMessage(out msg, IntPtr.Zero, 0, 0) > 0) DispatchMessage(ref msg);
+    try { while (GetMessage(out msg, IntPtr.Zero, 0, 0) > 0) DispatchMessage(ref msg); } finally { Restore(); }
   }
 }
 '@
