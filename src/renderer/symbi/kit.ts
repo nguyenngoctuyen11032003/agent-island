@@ -1,0 +1,65 @@
+// Đồ nghề vẽ chung của các thú cưng: màu, bóng đổ, dải thuôn, bóng liền khối.
+import type { Blob } from "../../core/symbi/blob";
+import { SYMBI_INK, type Rgb, type SymbiEnergy } from "../../core/symbi/types";
+
+export type C2 = CanvasRenderingContext2D;
+export const TAU = Math.PI * 2;
+export const css = (c: Rgb, a = 1) => `rgb(${c[0]} ${c[1]} ${c[2]} / ${a})`;
+export interface DrawOptions { energy: SymbiEnergy; scale: number; bones?: boolean; /** lời trong bong bóng khi kêu */ say?: string }
+
+/** bóng đổ mềm trên mặt đất */
+export function shadow(g: C2, x: number, y: number, r: number, wide: number, a: number): void {
+  g.save(); g.translate(x, y); g.scale(wide, 0.34);
+  const sh = g.createRadialGradient(0, 0, r * 0.1, 0, 0, r);
+  sh.addColorStop(0, css(SYMBI_INK, a)); sh.addColorStop(0.6, css(SYMBI_INK, a * 0.42)); sh.addColorStop(1, css(SYMBI_INK, 0));
+  g.fillStyle = sh; g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fill(); g.restore();
+}
+
+/** đường viền liền khối của blob */
+export function outline(b: Blob): Path2D {
+  const p = new Path2D();
+  b.trace((x, y) => p.moveTo(x, y), (cx, cy, x, y) => p.quadraticCurveTo(cx, cy, x, y), () => p.closePath());
+  return p;
+}
+
+const lx = new Float32Array(32), ly = new Float32Array(32), rx = new Float32Array(32), ry = new Float32Array(32);
+/** dải thuôn quanh đường xương từ đốt `from` tới `to`; half(u): nửa bề rộng, side(u): lệch sang bên (dương = trên-trái) */
+export function ribbon(px: Float32Array, py: Float32Array, from: number, to: number, half: (u: number) => number, side?: (u: number) => number): Path2D {
+  const p = new Path2D(), n = to - from + 1, last = px.length - 1;
+  for (let i = 0; i < n; i++) {
+    const k = from + i, a = Math.max(0, k - 1), b = Math.min(last, k + 1), dx = px[b]! - px[a]!, dy = py[b]! - py[a]!, l = Math.hypot(dx, dy) || 1, u = k / last;
+    const nx = -dy / l, ny = dx / l, h = half(u), o = side ? side(u) * (nx + ny > 0 ? -1 : 1) : 0, x = px[k]! + nx * o, y = py[k]! + ny * o;
+    lx[i] = x + nx * h; ly[i] = y + ny * h; rx[i] = x - nx * h; ry[i] = y - ny * h;
+  }
+  p.moveTo(lx[0]!, ly[0]!);
+  for (let i = 1; i < n - 1; i++) p.quadraticCurveTo(lx[i]!, ly[i]!, (lx[i]! + lx[i + 1]!) / 2, (ly[i]! + ly[i + 1]!) / 2);
+  p.lineTo(lx[n - 1]!, ly[n - 1]!); p.lineTo(rx[n - 1]!, ry[n - 1]!);
+  for (let i = n - 2; i > 0; i--) p.quadraticCurveTo(rx[i]!, ry[i]!, (rx[i]! + rx[i - 1]!) / 2, (ry[i]! + ry[i - 1]!) / 2);
+  p.lineTo(rx[0]!, ry[0]!); p.closePath();
+  return p;
+}
+
+/** vạch toé quanh điểm vừa chạm: nét đậm có viền sáng, rõ trên mọi nền */
+export function ticks(g: C2, x: number, y: number, u: number, s: number, big: boolean, ink: Rgb, rim: Rgb): void {
+  const n = big ? 10 : 6, r0 = (big ? 9 + 20 * u : 6 + 8 * u) * s, r1 = r0 + (big ? 11 : 6) * s * (1 - u) + 0.4, a = Math.min(1, (1 - u) * 2.2), p = new Path2D();
+  for (let i = 0; i < n; i++) { const q = (i / n) * TAU - 0.5, c = Math.cos(q), d = Math.sin(q); p.moveTo(x + c * r0, y + d * r0); p.lineTo(x + c * r1, y + d * r1); }
+  g.lineCap = "round"; g.strokeStyle = css(rim, a * 0.85); g.lineWidth = 3.6 * s; g.stroke(p); g.strokeStyle = css(ink, a); g.lineWidth = 1.7 * s; g.stroke(p);
+}
+
+/** hai vạch cong hai bên: đang rung nhẹ */
+export function shakes(g: C2, x: number, y: number, r: number, s: number, t: number, a: number, ink: Rgb, rim: Rgb): void {
+  const p = new Path2D(), w = Math.sin(t * 9) * 1.6 * s;
+  for (const q of [-1, 1]) for (let i = 0; i < 2; i++) { const R = r + i * 5 * s + w * q, h = 0.3 - i * 0.07, o = q > 0 ? 0 : Math.PI; p.moveTo(x + Math.cos(o - h) * R, y + Math.sin(o - h) * R); p.arc(x, y, R, o - h, o + h); }
+  g.lineCap = "round"; g.strokeStyle = css(rim, a * 0.8); g.lineWidth = 3.2 * s; g.stroke(p); g.strokeStyle = css(ink, a * 0.85); g.lineWidth = 1.4 * s; g.stroke(p);
+}
+
+/** bong bóng lời khi kêu */
+export function speech(g: C2, x: number, y: number, s: number, text: string, k: number, ink: Rgb, paper: Rgb): void {
+  if (k <= 0.02) return;
+  g.save(); g.translate(x, y); g.scale(k, k); g.rotate(-0.05);
+  g.font = `800 ${8.6 * s}px "Segoe UI", system-ui, sans-serif`; g.textAlign = "center"; g.textBaseline = "middle";
+  const w = g.measureText(text).width / 2 + 7 * s, h = 7.6 * s, p = new Path2D();
+  p.ellipse(0, -h - 6 * s, w, h, 0, 0, TAU); const d1 = new Path2D(); d1.arc(-1 * s, -2.6 * s, 2.5 * s, 0, TAU); const d2 = new Path2D(); d2.arc(1.4 * s, 2.2 * s, 1.5 * s, 0, TAU);
+  for (const q of [p, d1, d2]) { g.fillStyle = css(paper); g.fill(q); g.strokeStyle = css(ink); g.lineWidth = 1.5 * s; g.stroke(q); }
+  g.fillStyle = css(ink); g.fillText(text, 0, -h - 5.6 * s); g.restore();
+}

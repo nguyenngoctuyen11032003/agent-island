@@ -13,7 +13,7 @@ export const BRAIN = {
   /** ngủ lâu hơn mức này thì ngừng vẽ hẳn */
   deepSec: 45,
   chargeAfter: 0.35, dragPx: 8,
-  roar: 1.3, purr: 2.6, dizzy: 3.4, wake: 0.9,
+  roar: 1.3, purr: 2.6, dizzy: 3.4, wake: 1.5,
   runOn: 620, runOff: 380,
 } as const;
 

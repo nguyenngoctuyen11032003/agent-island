@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { BRAIN, createSymbiBrain, type BrainOptions, type SymbiBrain } from "../../src/core/symbi/brain";
-import { createCat } from "../../src/core/symbi/cat";
-import { createCreature, NODES } from "../../src/core/symbi/creature";
+import { createBeast } from "../../src/core/symbi/beast";
+import { Blob } from "../../src/core/symbi/blob";
 import { createCues } from "../../src/core/symbi/cues";
 import { CURSOR_NAMES, cursorBytes, cursorFile, drawCursor, WAIT_FRAMES } from "../../src/core/symbi/cursor-art";
 import { ShakeDetector } from "../../src/core/symbi/shake";
 import { DEFAULT_SYMBI, normalizeSymbi, SYMBI_DEMOS, SYMBI_KINDS, type SymbiFrame } from "../../src/core/symbi/types";
-import { renderVoice, VOICE_FULL_ONLY, VOICES } from "../../src/core/symbi/voice";
+import { createVenomPet, NODES } from "../../src/core/symbi/venom-pet";
+import { glideAmount, renderVoice, VOICE_FULL_ONLY, VOICES } from "../../src/core/symbi/voice";
 
 const OPT: BrainOptions = { scale: 1, sleepSec: 30, mode: "follow", calm: false };
 const seeded = () => { let r = 7; return () => (r = (r * 16807) % 2147483647) / 2147483647; };
@@ -17,8 +18,13 @@ describe("cài đặt thú cưng", () => {
   it("mặc định tắt hết, không tiếng", () => expect([DEFAULT_SYMBI.pet, DEFAULT_SYMBI.cursor, DEFAULT_SYMBI.sound]).toEqual([false, false, "off"]));
   it("dữ liệu rác về giá trị cũ, số ngoài khoảng bị kẹp", () => {
     expect(normalizeSymbi(null)).toEqual(DEFAULT_SYMBI);
-    expect(normalizeSymbi({ pet: "yes", kind: "dog", size: NaN, energy: 3, sound: [] })).toEqual(DEFAULT_SYMBI);
+    expect(normalizeSymbi({ pet: "yes", kind: "bird", size: NaN, energy: 3, sound: [] })).toEqual(DEFAULT_SYMBI);
     expect(normalizeSymbi({ size: 999, tendrils: 0, sleepSec: 1 })).toMatchObject({ size: 200, tendrils: 4, sleepSec: 10 });
+  });
+  it("cài đặt cũ gọi Venom là ink: đổi tên, màu xanh mặc định cũ thành mắt trắng, màu tự chọn thì giữ", () => {
+    expect(normalizeSymbi({ kind: "ink", energy: "blue", pet: true })).toMatchObject({ kind: "venom", energy: "white", pet: true });
+    expect(normalizeSymbi({ kind: "ink", energy: "red" })).toMatchObject({ kind: "venom", energy: "red" });
+    expect(normalizeSymbi({ kind: "venom", energy: "blue" }).energy).toBe("blue");
   });
 });
 
@@ -60,13 +66,27 @@ describe("thân", () => {
     for (const d of SYMBI_DEMOS) { b.demo(d); for (let i = 0; i < 90; i++) { step(b.step(i % 30 === 0 ? 0.2 : 1 / 60), 1); for (const v of points()) if (!Number.isFinite(v)) throw new Error(`${kind} ${d}: ${v}`); } }
     for (let i = 0; i < 200; i++) { b.pointer(Math.sin(i) * 900 + 960, Math.cos(i * 1.7) * 500 + 540, 50_000 + i * 16); step(b.step(1 / 60), 1); for (const v of points()) if (!Number.isFinite(v)) throw new Error(`${kind} giật mạnh: ${v}`); }
   };
-  it("Mực: mọi hành động đều ra số hữu hạn, xúc tu không vượt khỏi cửa sổ", () => {
-    const b = brainAt(), c = createCreature(8, seeded());
-    extremes("ink", c.step, () => [c.x, c.y, c.r, c.squash, ...c.tendrils.flatMap((t) => [t.px[NODES - 1]!, t.py[4]!])], b);
-    for (const t of c.tendrils) expect(Math.hypot(t.tx - c.x, t.ty - c.y)).toBeLessThan(150);
+  it("Venom: mọi hành động đều ra số hữu hạn, tua không vượt khỏi cửa sổ", () => {
+    const b = brainAt(), c = createVenomPet(8, seeded());
+    extremes("venom", c.step, () => [c.x, c.y, c.r, c.hx, c.pitch, ...c.arms.flatMap((t) => [t.px[NODES - 1]!, t.py[4]!])], b);
+    for (const t of c.arms) expect(Math.hypot(t.px[NODES - 1]! - c.x, t.py[NODES - 1]! - c.y)).toBeLessThan(126);
   });
-  it("đổi số xúc tu", () => { const c = createCreature(8, seeded()); c.count(5); expect(c.tendrils).toHaveLength(5); });
-  it("mèo: mọi hành động đều ra số hữu hạn", () => { const b = brainAt(), c = createCat(seeded()); extremes("cat", c.step, () => [c.head.x, c.head.y, c.hip.x, c.chest.y, ...c.paws.flatMap((p) => [p.px, p.py]), ...c.tail.x], b); });
+  it("đổi số tua", () => { const c = createVenomPet(8, seeded()); c.count(5); expect(c.arms).toHaveLength(5); });
+  it("Venom: bấm chuột thì ngọn tua chạm đúng điểm bấm trong 0,15 giây", () => {
+    const b = brainAt(), c = createVenomPet(8, seeded()); run(b, 1, () => c.step(b.frame, 1)); b.button("left", true);
+    let best = 999; for (let i = 0; i < 9; i++) { const f = b.step(1 / 60); c.step(f, 1); for (const a of c.arms) best = Math.min(best, Math.hypot(a.px[NODES - 1]! - f.cx, a.py[NODES - 1]! - f.cy)); }
+    expect(best).toBeLessThan(12);
+  });
+  it.each(["cat", "dog"] as const)("%s: mọi hành động đều ra số hữu hạn", (kind) => { const b = brainAt(), c = createBeast(kind, seeded()); extremes(kind, c.step, () => [c.head.x, c.head.y, c.hip.x, c.chest.y, ...c.paws.flatMap((p) => [p.px, p.py]), ...c.tail.x, ...c.flaps.flatMap((q) => [q.x, q.y])], b); });
+  it("bước chân: đi thì có, đứng yên thì không", () => {
+    const b = brainAt(), c = createBeast("cat", seeded()); let steps = 0; const tick = () => { c.step(b.step(1 / 60), 1); steps += c.landed; };
+    for (let i = 0; i < 120; i++) tick(); steps = 0; for (let i = 0; i < 60; i++) tick(); expect(steps).toBe(0);
+    for (let i = 0; i < 60; i++) { b.pointer(900 + i * 4, 500, 3000 + i * 16); tick(); } expect(steps).toBeGreaterThan(4);
+  });
+  it("bóng liền khối: hai hình rời ra hai đường, gần nhau thì chảy thành một, tràn lưới vẫn khép kín", () => {
+    const b = new Blob(40), loops = (gap: number) => { let open = 0, n = 0; b.begin(0, 0, 1); b.dot(-gap, 0, 6, 0.1); b.dot(gap, 0, 6, 6); b.trace(() => open++, (_a, _b, x, y) => { if (!Number.isFinite(x + y)) throw new Error("hỏng"); }, () => { open--; n++; }); expect(open).toBe(0); return n; };
+    expect(loops(11)).toBe(2); expect(loops(7)).toBe(1); expect(loops(18)).toBe(2);
+  });
 });
 
 describe("âm thanh", () => {
@@ -79,10 +99,19 @@ describe("âm thanh", () => {
     expect(renderVoice("cat", "tap", 1)).toEqual(renderVoice("cat", "tap", 1));
   });
   it("tắt thì im, mức nhỏ bỏ tiếng phụ, bấm dồn không thành tràng", () => {
-    const f = { ...brainAt().frame, hits: ["left" as const], act: "run" as const };
+    const f = { ...brainAt().frame, hits: ["left" as const], act: "charge" as const };
     expect(createCues()(f, "off", 0)).toEqual([]);
     expect(createCues()(f, "subtle", 0).some((v) => VOICE_FULL_ONLY.has(v))).toBe(false);
     const c = createCues(); let n = 0; for (let t = 0; t < 1000; t += 10) n += c(f, "full", t).filter((v) => v === "tap").length; expect(n).toBeLessThanOrEqual(15);
+  });
+});
+
+describe("tiếng vuốt chuột", () => {
+  it("rê chậm thì im, vung càng nhanh càng rõ, có trần", () => {
+    expect([glideAmount(0), glideAmount(200)]).toEqual([0, 0]); expect(glideAmount(900)).toBeLessThan(glideAmount(2000)); expect(glideAmount(99_999)).toBe(1);
+  });
+  it("tiếng bước theo đúng số bàn chân chạm đất, chỉ ở mức đầy đủ", () => {
+    const f = { ...brainAt().frame, act: "move" as const }; expect(createCues()(f, "full", 0, 1)).toContain("step"); expect(createCues()(f, "full", 0, 0)).toEqual([]); expect(createCues()(f, "subtle", 0, 1)).toEqual([]);
   });
 });
 
