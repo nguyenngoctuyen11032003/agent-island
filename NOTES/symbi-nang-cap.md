@@ -128,3 +128,15 @@ Số đo tự làm cao hơn số trong đề ở một vài tốc độ của m�
 | 1100 | 0,94 | 68,6 | 0,84 | 49,0 |
 
 Bước nhảy lớn nhất của khớp giữa hai khung 60 Hz (px): mèo đi 1,4, chạy 2,5, rình vồ 12,6, bấm 21,2; chó đi 1,9, chạy 4,6, bấm 22,3; Umbra dừng gấp 17,8 (ngọn tua), quay đầu 8,6, bấm giữa 16,6.
+
+## Hướng nào cũng như nhau, giữ nguyên cỡ, tiếng ngủ (2026-12-27)
+
+Chủ dự án báo: rê sang trái hoặc lên trên rồi bấm thì con vật chạy sang bên kia con trỏ mới vỗ; gõ phím thì to nhỏ; muốn mèo, chó và âm thanh đẹp như trang cat-cursor-xi.vercel.app. Trang đó chỉ để xem và đo cách chuyển động, không lấy mã, hình hay tiếng.
+
+- **Nguyên nhân chạy sang bên kia:** chỗ đứng quen là "bên trái hoặc bên phải", nhớ từ lần trước, nên đổi hướng rồi bấm thì con vật còn đang đổi bên. Nay chỗ đứng là thẳng phía sau hướng tay đi (`stand()` trong `brain.ts`), đủ tám hướng.
+- **Ở chế độ làm con trỏ có thêm hai lỗi cùng kiểu:** con trỏ quay đầu lao qua người thì dây ngắn đẩy con vật chạy trước (vượt 27–45 px); đi chéo thì kẹt thẳng đứng vì đoạn nghiêng dây nhớ phía cũ. Nay để con trỏ xuyên qua rồi theo sau, và mèo chó không dùng đoạn nghiêng dây.
+- **Lên và xuống:** đi lên thì đứng ngay dưới con trỏ, quay lưng, giơ tay ra cạnh thân (tính theo màn hình) để không bị đầu che; giữ dáng đó khoảng 1 giây sau cú vỗ.
+- **Giữ cỡ:** bỏ hẳn `small` trong khung; hiện ra và tan đi chỉ đổi độ mờ. Umbra không còn thu mình lúc gõ chữ.
+- **Test chính:** `tests/symbi/huong.test.ts` (tám hướng, bốn hoàn cảnh, hai chế độ, hai con; trái phải là ảnh gương; không vượt con trỏ; cỡ không đổi). Trên mã cũ 15/17 bài đỏ.
+- **So độ bám với trang tham khảo, cùng đường chuột:** trang đó trễ 33–83 ms nhưng thân giật hơn (độ gắt p95 114–473); bản này trễ 100–133 ms, độ gắt 110–237. Vụt thật mạnh thì tụt lại xa hơn trang đó chừng 35 px. Bám sát hơn nữa thì chạy lố và phải lùi lại, đúng lỗi vừa sửa, nên dừng ở đây. Ai muốn bám dính thì bật chế độ làm con trỏ (trễ dưới một khung ở tốc độ thường).
+- **Tiếng nền là vòng lặp** (ngủ, gừ, thở dốc, lăn chuột), hẹn sẵn đường to nhỏ vì ngủ sâu thì khung hình ngừng tới. Mỗi lúc nhiều nhất một tiếng nền. Hơi thở của chó lúc ngủ làm từ bản thu hơi thở người hạ cao độ: không tìm được bản chó thở ngủ nào là CC0.

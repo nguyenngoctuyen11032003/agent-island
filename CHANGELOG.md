@@ -6,13 +6,24 @@
 
 ## [Chưa phát hành]
 
+### Mèo và chó đi hướng nào cũng chuẩn, giữ nguyên cỡ, có tiếng ngủ thật (2026-12-27)
+
+Kiểm bằng test tự động, bảng khung hình và app đã build với vị trí chuột giả lập. Âm thanh kiểm bằng số đo, chưa nghe thử trên loa.
+
+- **Bấm là vỗ ngay tại chỗ, từ hướng nào cũng vậy.** Trước đây rê chuột sang trái hoặc lên trên rồi bấm thì thú cưng chạy sang bên kia con trỏ rồi mới vỗ. Nay nó luôn ở thẳng phía sau hướng tay đi: vỗ trong 0,07 giây, không vượt qua con trỏ. Đúng ở cả hai chế độ, đi theo chuột và làm con trỏ.
+- **Đi lên, đi xuống có dáng riêng:** chuột đi lên thì thú cưng đứng ngay dưới con trỏ, quay lưng lại, giơ tay ra bên cạnh mà vỗ rồi một lúc sau mới quay mặt ra; chuột đi xuống thì nó đứng ngay phía trên và vỗ xuống.
+- **Không còn lúc to lúc nhỏ:** gõ phím, rê qua chữ, mở menu, làm việc lâu, hiện ra hay mờ đi đều giữ đúng cỡ đã chỉnh.
+- **Bám chuột nhanh hơn, dừng êm hơn:** tới nơi thì ngồi xuống, không nhích qua nhích lại.
+- **Mèo và chó vẽ lại** theo phong cách nhãn dán phẳng quen thuộc: đường viền gọn hơn, chạy, ngủ, vươn vai, choáng dễ nhìn hơn.
+- **Tiếng ngủ, tiếng gừ, tiếng thở dốc thành vòng lặp liền** từ bản thu thật (CC0 1.0, nguồn ghi ở `THIRD_PARTY_NOTICES.md`): vào êm, tỉnh dậy là tắt dần, ngủ chừng một phút thì im hẳn. Tiếng vỗ mềm hơn; mèo ngáp, chó đánh hơi là tiếng thật. Đi và chạy không còn tiếng.
+
 ### Thú cưng làm con trỏ (2026-12-27)
 
 Kiểm bằng test tự động, bảng khung hình và app đã build với vị trí chuột giả lập; chưa thử bằng tay với chuột thật.
 
 - **Dùng thú cưng làm con trỏ** thay cho công tắc "Thu nhỏ con trỏ chuột": con trỏ Windows thành một bóng tròn xám nhỏ, mờ, nằm đúng điểm bấm; ô chữ và mép cửa sổ thì bóng dài ra theo hướng kéo. Bóng do Windows vẽ nên không trễ sau tay.
-- **Thú cưng bám sát con trỏ.** Chuột đi là thân bị kéo theo ngay, không còn nhìn theo rồi mới nhấc chân. Mèo, chó cách điểm trỏ 29 px khi rê chậm, 45 px khi rê ngang 900 px/giây, xa nhất 61 px khi vụt 4000 px/giây; Umbra 46, 61 và 77 px. Dừng tay thì tới nơi trong 0,15 giây, không lố. Rê lên, rê xuống hay sát mép trên thì thân lệch sang một bên để không che chỗ đang trỏ.
-- **Choáng, được vuốt thì ở lại,** con trỏ cứ đi, xong thì chạy về. Rê qua chữ không còn nép nhỏ; dừng ở ô chữ hai giây hoặc gõ chữ mới nép.
+- **Thú cưng bám sát con trỏ.** Chuột đi là thân bị kéo theo ngay, không còn nhìn theo rồi mới nhấc chân. Mèo, chó cách điểm trỏ 29 px khi rê chậm, 45 px khi rê ngang 900 px/giây, xa nhất 61 px khi vụt 4000 px/giây; Umbra 46, 61 và 77 px. Dừng tay thì tới nơi trong 0,15 giây, không lố. Sát mép trên, và Umbra khi rê lên hay rê xuống, thì thân lệch sang một bên để không che chỗ đang trỏ.
+- **Choáng, được vuốt thì ở lại,** con trỏ cứ đi, xong thì chạy về. Rê qua chữ không còn nép nhỏ.
 - **Con trỏ cũ trở lại khi thú cưng không ở cạnh:** thú cưng nằm góc, ẩn vì toàn màn hình, hoặc trợ lý đang điều khiển máy.
 
 ### Umbra dáng mới: bốn chân, tua dày, nét mực đen bóng (2026-12-27)
@@ -22,7 +33,7 @@ Kiểm bằng test tự động, bảng khung hình của mọi hành động v�
 - **Dáng lúc đứng và đi làm lại:** đầu to cúi thấp, chỏm đầu ngả về sau, bốn chân chống đất, hai tua lưng to cong hình chữ S có màng và lỗ thủng. Chọn 4 đến 10 tua đều ra dáng này.
 - **Dáng lao đi giữ như cũ.** Đang chạy mà dừng thì các dải nhớt dồn lại thành chân và tua, không còn chớp hình.
 - **Màu theo tua ở đảo thu nhỏ:** đen tuyền với vệt sáng trắng xám mảnh; miệng và lưỡi cũng đen trắng thay cho đỏ. Màu mắt vẫn theo cài đặt năng lượng.
-- **Mỗi việc một dáng:** ngủ thì xẹp thành vũng, gõ chữ thì nép xuống, vui thì mắt cong, chóng mặt thì tách thành giọt rồi nhập lại, cuộn chuột thì cuộn mình như lò xo. Đứng yên vẫn thở, tua vẫn đưa.
+- **Mỗi việc một dáng:** ngủ thì xẹp thành vũng, vui thì mắt cong, chóng mặt thì tách thành giọt rồi nhập lại, cuộn chuột thì cuộn mình như lò xo. Đứng yên vẫn thở, tua vẫn đưa.
 - **Xoay người có khối:** tua lật theo thân thay vì duỗi thành gai.
 - **Dấu ?, !, z** thành hình đen đặc viền sáng, đọc được trên cả nền sáng lẫn nền tối.
 
