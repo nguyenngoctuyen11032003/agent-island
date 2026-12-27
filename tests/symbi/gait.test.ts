@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { bend, createGait } from "../../src/core/symbi/gait";
 
-const SPEC = { reach: 22, slow: 1, more: 4.2, raise: [4, 6, 8] as const }, FREE = [false, false, false, false];
+const SPEC = { reach: 22, slow: 1, more: 4.2, top: 3.2, run: 3.4, raise: [4, 6, 8] as const }, FREE = [false, false, false, false];
 const homes = (x: number) => Float32Array.from([x + 9, -4, x + 9, 4, x - 11, 4, x - 11, -4]);
 const walk = (v: number, trot: number, gallop: number, hz: number, each: (g: ReturnType<typeof createGait>, x: number, t: number) => void, sec = 4) => { const g = createGait(SPEC); let x = 0; for (let i = 0; i < sec * hz; i++) { x += v / hz; g.step(1 / hz, 1, v, 0, homes(x), trot, gallop, 0, FREE); if (i > hz) each(g, x, i / hz); } return g; };
 

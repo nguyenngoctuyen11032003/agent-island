@@ -45,8 +45,12 @@ describe("vòng đời thú cưng", () => {
     k.st.deaf = false; n = k.shots.length; for (let i = 0; i < 62; i++) { k.st.cursor = { x: 900 + i * 5, y: 500 }; k.advance(16); k.beat(); } expect(k.shots.length - n).toBeGreaterThan(55);
   });
   it("chuột đứng yên: vẽ thưa dần, ngủ sâu thì ngừng, beat không đánh thức", () => {
-    const k = setup(); k.c.apply(ON); k.live(80_000); const n = k.shots.length; k.live(5000); expect(k.shots.length).toBe(n);
+    const k = setup(); k.c.apply(ON); k.live(100_000); const n = k.shots.length; k.live(5000); expect(k.shots.length).toBe(n);
     k.st.cursor = { x: 960, y: 520 }; k.advance(200); expect(k.shots.at(-1)!.act).toBe("wake");
+  });
+  it("đang ngủ khung tới thưa: giờ trong khung vẫn đủ bằng giờ thật, nhịp thở không trôi khỏi tiếng ngủ", () => {
+    const k = setup(); k.c.apply({ ...ON, kind: "cat" }); k.live(40_000); expect(k.shots.at(-1)!.act).toBe("sleep");
+    const n = k.shots.length, from = k.st.now; k.live(20_000); const s = k.shots.slice(n); expect(s.length).toBeLessThan(200); expect(Math.abs(s.reduce((a, f) => a + f.dt, 0) - (k.st.now - from) / 1000)).toBeLessThan(0.2);
   });
   it("bị chặn (toàn màn hình, khóa máy): ẩn và ngừng hẳn; hết chặn thì hiện lại", () => {
     const k = setup(); k.c.apply(ON); k.live(500); k.st.blocked = true; k.c.refresh(); k.advance(100); expect(k.log).toContain("hide"); expect(k.pending()).toBe(0);

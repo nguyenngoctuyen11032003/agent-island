@@ -66,8 +66,10 @@ export interface SymbiFrame {
   spin: number;
   /** 0..1 khi nhấn giữ */
   charge: number;
-  /** các nút vừa bấm; thú cưng còn ở xa thì giữ lại tới khi chạy tới nơi (tối đa chừng 0,45 giây) */
+  /** các nút vừa bấm, ở đúng khung bắt đầu vỗ. Umbra còn ở xa thì giữ lại tới khi chạy tới nơi (tối đa chừng 0,45 giây); mèo, chó vỗ ngay */
   hits: SymbiButton[];
+  /** mèo, chó: tiếng vỗ đợi khung bàn chân vỗ (`hits`); không có thì kêu ngay lúc bấm */
+  paws?: boolean;
   /** giảm chuyển động */
   calm: boolean;
   /** việc đang tự làm khi `act` là idle, và tiến độ 0..1 của nó */

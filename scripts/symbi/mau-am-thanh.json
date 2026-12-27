@@ -1,39 +1,39 @@
 {
   "cat/call-1.wav": {
     "nguon": "meo-duc-goi",
-    "sha256": "183a76729486572299491f5b059ed0964ca9e87b2143c6bed5da77d115b18aa6"
+    "sha256": "dc14a670ce451d34a579c2d5a81e32cd7cf5a3fffd0471151e5b412f5f8e1531"
   },
   "cat/call-2.wav": {
     "nguon": "meo-jorge",
-    "sha256": "b1fe64be107250b65ce471344e34182f1054c1ef037796ebb403962773f08238"
+    "sha256": "bd5e02ce47bd60d7542cef6ea653224d6a2906b7b1c1a01f89e5a74cb17a06cb"
   },
   "cat/call-3.wav": {
     "nguon": "meo-xiem",
-    "sha256": "c2cd47388c7acbeb128ed123d77df25c40435f0f01a85d78397dc68e7747f701"
+    "sha256": "a095bbec9ac15cf6aaac66fdfc63707b2e38c4096a4abe1f688c2a77cc7249a8"
   },
   "cat/call-4.wav": {
     "nguon": "meo-jorge",
-    "sha256": "16fc4b4c15861cac9853dd05dad27adca88e087f86aa3e9096a3440fac70ea15"
+    "sha256": "8053173261b978f1ba7deffd6bdadd69a091ccb362e798df7d7875e2a565d7c3"
   },
   "cat/call-5.wav": {
     "nguon": "meo-duc-doi",
-    "sha256": "155be3db1f78a3faa9cdff0dd96436a12f31f9d67cfe8e556d7098d6df01429a"
+    "sha256": "7981aed06a6e34e9ecf57b10cd0f2340431b0907227cddb6834daf52d31ba6c2"
   },
   "cat/mew-1.wav": {
     "nguon": "meo-jorge",
-    "sha256": "ca9fc1867dbbe2a32481b94920d89b6d10083f38ee72cdaa0a6574cab7083b3b"
+    "sha256": "89f0a83608939f4dcc40fc713c6be8b8803e3629c2b875c5feacdf0f3a6e8cce"
   },
   "cat/mew-2.wav": {
     "nguon": "meo-jorge",
-    "sha256": "34f117512977aac60f35c52c6baa730694169c1e9fe7a6216ebc809deda72f6f"
+    "sha256": "858146a31ff82a374a86c4583651b4575009eb04535935011862cabf190120e2"
   },
   "cat/mew-3.wav": {
     "nguon": "meo-jorge",
-    "sha256": "a54b4b82bb2b02b311e50636c7127bca0bf7cbead5ce7d5af5eb356d9ae7fa55"
+    "sha256": "baec2f4a7a980d7d87f4bfbaa31a7bc24a8bb3cc8dbeff2ddd59829297d200cc"
   },
   "cat/mew-4.wav": {
     "nguon": "meo-jorge",
-    "sha256": "f43e5b07e058b318777467a33ea83f71a32c219b71b2ea6e3a07917cfbd09487"
+    "sha256": "e1e68015842cd51d4dd8f2800e90b0c4e9eae530db09bc5e5652075984f944ce"
   },
   "cat/hiss-1.wav": {
     "nguon": "meo-khe",
@@ -49,35 +49,35 @@
   },
   "dog/bark-1.wav": {
     "nguon": "cho-sua",
-    "sha256": "b9b8848d2df962a34d16b81032a749b8da66224ec7ef04e44f6aa60381f2d872"
+    "sha256": "492dce800c17ff3c9dedb5af24799e135aefeac66de7c1bb60a57d25d726b231"
   },
   "dog/bark-2.wav": {
     "nguon": "cho-sua",
-    "sha256": "1d959347cac9dae015d4018296c6b5b56b368072b55c090c9e952edd43435e70"
+    "sha256": "efae75476d81dccc6be73d815781a16a31a9dcafe5b1f186fa06086c344aa6d3"
   },
   "dog/bark-3.wav": {
     "nguon": "cho-sua",
-    "sha256": "f2b9b24e170043ce1ceb05bc82fabdf7d3cc2cc6b6c4b42e7f8c38802dd69a14"
+    "sha256": "525ebdd88b553a63d11a53fbff4fb902a54989c3e3e1ea4ac56862f3801f0098"
   },
   "dog/bark-4.wav": {
     "nguon": "cho-sua",
-    "sha256": "74b416d2525fcdf685e95dcc17b79a3084ee9085c14fb95c86363ad0672e70f6"
+    "sha256": "46fdca78dcdba65a477e97d2cb5e7a22e424f2ccfc3560684ca3291672d75fe1"
   },
   "dog/bark-5.wav": {
     "nguon": "cho-sua",
-    "sha256": "9dd553c925ec289de234e4aae2763441e558c55f1d52da9a9054084ff4f52688"
+    "sha256": "a03964a4541580db23803a0ca5c434bea6baba43d8257f7291d142024734e523"
   },
   "dog/yap-1.wav": {
     "nguon": "cho-sua",
-    "sha256": "4a3e69b0c3de2fed03b785cd1befe3d76d3110e28d02db19919a31d0d7cff12a"
+    "sha256": "15b1a584e899504d218300b7d1b039d5855d81a639f2cad907a48914005d55de"
   },
   "dog/yap-2.wav": {
     "nguon": "cho-con",
-    "sha256": "1a995fa7c6623bdfbe92c4eb4c61fb42a79aab3878bb51b469003f594ecf1d24"
+    "sha256": "229504dea3eb6b583ac6a6321e1842f2b54507725df0694e3bf46e5c2b4b14dd"
   },
   "dog/yap-3.wav": {
     "nguon": "cho-con",
-    "sha256": "cc093699f4e7ef66dcc5a7aaae5e7664cb42b830ee6a137ac4fc6500d45c288f"
+    "sha256": "0f5981d9aa7efd56aad2f2ed5dac1a3fae397bd14d26940769d42187aef4182a"
   },
   "dog/whine-1.wav": {
     "nguon": "cho-con",
@@ -97,31 +97,31 @@
   },
   "dog/pant-1.wav": {
     "nguon": "cho-tho",
-    "sha256": "aecc3741b9f1985b149cef7f8360bb4637636108388c2c4318bb318c83b89a82"
+    "sha256": "b7916e118e55990551623cd4c693be1be2174abb09cd065fcfce0bb688901e76"
   },
   "dog/pant-2.wav": {
     "nguon": "cho-tho",
-    "sha256": "d7748412a8e34f607d044a51ba2f05b42a99330f1ac88bff85ce1ef7979bcdcd"
+    "sha256": "3de539c4dd629801be99105de11306723e7d7f189649a988ee38b31089e150e6"
   },
   "dog/pant-3.wav": {
     "nguon": "cho-tho",
-    "sha256": "8d46f224af1dc970434a127ada6f4f9cd98b8eebfbb2510279d6796bf5b3e7c5"
+    "sha256": "439e450e15c89873809315cfe02aa08ea67f39a8c652af1977ccb87d5cb594cb"
   },
   "dog/pant-4.wav": {
     "nguon": "cho-tho",
-    "sha256": "71970ae3c59e2c78549ca3edb0879d51b4d8a48a727c5e12c6e7a623674f1da8"
+    "sha256": "840ff096c81fe1bea3dc88fae16f3b5adea3a5a3c109ab96d2e0290e079d21cd"
   },
   "cat/yawn-1.wav": {
     "nguon": "meo-ngap",
-    "sha256": "507a5f734c26f94e505a776441b9fc3a124bb7a10f96ad0350dae4a70e764eb1"
+    "sha256": "8bbf7c1c0cd14e57af62120c25bb3454de331144dcff3ae4634403437d00f282"
   },
   "dog/sniff-1.wav": {
     "nguon": "cho-khit",
-    "sha256": "7d2acd7999ae397719c7ca73b5508b35fcc198ade4748b7c1b216b464f296579"
+    "sha256": "561e4a0ec55d6f9afb2ef71b25bed273c524d30127b3e0ede8a4091b62fe2827"
   },
   "dog/sniff-2.wav": {
     "nguon": "cho-khit",
-    "sha256": "ae9f5121d4f68e32b624bcb71ad1d1551fdf6b000146799eef0f53b34f866853"
+    "sha256": "165354c3bc39edf963812e9980747c9748ef1d4554d24ad33060efc051546b9b"
   },
   "dog/sniff-3.wav": {
     "nguon": "cho-khit",
@@ -129,18 +129,18 @@
   },
   "cat/purr.wav": {
     "nguon": "meo-gu",
-    "sha256": "30aa53d8ade148626d5b2caea92c07a9e875ef9e8b448dd3cc39a7e0208f93dd"
+    "sha256": "5f3db4e7c176b32770fed1d7d34b92b854de775793da535e08a5c7736abe211f"
   },
   "cat/sleep.wav": {
     "nguon": "meo-gu",
-    "sha256": "68896c4254f50eed05ce0c1992fdae95c204707cb3a5c103fa168bd7a27c2c73"
+    "sha256": "eb54d32b89ac9080deac64455dd7500e1c6e0e025e026e4c02be02ce7c6284a0"
   },
   "dog/pant.wav": {
     "nguon": "cho-hong-hoc",
-    "sha256": "44093108cd120e9f8f099c8701503e045c856f9a16458579f8eb7ec35ab36885"
+    "sha256": "a32c72bffa805a75286702c2c4585819c581aaae5f25ce4ac9743ff59406cae6"
   },
   "dog/sleep.wav": {
     "nguon": "tho-mui+cho-pug",
-    "sha256": "076630ff1e270632a45c6abca1163c2227a102d81a05623259af196afa0118bb"
+    "sha256": "411ed1b05c45d4c9f9a5b13c4165553ffe743c8c81c5c5572806d76c5c2e41bb"
   }
 }

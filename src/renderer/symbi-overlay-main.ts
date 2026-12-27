@@ -1,8 +1,9 @@
 import "./symbi/overlay.css";
-import { createCues } from "../core/symbi/cues";
+import { createCues, strikeLast } from "../core/symbi/cues";
 import { slices } from "../core/symbi/flow";
 import { createGovernor } from "../core/symbi/governor";
 import { createPulse } from "../core/symbi/pulse";
+import type { Voice } from "../core/symbi/voice";
 import type { SymbiEnergy, SymbiFrame, SymbiKind, SymbiSound } from "../core/symbi/types";
 import { createPet, type Pet } from "./symbi/pets";
 import { createPlayer, createSpeed } from "./symbi/player";
@@ -11,8 +12,11 @@ interface Look { kind: SymbiKind; energy: SymbiEnergy; tendrils: number; sound: 
 type Shot = SymbiFrame & { wx: number; wy: number; side: number; live: boolean; hz: number; scale: number };
 const canvas = document.getElementById("symbi") as HTMLCanvasElement;
 const g = canvas.getContext("2d")!;
-const cues = createCues(), player = createPlayer(), speed = createSpeed(), governor = createGovernor(), pulse = createPulse();
-let look: Look | null = null, pet: Pet | null = null, side = 0, dpr = 0, was: SymbiFrame | null = null;
+const cues = createCues(), speed = createSpeed(), governor = createGovernor(), pulse = createPulse();
+/** tiếng bắt đầu ngay trong lúc vẽ thì miệng nhận sau khi vẽ, để khung sau mới há; bắt đầu trễ (thiết bị vừa dậy, mẫu vừa tính xong) thì nhận luôn */
+let painting = false; const started: [Voice, number, number][] = [];
+const player = createPlayer((v, i, from) => { if (painting) started.push([v, i, from]); else pet?.hear(v, i, from); });
+let look: Look | null = null, pet: Pet | null = null, side = 0, dpr = 0, was: SymbiFrame | null = null, painted = 0;
 
 // Nhịp vẽ lấy theo màn hình: mỗi nhịp hỏi main một khung, câu trả lời tới là vẽ ngay để kịp lên hình ở nhịp kế tiếp. Main thôi trả khung (ẩn, nghỉ) thì vòng này tự dừng.
 // Vẽ trước trong khoảng giữa hai nhịp chứ không vẽ trong nhịp: ở 144 Hz nét vẽ nặng làm khung lỡ hạn, lên hình trễ một nhịp so với cửa sổ, và thú rung.
@@ -50,19 +54,27 @@ window.island.symbi.on("look", (l: Look) => {
   if (pet?.kind !== l.kind) { pet = createPet(l.kind, l.tendrils); was = null; } else pet.tendrils(l.tendrils);
   player.warm(l.kind, l.sound);
 });
-// Cú bấm đi đường riêng: kêu ngay khi tin tới, không đợi khung kế tiếp
+// Cú bấm đi đường riêng: mèo, chó đánh thức loa ngay khi tin tới (tiếng vỗ đợi khung bàn chân vỗ); Umbra kêu luôn, không đợi khung kế tiếp
 window.island.symbi.on("press", () => { if (look) for (const v of cues.press(look.sound, performance.now())) player.play(look.kind, v, look.sound); });
 /** vẽ một khung, trả về số ms đã dùng */
 function paint(f: Shot): number {
   if (!look || !pet) return 0;
+  const { kind, sound } = look, now = performance.now();
+  // đổi việc, sắp tự làm gì đó, vừa hiện lại hay vừa nghỉ xong: đánh thức loa trước khi tới tiếng. Khung đã tan (khóa máy, toàn màn hình) thì không
+  if (sound !== "off" && f.life > 0 && (!was || was.life <= 0 || f.act !== was.act || f.whim !== was.whim || now - painted > 1000)) player.wake();
+  painted = now;
+  // vừa vắng mặt rồi hiện lại ở chỗ khác: thân mới, không kéo lê tay chân từ chỗ cũ
+  if (was && was.life <= 0 && f.life > 0) { pet = createPet(kind, look.tendrils); was = null; }
   // tiếng trước, hình sau: vẽ nặng tới đâu cũng không làm trễ tiếng
-  const { kind, sound } = look, said = cues(f, sound, performance.now()).map((v) => [v, player.play(kind, v, sound)] as const);
-  player.glide(kind, speed(f.cx, f.cy, f.dt), sound);
+  painting = true;
+  const said = cues(f, sound, now);
+  for (const v of said) player.play(kind, v, sound);
+  painting = false;
+  const moved = speed(f.cx, f.cy, f.dt);
+  if (f.life > 0) player.glide(kind, moved, sound); else player.release();
   const from = performance.now();
   fit(f.side); governor.screen(pulse.hz(f.hz));
-  // vừa vắng mặt rồi hiện lại ở chỗ khác: thân mới, không kéo lê tay chân từ chỗ cũ
-  if (was && was.life <= 0 && f.life > 0) { pet = createPet(look.kind, look.tendrils); was = null; }
-  for (const s of slices(was, f)) pet.step(s, f.scale);
+  for (const s of strikeLast(slices(was, f))) pet.step(s, f.scale);
   was = f;
   // gốc tọa độ màn hình trong canvas: số nguyên điểm ảnh thật, để hình dựng sẵn không bị nhòe
   const tx = -Math.round(f.wx * dpr), ty = -Math.round(f.wy * dpr);
@@ -71,7 +83,9 @@ function paint(f: Shot): number {
   g.setTransform(dpr, 0, 0, dpr, tx, ty);
   pet.draw(g, { energy: look.energy, scale: f.scale, say: look.say, dpr, detail: governor.q.detail, res: governor.q.res });
   const cost = performance.now() - from;
-  for (const [v, variant] of said) pet.hear(v, variant);
+  // lời nhắn tắt trước, tiếng mới sau
+  for (const v of said) pet.hear(v, -1);
+  for (const [v, i, from] of started.splice(0)) pet.hear(v, i, from);
   // cho công cụ đo và kịch bản e2e: khung nào vừa vẽ, gốc tọa độ ở đâu, mức chất lượng nào
   window.dispatchEvent(new CustomEvent("symbi:drawn", { detail: { f, k: dpr, tx, ty, cost, q: governor.q, level: governor.level } }));
   return cost;

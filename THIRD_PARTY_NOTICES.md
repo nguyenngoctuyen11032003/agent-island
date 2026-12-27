@@ -49,7 +49,7 @@ Giọng mèo và chó (`src/renderer/symbi/sounds/`) cắt từ các bản thu d
 | Gos carlí.wav | Albert Murillo | CC0 1.0 | https://archive.org/details/GosCarl | chó ngáy khẽ khi ngủ |
 | HMNSnor-Blue Snowball Microphone_Snoring, Breathing, Nose_Nicholas Judy_TDC.wav | Nicholas A. Judy | CC0 1.0 | https://archive.org/details/Designers-Choice-Collection-Human | hơi thở đều khi chó ngủ (người thở mũi, đã lọc tối) |
 
-Đã sửa: cắt đoạn, khử ồn, đổi cao độ và tốc độ, giãn nhịp, chỉnh âm sắc, nối thành vòng lặp, cân độ to (`scripts/symbi/lay-mau.py`). Tiếng của Umbra, tiếng vỗ, tiếng chân, tiếng liếm và gãi lông, tiếng lăn, tiếng gió và mọi tiếng còn lại do `src/core/symbi/voice.ts` tổng hợp bằng công thức.
+Đã sửa: cắt đoạn, khử ồn, đổi cao độ và tốc độ, giãn nhịp, chỉnh âm sắc, hát lại tiếng meo và ăng ẳng (giữ âm sắc và nhịp của bản thu, đặt cao độ mới, có lẫn chút tiếng thật ở tiếng chó), ép phổ và đặt nhịp thở cho các vòng nền, nối thành vòng lặp, cân độ to (`scripts/symbi/lay-mau.py`). Tiếng của Umbra, tiếng vỗ, tiếng chân, tiếng liếm và gãi lông, tiếng lăn, tiếng gió và mọi tiếng còn lại do `src/core/symbi/voice.ts` tổng hợp bằng công thức.
 
 ## Môi trường chạy
 

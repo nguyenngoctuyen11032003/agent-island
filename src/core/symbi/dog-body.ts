@@ -3,17 +3,17 @@ import { pose, type Body, type Pose } from "./beast-pose";
 import { POUNCE_AT, WHIM_SEC, type Rgb, type SymbiFrame } from "./types";
 
 export const DOG_BODY: Body = {
-  head: 14.2, tail: 2.9,
+  head: 12.2, tail: 2.8,
   poses: {
-    stand: pose(-10, 22, 8, 23, 13.5, 38, { tl: 0.6, tc: 0.13 }),
-    prowl: pose(-10.5, 22, 8.5, 22.5, 15.5, 36, { tl: 0.5, tc: 0.13 }),
-    run: pose(-12.5, 20.5, 11, 21, 21, 31.5, { tl: 0.36, tc: 0.03, ear: 0.75 }),
+    stand: pose(-13, 23, 10, 23.6, 17.5, 38, { tl: 0.6, tc: 0.13 }),
+    prowl: pose(-13.5, 22.8, 10.5, 23.2, 20, 36, { tl: 0.5, tc: 0.13 }),
+    run: pose(-12.5, 21.5, 11, 22, 20.5, 33, { tl: 0.36, tc: 0.03, ear: 0.75 }),
     sit: pose(-7, 10.5, 2, 25, 4.2, 44, { tl: 0.05, tc: 0.12 }),
     loaf: pose(-9, 9.5, 5, 11.5, 12, 24.5, { tuck: 0.9, tl: 0.05, tc: 0.08 }),
     curl: pose(-9, 10.6, 2.5, 10, 12, 12.6, { tuck: 1, tl: -0.1, wrap: 1, ear: 0.1 }),
     stretch: pose(-10, 21.5, 7.5, 11.5, 14.5, 23, { tl: 1.2, tc: 0.06, ear: 0.1 }),
     crouch: pose(-9.5, 17.5, 8, 11, 16.5, 19, { tl: 0.6, tc: 0.08, ear: 0.05 }),
-    call: pose(-10, 21.5, 7, 24.5, 12.5, 40.5, { tl: 0.95, tc: 0.05, ear: 0.25, hp: 0.12 }),
+    call: pose(-10, 22.5, 6.5, 25.5, 11.5, 42, { tl: 0.95, tc: 0.05, ear: 0.25, hp: 0.12 }),
     rear: pose(-8, 15, 1.5, 27, 4.5, 42.5, { tl: 0.9, tc: 0.08, hp: 0.05 }),
     pounce: pose(-10, 18, 9, 11.5, 17, 23, { tl: 1.15, tc: 0.07, hp: -0.06 }),
     /** vỗ khi đứng: hông giữ nguyên, chỉ ngực và đầu nhấc lên rồi hụp xuống; both: vỗ hai chân; sit…: vỗ khi đang ngồi */
@@ -32,7 +32,7 @@ const LEAP = pose(-12, 17, 10, 20, 19, 30, { tl: 0.7, tc: 0.05, ear: 0.4 });
 const NUDGE = pose(-9.5, 18, 8.5, 18.5, 17.5, 30, { tl: 1.1, tc: 0.07, hp: -0.1 });
 
 /** màu lông chó: vàng nâu, chân phía xa tối hơn một bậc, tai sẫm, kem ấm (đậm hơn viền ngà để còn tách ra) */
-export const DOG_COAT: Rgb = [226, 154, 84], DOG_FAR: Rgb = [196, 123, 64], DOG_EAR: Rgb = [122, 70, 42], DOG_CREAM: Rgb = [255, 238, 210], DOG_LINE: Rgb = [78, 44, 28], DOG_NOSE: Rgb = [46, 30, 30], DOG_DUST: Rgb = [190, 176, 158];
+export const DOG_COAT: Rgb = [226, 154, 84], DOG_FAR: Rgb = [206, 133, 70], DOG_EAR: Rgb = [122, 70, 42], DOG_CREAM: Rgb = [255, 238, 210], DOG_LINE: Rgb = [78, 44, 28], DOG_NOSE: Rgb = [46, 30, 30], DOG_DUST: Rgb = [190, 176, 158];
 
 export interface DogMood {
   /** tư thế riêng của việc đang làm; đứng: không ngồi khi rảnh; góc quay thân mong muốn (0 = theo thường lệ) */

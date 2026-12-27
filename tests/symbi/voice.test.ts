@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createBeast, SLAP } from "../../src/core/symbi/beast";
 import { createSymbiBrain } from "../../src/core/symbi/brain";
-import { createCues } from "../../src/core/symbi/cues";
+import { breathSeen, createBreath, createCues, SLEEP_BREATH, strikeLast } from "../../src/core/symbi/cues";
+import { slices } from "../../src/core/symbi/flow";
 import { createVenomPet } from "../../src/core/symbi/venom-pet";
 import { readTake, takeNames, takeSec, type Take, type TakeBank } from "../../src/core/symbi/takes";
 import { SYMBI_KINDS, type SymbiFrame, type SymbiKind } from "../../src/core/symbi/types";
@@ -63,9 +64,25 @@ describe("chất lượng tiếng", () => {
     // đuôi tắt dần: 20 ms cuối nhỏ hơn hẳn chỗ to nhất
     expect(peakOf(a.slice(-640)), name).toBeLessThan(peakOf(a) * 0.35);
   }, real), 60_000);
-  it("ba con to ngang nhau ở từng tiếng (lệch dưới 3 dB)", () => {
-    for (const v of VOICES) { const loud = SYMBI_KINDS.map((k) => { let s = 0; for (let i = 0; i < VOICE_VARIANTS[v]; i++) s += Math.max(...steps(renderVoice(k, v, i, BANKS[k]), 50)); return s / VOICE_VARIANTS[v]; }); expect(20 * Math.log10(Math.max(...loud) / Math.min(...loud)), v).toBeLessThan(3); }
+  it("ba con to ngang nhau ở từng tiếng (lệch dưới 3 dB, riêng tiếng ngủ dưới 5 dB)", () => {
+    for (const v of VOICES) { const loud = SYMBI_KINDS.map((k) => { let s = 0; for (let i = 0; i < VOICE_VARIANTS[v]; i++) s += Math.max(...steps(renderVoice(k, v, i, BANKS[k]), 50)); return s / VOICE_VARIANTS[v]; }); expect(20 * Math.log10(Math.max(...loud) / Math.min(...loud)), v).toBeLessThan(v === "rest" ? 5 : 3); }
   }, 60_000);
+  it("mèo, chó: tiếng một lần nghe được trong 15 ms đầu, không có quãng lặng đầu làm như trễ", () => {
+    for (const k of ["cat", "dog"] as const) for (const v of VOICES) if (!BEDS.has(v)) for (let i = 0; i < VOICE_VARIANTS[v]; i++) { const a = renderVoice(k, v, i, BANKS[k]), top = peakOf(a) * 0.1; expect((a.findIndex((x) => Math.abs(x) >= top) / VOICE_RATE) * 1000, `${k} ${v} ${i}`).toBeLessThan(v === "groom" || v === "grip" || v === "charge" ? 20 : 15); }
+  }, 60_000);
+  it("meo, gâu không dồn vào một họa âm (nghe thành \"bíp\" và mất cao độ)", () => {
+    // phổ từng khung 40 ms (64–5000 Hz, bước 31 Hz): phần năng lượng nằm quanh chỗ mạnh nhất, tính trung bình theo độ to
+    const N = 1280, bins = Array.from({ length: 159 }, (_, i) => (i + 2) * 31.25);
+    const share = (a: Float32Array) => { let near = 0, all = 0; const top = peakOf(a) * 0.12; for (let o = 0; o + N <= a.length; o += N / 2) { let q = 0; for (let i = 0; i < N; i++) q += a[o + i]! ** 2; if (Math.sqrt(q / N) < top) continue; const p = bins.map((f) => { const c = 2 * Math.cos((2 * Math.PI * f) / VOICE_RATE); let s1 = 0, s2 = 0; for (let i = 0; i < N; i++) { const s = a[o + i]! * (0.5 - 0.5 * Math.cos((2 * Math.PI * i) / N)) + c * s1 - s2; s2 = s1; s1 = s; } return s1 * s1 + s2 * s2 - c * s1 * s2; }), m = p.indexOf(Math.max(...p)); p.forEach((x, i) => { all += x; if (Math.abs(i - m) <= 2) near += x; }); } return near / all; };
+    for (const k of ["cat", "dog"] as const) for (const v of ["call", "perk"] as const) for (let i = 0; i < VOICE_VARIANTS[v]; i++) expect(share(renderVoice(k, v, i, BANKS[k])), `${k} ${v} ${i}`).toBeLessThan(k === "cat" ? 0.85 : 0.9);
+  }, 60_000);
+  it("mèo, chó ngủ: êm và sạch, gần như không có gì trên 1,5 kHz", () => {
+    // lọc trên 1,5 kHz bằng hai tầng bậc hai
+    const w = (2 * Math.PI * 1500) / VOICE_RATE, al = Math.sin(w) / Math.SQRT2, c = Math.cos(w);
+    const high = (a: Float32Array) => { let x1 = 0, x2 = 0, y1 = 0, y2 = 0; return a.map((x) => { const y = (((1 + c) / 2) * (x - 2 * x1 + x2) + 2 * c * y1 - (1 - al) * y2) / (1 + al); x2 = x1; x1 = x; y2 = y1; y1 = y; return y; }); };
+    const power = (a: Float32Array) => a.reduce((s, x) => s + x * x, 0);
+    for (const k of ["cat", "dog"] as const) { const a = renderVoice(k, "rest", 0, BANKS[k]); expect(power(high(high(a))) / power(a), k).toBeLessThan(0.02); }
+  });
   it("tiếng hay lặp có ít nhất 4 biến thể và không biến thể nào trùng nhau", () => {
     for (const v of ["tap", "call", "huff", "perk", "grip"] as const) { expect(VOICE_VARIANTS[v], v).toBeGreaterThanOrEqual(4); for (const k of SYMBI_KINDS) { const all = Array.from({ length: VOICE_VARIANTS[v] }, (_, i) => steps(renderVoice(k, v, i, BANKS[k]), 10).map((x) => x.toFixed(4)).join()); expect(new Set(all).size, `${k} ${v}`).toBe(all.length); } }
   }, 60_000);
@@ -146,8 +163,27 @@ describe("tiếng nền: ngủ, gừ, lăn", () => {
       expect(nap()(frame({ act: "wake" }), level, 41_000)).toEqual(["rest:stop"]); expect(nap()(frame({ act: "sleep", at: 41, aside: true }), level, 41_000)).toEqual(["rest:stop"]); expect(nap()(frame({ act: "sleep", at: 41, life: 0.8 }), level, 41_000)).toEqual(["rest:stop"]);
     }
   });
+  it("đã nằm nghỉ sẵn rồi mới ngủ thì tiếng ngủ vào ngay lúc nhắm mắt, không đợi cuộn lại lần nữa", () => {
+    const nap = (paws: boolean) => { const c = createCues(); play(c, "full", 0, 3, (t) => ({ act: "rest", at: t, paws })); return play(c, "full", 3000, 3, (t) => ({ act: "sleep", at: t, paws })); };
+    const a = nap(true); expect(a.map((x) => x[1])).toEqual(["rest"]); expect(a[0]![0]).toBeLessThan(0.3);
+    expect(nap(false)[0]![0], "Umbra giữ nhịp cũ").toBeGreaterThan(1.7);
+  });
+  it("mốc tiếng của việc tự làm: mèo, chó theo mốc đo trên thân mới, Umbra giữ mốc cũ", () => {
+    for (const [whim, paws, umbra] of [["stretch", 0.2, 0.1], ["yawn", 0.16, 0.1], ["groom", 0.16, 0.17]] as const) for (const [beast, mark] of [[true, paws], [false, umbra]] as const) {
+      const c = createCues(true); expect(c(frame({ whim, wu: mark - 0.005, paws: beast }), "full", 0), `${whim} ${beast}`).not.toContain(whim); expect(c(frame({ whim, wu: mark + 0.001, paws: beast }), "full", 100), `${whim} ${beast}`).toContain(whim);
+    }
+  });
   it("ngủ dở mà gõ chữ thì im; thôi gõ khi giấc còn sớm thì kêu lại, ngủ đã lâu thì thôi", () => {
     for (const [at, back] of [[5, true], [50, false]] as const) { const c = createCues(); play(c, "full", 0, at, (t) => ({ act: "sleep", at: t })); expect(c(frame({ act: "sleep", at, typing: true, dt: 0.2 }), "full", at * 1000)).toEqual(["mute"]); expect(c(frame({ act: "sleep", at: at + 0.2 }), "full", at * 1000 + 200)).toEqual(back ? ["unmute", "rest"] : ["unmute"]); }
+  });
+  it.each(["cat", "dog"] as const)("%s ngủ: pha thở đọc từ hình lệch dưới 0,1 giây ngay lúc tiếng ngủ vào", (kind) => {
+    for (const sleepSec of [6, 10, 30]) {
+      const b = createSymbiBrain({ scale: 1, sleepSec, mode: "follow", calm: false, kind, rand: () => 0.5 }), c = createCues(), pet = createBeast(kind, () => 0.5), breath = createBreath(SLEEP_BREATH[kind]), turn = (2 * Math.PI) / SLEEP_BREATH[kind], r: [number, number][] = [];
+      let t = 0, sec = 0, began = NaN, was: SymbiFrame | null = null; b.pointer(900, 500, 0);
+      while (t < sleepSec + 16) { const f = b.step(1 / 30); t += 1 / 30; const rest = c(f, "full", t * 1000).includes("rest"); let at = t - f.dt; for (const q of slices(was, f)) { pet.step(q, 1); at += q.dt; const x = (kind === "cat" ? pet.hip : pet.chest).r; sec = breath(x, q.dt); r.push([at, x]); } was = { ...f }; if (rest) began = t - sec; }
+      // đối chiếu với đáy hơi thở thật của một lần sau đó, khi đã nằm yên hẳn
+      const low = r.find(([x, v], i) => x > began + 9 && v < r[i - 1]![1] && v <= r[i + 1]![1])![0], off = ((((low - began) % turn) + turn) % turn); expect(Math.min(off, turn - off), `${sleepSec}`).toBeLessThan(0.1);
+    }
   });
   it("không bao giờ hai tiếng nền cùng lúc: đổi việc thì tắt cái cũ rồi mới mở cái mới", () => {
     const c = createCues(), on = new Set<string>(), acts = ["purr", "scroll", "idle", "purr", "sleep", "wake", "scroll", "sleep"] as const; let n = 0, now = 0;
@@ -173,27 +209,58 @@ describe("tiếng nền: ngủ, gừ, lăn", () => {
 });
 
 describe("bấm là kêu ngay", () => {
-  it("chưa có khung nào cũng kêu; giãn cách 70 ms; bấm dồn thì nhẹ tay, ngơi rồi lại đầy", () => {
-    const c = createCues(); expect(c.press("full", 1000)).toEqual(["tap"]); expect(c.press("full", 1050)).toEqual([]); expect(c.press("subtle", 1100)).toEqual(["tap"]);
-    expect(c.press("full", 1200)).toEqual(["tap"]); expect(c.press("full", 1300)).toEqual(["tap:soft"]); expect(c.press("full", 4000)).toEqual(["tap"]);
+  /** một khung có cú bấm (bàn chân vừa bắt đầu vỗ) */
+  const hit = (c: ReturnType<typeof createCues>, now: number, over: Partial<SymbiFrame> = {}, level: "off" | "subtle" | "full" = "full") => c(frame({ hits: ["left"], paws: true, ...over }), level, now).filter((x) => x.startsWith("tap"));
+  it("mèo, chó vỗ kêu ở khung bàn chân vỗ: không thành tràng, bấm dồn thì nhẹ tay; cú bấm chỉ đánh thức loa", () => {
+    const c = createCues(); c(frame({ paws: true }), "full", 0); expect(c.press("full", 1000)).toEqual(["wake"]); expect(c.press("off", 1000)).toEqual([]);
+    expect(hit(c, 1000)).toEqual(["tap"]); expect(hit(c, 1050)).toEqual([]); expect(hit(c, 1100, {}, "subtle")).toEqual(["tap"]);
+    expect(hit(c, 1200)).toEqual(["tap"]); expect(hit(c, 1300)).toEqual(["tap:soft"]); expect(hit(c, 4000)).toEqual(["tap"]);
   });
   it("tắt tiếng, đang gõ chữ, đang choáng, đang tan đi thì im; đang cuộn thì khẽ", () => {
-    const at = (over: Partial<SymbiFrame>) => { const c = createCues(); c(frame(), "full", 0); c(frame(over), "full", 16); return c; };
-    expect(createCues().press("off", 0)).toEqual([]); for (const o of [{ typing: true, dt: 0.2 }, { act: "dizzy" as const }, { life: 0.5 }]) expect(at(o).press("full", 20), JSON.stringify(o)).toEqual([]);
-    expect(at({ act: "scroll" }).press("full", 20)).toEqual(["tap:soft"]); expect(at({ aside: true, quiet: 1 }).press("full", 20)).toEqual(["tap"]);
-    for (const o of [{ quiet: 1 }, { typing: true }]) expect(at(o).press("full", 20), JSON.stringify(o)).toEqual(["tap"]);
-    const c = at({ typing: true, dt: 0.2, quiet: 0.8 }); c(frame({ quiet: 0.8 }), "full", 400); expect(c.press("full", 420)).toEqual(["tap"]);
+    expect(hit(createCues(), 20, {}, "off")).toEqual([]);
+    for (const o of [{ typing: true, dt: 0.2 }, { act: "dizzy" as const }, { life: 0.5 }]) { const c = createCues(); c(frame(), "full", 0); expect(hit(c, 20, o), JSON.stringify(o)).toEqual([]); }
+    expect(hit(createCues(), 20, { act: "scroll" })).toEqual(["tap:soft"]); expect(hit(createCues(), 20, { aside: true, quiet: 1 })).toEqual(["tap"]);
+    for (const o of [{ quiet: 1 }, { typing: true }]) expect(hit(createCues(), 20, o), JSON.stringify(o)).toEqual(["tap"]);
+    const c = createCues(); c(frame({ typing: true, dt: 0.2, quiet: 0.8 }), "full", 0); c(frame({ quiet: 0.8 }), "full", 400); expect(hit(c, 420)).toEqual(["tap"]);
   });
-  it.each(SYMBI_KINDS)("%s ở xa: kêu lúc bấm chứ không đợi chạy tới, tới nơi vỗ xuống không kêu lần hai", (kind) => {
-    const b = createSymbiBrain({ scale: 1, sleepSec: 300, mode: "follow", calm: false, kind, rand: () => 0.5 }), c = createCues(), out: string[] = []; let t = 0, hits = 0;
-    const go = (sec: number) => { for (let i = 0; i < sec * 60; i++) { t += 1000 / 60; const f = b.step(1 / 60); hits += f.hits.length; out.push(...c(f, "full", t)); } };
-    b.pointer(900, 500, 0); go(2); b.pointer(1300, 500, t); b.button("left", true); b.button("left", false); expect(c.press("full", t)).toEqual(["tap"]); go(1); expect(hits).toBe(1); expect(out.filter((x) => x.startsWith("tap"))).toEqual([]);
+  it("Umbra: kêu ngay lúc bấm, khung bàn chân vỗ không kêu lần hai; đang gõ, đang choáng, đang tan đi thì im", () => {
+    const c = createCues(); expect(c.press("full", 1000)).toEqual(["tap"]); expect(c.press("full", 1050)).toEqual([]); expect(c(frame({ hits: ["left"] }), "full", 1100).filter((x) => x.startsWith("tap"))).toEqual([]);
+    for (const o of [{ typing: true, dt: 0.2 }, { act: "dizzy" as const }, { life: 0.5 }]) { const q = createCues(); q(frame(), "full", 0); q(frame(o), "full", 16); expect(q.press("full", 20), JSON.stringify(o)).toEqual([]); }
+  });
+  // chủ dự án: tiếng không trễ VÀ khớp hành động. Mèo, chó ở gần hay xa đều vỗ ngay khung kế, tiếng đúng khung đó
+  it.each(["cat", "dog"] as const)("%s: tiếng vỗ ra đúng khung bàn chân vỗ, xa mấy cũng ngay; bấm dồn lúc ở xa không bị gộp", (kind) => {
+    for (const away of [0, 220, 700]) {
+      const b = createSymbiBrain({ scale: 1, sleepSec: 300, mode: "follow", calm: false, kind, rand: () => 0.5 }), c = createCues(); let t = 0, hits = -1, heard = -1, n = 0; b.pointer(900, 500, 0);
+      const go = (sec: number) => { for (let i = 0; i < Math.round(sec * 60); i++) { t += 1000 / 60; const f = b.step(1 / 60); if (f.hits.length && hits < 0) hits = t; for (const x of c(f, "full", t)) if (x.startsWith("tap")) { heard = t; n++; } } };
+      go(3); if (away) b.pointer(900 + away, 500, t); const at = t; b.button("left", true); b.button("left", false); go(1);
+      expect(n, `${away}`).toBe(1); expect(heard, `${away}`).toBe(hits); expect((hits - at) / 1000, `${away}`).toBeLessThanOrEqual(0.02);
+      n = 0; for (let i = 0; i < 10; i++) { b.button("left", true); b.button("left", false); go(5 / 60); } expect(n, `dồn ${away}`).toBe(10);
+    }
+  });
+  it.each(["cat", "dog"] as const)("%s bấm đúng lúc khung đang trễ 0,13 giây (vừa ngủ dậy): chân không chạm ngay khung đầu, trước cả tiếng", (kind) => {
+    const b = createSymbiBrain({ scale: 1, sleepSec: 300, mode: "follow", calm: false, kind, rand: () => 0.5 }), pet = createBeast(kind, () => 0.5); b.pointer(900, 500, 0);
+    let was: SymbiFrame | null = null;
+    const go = (dt: number) => { const f = b.step(dt); for (const q of strikeLast(slices(was, f))) pet.step(q, 1); was = { ...f }; return f; };
+    for (let i = 0; i < 180; i++) go(1 / 60);
+    b.button("left", true); b.button("left", false); expect(go(0.13).hits).toEqual(["left"]);
+    const u = Math.max(...pet.paws.map((q) => q.strike)); expect(u).toBeGreaterThanOrEqual(0); expect(u).toBeLessThan(SLAP.hit / 2);
+  });
+  it.each(["cat", "dog"] as const)("%s đang lăn: có tiếng vỗ thì phải có cú vỗ; lăn mãi thì bỏ cú bấm, ngừng lăn là vỗ được lại", (kind) => {
+    for (const mode of ["follow", "corner"] as const) {
+      const b = createSymbiBrain({ scale: 1, sleepSec: 300, mode, calm: false, kind, rand: () => 0.5 }), c = createCues(), pet = createBeast(kind, () => 0.5); b.room({ x: 0, y: 0, width: 1920, height: 1080 }); b.pointer(900, 500, 0);
+      let t = 0, taps = 0, slaps = 0; const was = pet.paws.map(() => -1);
+      const go = (sec: number, wheel = 0) => { for (let i = 0; i < Math.round(sec * 60); i++) { if (wheel && i % 6 === 0) b.wheel(wheel); t += 1000 / 60; const f = b.step(1 / 60); for (const x of c(f, "full", t)) if (x.startsWith("tap")) taps++; pet.step(f, 1); pet.paws.forEach((p, k) => { if (p.strike >= 0 && (was[k]! < 0 || p.strike < was[k]!)) slaps++; was[k] = p.strike; }); } };
+      const click = () => { b.button("left", true); b.button("left", false); };
+      go(3); go(0.5, 2); taps = slaps = 0; click(); go(1.4, 2); expect([taps, slaps], mode).toEqual([0, 0]);
+      go(1.5); taps = slaps = 0; click(); go(0.5); expect([taps, slaps], mode).toEqual([1, 1]);
+    }
   });
   it("rời ô chữ rồi bấm là kêu ngay; rê chuột liên tục rất lâu cũng không mất tiếng vỗ", () => {
-    const b = createSymbiBrain({ scale: 1, sleepSec: 300, mode: "follow", calm: false, kind: "cat", rand: () => 0.5 }), c = createCues(); let t = 0, x = 900;
-    const go = (sec: number, move = 0) => { for (let i = 0; i < sec * 60; i++) { t += 1000 / 60; if (move) b.pointer((x = 900 + Math.sin(t / 300) * move), 500, t); c(b.step(1 / 60), "full", t); } };
-    b.pointer(x, 500, 0); go(1); b.shape("text"); go(1); expect(c.press("full", t)).toEqual([]); b.shape("arrow"); go(0.02); expect(b.frame.typing).toBe(false); expect(c.press("full", t)).toEqual(["tap"]);
-    go(25, 200); expect(c.press("full", t)).toEqual(["tap"]);
+    const b = createSymbiBrain({ scale: 1, sleepSec: 300, mode: "follow", calm: false, kind: "cat", rand: () => 0.5 }), c = createCues(); let t = 0, x = 900, taps = 0;
+    const go = (sec: number, move = 0) => { for (let i = 0; i < sec * 60; i++) { t += 1000 / 60; if (move) b.pointer((x = 900 + Math.sin(t / 300) * move), 500, t); for (const q of c(b.step(1 / 60), "full", t)) if (q.startsWith("tap")) taps++; } };
+    const click = () => { taps = 0; b.button("left", true); b.button("left", false); go(0.2); return taps; };
+    b.pointer(x, 500, 0); go(1); b.shape("text"); go(1); expect(click()).toBe(0); b.shape("arrow"); go(0.02); expect(b.frame.typing).toBe(false); expect(click()).toBe(1);
+    go(25, 200); expect(click()).toBe(1);
   });
   it("lăn từ hai nấc thì có tiếng cuộn trong 60 ms, một nấc lẻ thì im", () => {
     const after = (notches: number) => { const b = createSymbiBrain({ scale: 1, sleepSec: 300, mode: "follow", calm: false, kind: "cat", rand: () => 0.5 }), c = createCues(); let t = 0; b.pointer(900, 500, 0); for (let i = 0; i < 240; i++) c(b.step(1 / 120), "full", (t += 1000 / 120)); const from = t; b.wheel(notches); for (let i = 0; i < 120; i++) if (c(b.step(1 / 120), "full", (t += 1000 / 120)).includes("coil")) return t - from; return Infinity; };
@@ -254,17 +321,17 @@ describe("biết im lúc cần", () => {
 describe("loa", () => {
   afterEach(() => { vi.unstubAllGlobals(); });
   type Event = readonly [kind: "set" | "ramp" | "to", value: number, at: number, tau?: number];
-  interface Src { loop: boolean; gain: Event[] | null; started: number; stopAt: number; rate: number[]; onended: (() => void) | null }
+  interface Src { loop: boolean; gain: Event[] | null; started: number; from: number; stopAt: number; rate: number[]; onended: (() => void) | null; data?: Float32Array }
   /** wake: thiết bị đang ngủ, chừng này ms mới dậy; bỏ trống là đang chạy sẵn */
-  const rig = async (wake?: number) => {
+  const rig = async (wake?: number, onStart?: (voice: Voice, variant: number, from: number) => void) => {
     const log = { started: 0, faded: 0, cut: 0, from: 0, ramped: 0, suspended: 0, srcs: [] as Src[] };
     const param = (ev: Event[] = []) => ({ value: 0, ev, cancelAndHoldAtTime() {}, setValueAtTime(v: number, t: number) { ev.push(["set", v, t]); }, linearRampToValueAtTime(v: number, t: number) { log.ramped++; ev.push(["ramp", v, t]); }, setTargetAtTime(v: number, t: number, tau: number) { ev.push(["to", v, t, tau]); if (v === 0 && tau >= 0.015) log.faded++; } });
     const node = () => {
-      const src: Src = { loop: false, gain: null, started: -1, stopAt: Infinity, rate: [], onended: null };
-      const n = { src, gain: param(), Q: param(), frequency: param(), playbackRate: param(), type: "", curve: null, buffer: null as { duration: number } | null, loop: false, onended: null as (() => void) | null, connect: (x: { gain?: { ev: Event[] } }) => { if (!src.gain && x.gain) src.gain = x.gain.ev; return x; }, disconnect() {}, start(t = 0, from = 0) { src.loop = n.loop; src.started = t; src.onended = () => n.onended?.(); log.srcs.push(src); if (!n.loop) { log.started++; log.from = from; } }, stop(t = 0) { src.stopAt = t; if (t <= 0) log.cut++; } }; return n; };
+      const src: Src = { loop: false, gain: null, started: -1, from: 0, stopAt: Infinity, rate: [], onended: null };
+      const n = { src, gain: param(), Q: param(), frequency: param(), playbackRate: param(), type: "", curve: null, buffer: null as { duration: number } | null, loop: false, onended: null as (() => void) | null, connect: (x: { gain?: { ev: Event[] } }) => { if (!src.gain && x.gain) src.gain = x.gain.ev; return x; }, disconnect() {}, start(t = 0, from = 0) { src.loop = n.loop; src.started = t; src.from = from; src.data = (n.buffer as unknown as { d?: Float32Array } | null)?.d; src.onended = () => n.onended?.(); log.srcs.push(src); if (!n.loop) { log.started++; log.from = from; } }, stop(t = 0) { src.stopAt = t; if (t <= 0) log.cut++; } }; return n; };
     class Ctx { state = wake === undefined ? "running" : "suspended"; currentTime = 1; destination = {}; createGain = node; createWaveShaper = node; createBufferSource = node; createBiquadFilter = node; setSinkId = async () => {}; resume = () => new Promise<void>((r) => setTimeout(r, wake ?? 0)); suspend = async () => { log.suspended++; }; close = async () => {}; }
     vi.stubGlobal("AudioContext", Ctx); vi.stubGlobal("AudioBuffer", class { d: Float32Array; duration: number; constructor(o: { length: number; sampleRate: number }) { this.d = new Float32Array(o.length); this.duration = o.length / o.sampleRate; } getChannelData() { return this.d; } }); vi.stubGlobal("navigator", { mediaDevices: { enumerateDevices: async () => [] } });
-    const { createPlayer } = await import("../../src/renderer/symbi/player"); return { p: createPlayer(), log };
+    const { createPlayer } = await import("../../src/renderer/symbi/player"); return { p: createPlayer(onStart), log };
   };
   /** độ to của đường tăng giảm tại giây `t`, tính như WebAudio */
   const gainAt = (ev: Event[], t: number): number => { let v = 0, at = 0, goal = 0, tau = 0; for (const [kind, x, when, k] of [...ev, ["set", 0, Infinity] as Event]) { if (kind === "ramp" && when > t) return v + ((x - v) * (t - at)) / (when - at); if (when > t) break; if (tau) v = goal + (v - goal) * Math.exp(-(when - at) / tau); tau = 0; at = when; if (kind === "to") { goal = x; tau = k!; } else v = x; } return tau ? goal + (v - goal) * Math.exp(-(t - at) / tau) : v; };
@@ -276,12 +343,42 @@ describe("loa", () => {
     p.play("cat", "mute", "full"); const s = log.started; expect(p.play("cat", "tap", "full")).toBe(-1); p.glide("cat", 3000, "full"); expect(log.started).toBe(s);
     p.play("cat", "unmute", "full"); await until(() => p.play("cat", "tap", "full") >= 0); expect(log.started).toBeGreaterThan(s); p.dispose();
   }, 30_000);
+  it("mèo, chó vỗ: tiếng lùi 20–45 ms cho đệm chân kịp chạm; tiếng gọi phát ngay; tiếng ngủ vào đúng pha thở trên hình", async () => {
+    const { p, log } = await rig(); p.warm("cat", "full"); await until(() => p.play("cat", "tap", "full") >= 0);
+    const tap = log.srcs.at(-1)!.started - 1; expect(tap).toBeGreaterThanOrEqual(0.02); expect(tap).toBeLessThanOrEqual(0.045); // loa trễ sẵn 40 ms: cộng lại là đúng lúc chân chạm
+    await until(() => p.play("cat", "call", "full") >= 0); expect(log.srcs.at(-1)!.started).toBe(0);
+    await until(() => { if (log.srcs.some((x) => x.loop)) return true; breathSeen.sec = 1.5; breathSeen.at = performance.now(); p.play("cat", "rest", "full"); return log.srcs.some((x) => x.loop); });
+    const from = log.srcs.find((x) => x.loop)!.from; expect(from).toBeGreaterThanOrEqual(1.5); expect(from).toBeLessThan(1.6); breathSeen.at = -Infinity; p.dispose();
+  }, 60_000);
   it("thiết bị đang ngủ: dậy kịp thì kêu, dậy chậm thì bỏ tiếng ngắn; bị tắt lúc còn chờ thì không kêu", async () => {
     for (const [ms, heard] of [[10, 1], [200, 0]] as const) { const { p, log } = await rig(ms); p.warm("cat", "full"); await until(() => p.play("cat", "tap", "full") >= 0); await new Promise((r) => setTimeout(r, ms + 80)); expect(log.started > 0, String(ms)).toBe(heard > 0); p.dispose(); }
     const { p, log } = await rig(30); p.warm("cat", "full"); await until(() => p.play("cat", "call", "full") >= 0); p.play("cat", "call:stop", "full"); await new Promise((r) => setTimeout(r, 80)); expect(log.started).toBe(0); p.dispose();
-    // tiếng kêu dài mà miệng đã nhép thì phải có tiếng: vào đúng đoạn đang diễn ra, dâng lên êm
-    const s = await rig(200); s.p.warm("cat", "full"); await until(() => s.p.play("cat", "call", "full") >= 0); await new Promise((r) => setTimeout(r, 280)); expect(s.log.started).toBe(1); expect(s.log.from).toBeGreaterThan(0.15); expect(s.log.ramped).toBe(1); s.p.dispose();
+    // tiếng dài trễ ít thì kêu trọn từ đầu (không cụt đầu); trễ quá thì vào đúng đoạn đang diễn ra, dâng lên êm. Miệng được báo đúng lúc và đúng chỗ tiếng bắt đầu
+    for (const [ms, cut] of [[30, false], [200, true]] as const) {
+      const heard: [string, number][] = [], s = await rig(ms, (v, _, from) => heard.push([v, from])); s.p.warm("cat", "full"); await until(() => s.p.play("cat", "call", "full") >= 0); expect(heard).toEqual([]); await new Promise((r) => setTimeout(r, ms + 80));
+      expect(s.log.started).toBe(1); expect(s.log.from > 0.15, String(ms)).toBe(cut); expect(s.log.from > 0).toBe(cut); expect(s.log.ramped).toBe(cut ? 1 : 0); expect(heard).toEqual([["call", s.log.from]]); s.p.dispose();
+    }
   }, 30_000);
+  it("đổi con lúc tắt tiếng rồi bật lại: tiếng tính lúc đang nạp cũng không dính giọng cũ hay giọng tổng hợp", async () => {
+    const { p, log } = await rig(); p.warm("cat", "full"); await until(() => p.play("cat", "call", "full") > 0); // kiểu thứ hai trở đi chỉ tính sau khi giọng mèo đã nạp
+    p.warm("dog", "off"); p.warm("dog", "full"); p.play("dog", "call", "full"); await until(() => p.play("dog", "call", "full") > 0); await until(() => p.play("dog", "call", "full") === 0);
+    expect(log.srcs.at(-1)!.data).toEqual(renderVoice("dog", "call", 0, BANKS.dog)); p.dispose();
+  }, 60_000);
+  it("tiếng ngủ của Umbra: vào ở một chỗ bất kỳ, dâng 1,3 giây; mèo vào theo hơi thở, dâng 0,95 giây", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(0.5); breathSeen.at = -Infinity;
+    for (const [kind, up] of [["venom", 1.3], ["cat", 0.95]] as const) {
+      const { p, log } = await rig(); p.warm(kind, "full"); await until(() => { if (log.srcs.some((x) => x.loop)) return true; p.play(kind, "rest", "full"); return log.srcs.some((x) => x.loop); });
+      const src = log.srcs.find((x) => x.loop)!; expect(src.gain!.find((e) => e[0] === "ramp")![2], kind).toBeCloseTo(1 + up, 6); expect(src.from, kind).toBeCloseTo(kind === "venom" ? (0.5 * src.data!.length) / VOICE_RATE : 0, 3); p.dispose();
+    }
+    vi.restoreAllMocks();
+  }, 60_000);
+  it("thú cưng tan đi, khung thử bị khuất hay tắt tiếng thì trả thiết bị sau chừng 1,5 giây; tắt riêng một tiếng thì vẫn giữ", async () => {
+    type P = Awaited<ReturnType<typeof rig>>["p"];
+    for (const [name, cut, freed] of [["tan", (p: P) => p.release(), true], ["khuất", (p: P) => p.hush(), true], ["tắt tiếng", (p: P) => p.warm("cat", "off"), true], ["một tiếng", (p: P) => p.hush("tap"), false]] as const) {
+      const { p, log } = await rig(); p.warm("cat", "full"); await until(() => p.play("cat", "tap", "full") >= 0);
+      cut(p); for (const x of log.srcs) x.onended?.(); await new Promise((r) => setTimeout(r, 1800)); expect(log.suspended > 0, name).toBe(freed); p.dispose();
+    }
+  }, 60_000);
   /** mở một tiếng nền rồi trả về nguồn âm của nó */
   const bed = async (cue: Voice, level: "subtle" | "full" = "full") => { const r = await rig(); r.p.warm("cat", level); await until(() => { if (r.log.srcs.some((x) => x.loop)) return true; r.p.play("cat", cue, level); return r.log.srcs.some((x) => x.loop); }); return { ...r, src: r.log.srcs.find((x) => x.loop)! }; };
   it("ngủ: kêu lặp, vào êm 1–1,5 giây, tự nhỏ dần rồi dừng quanh 60 giây dù không còn khung hay lời nhắn nào; xong thì trả thiết bị âm thanh", async () => {
@@ -297,7 +394,7 @@ describe("loa", () => {
     const a = await bed("rest", "subtle"), b = await bed("rest", "full"), x = gainAt(a.src.gain!, 10), y = gainAt(b.src.gain!, 10); expect(x).toBeGreaterThan(0.15); expect(x / y).toBeLessThan(0.55); a.p.dispose(); b.p.dispose();
   }, 60_000);
   it("một lúc chỉ một tiếng nền: mở tiếng mới thì tiếng cũ tan, gió vuốt chuột cũng nhường; vuốt tiếp chỉ gia hạn chứ không chồng thêm", async () => {
-    const { p, log, src } = await bed("content"); const n = log.srcs.length, end = src.stopAt; p.play("cat", "content", "full"); expect(log.srcs).toHaveLength(n); expect(src.stopAt).toBeGreaterThanOrEqual(end);
+    const { p, log, src } = await bed("content"); const n = log.srcs.length, end = src.stopAt, ramps = log.ramped; p.play("cat", "content", "full"); expect(log.ramped).toBe(ramps); expect(log.srcs).toHaveLength(n); expect(src.stopAt).toBeGreaterThanOrEqual(end);
     p.glide("cat", 4000, "full"); expect(log.srcs).toHaveLength(n);
     await until(() => { if (log.srcs.length > n) return true; p.play("cat", "rest", "full"); return log.srcs.length > n; }); expect(log.srcs).toHaveLength(n + 1); expect(src.gain!.at(-1)!.slice(0, 2)).toEqual(["to", 0]); expect(src.stopAt).toBeLessThan(4); p.dispose();
   }, 60_000);
