@@ -15,8 +15,11 @@ export const BRAIN = {
   feet: 21,
   calmSec: 3, curlSec: 14,
   /** ngủ lâu hơn mức này thì ngừng vẽ hẳn */
-  deepSec: 45,
+  deepSec: 55, // tiếng ngủ còn nghe được (chừng một phút) thì hình còn thở
   chargeAfter: 0.35, dragPx: 8,
+  /** Umbra: bấm lúc còn ở xa thì chạy tới rồi mới vỗ, tối đa chừng này giây (tiếng của nó kêu ngay lúc bấm). Mèo, chó vỗ ngay tại chỗ.
+   *  Mèo, chó đang lăn thì không vỗ được: lăn dứt trong hitRoll giây mới vỗ, lâu hơn thì bỏ cú bấm (đã có tiếng cuộn). */
+  hitWait: 0.42, hitRoll: 0.15,
   roar: 1.3, purr: 2.6, dizzy: 3.4, wake: 1.5, /** mèo và chó tỉnh dậy còn rạp người vươn vai nên lâu hơn */ rise: 1.9,
   runOn: 620, runOff: 380,
 } as const;
@@ -495,9 +498,15 @@ export function createSymbiBrain(first: BrainOptions): SymbiBrain {
       const n = Math.max(1, Math.ceil(dt * 240 - 0.01)), h = dt / n, cx = f.cx, cy = f.cy;
       for (let i = 1; i <= n; i++) { f.cx = lastX + ((cx - lastX) * i) / n; f.cy = lastY + ((cy - lastY) * i) / n; tick(h); }
       f.cx = lastX = cx; f.cy = lastY = cy; f.aside = dodge > 0;
-      // còn ở xa thì chạy tới đã rồi mới vỗ, không quơ vào chỗ trống; nhưng cũng không để người bấm chờ lâu
-      f.hits = NONE;
-      if (hits.length) { const stood = !on && !noticing, reach = beast && !stood ? 46 + Math.min(40, 0.08 * Math.hypot(f.vx, f.vy) / o.scale) : 82, near = Math.hypot(f.x - f.cx, (f.y + BRAIN.feet * o.scale - f.cy) * (f.y > f.cy ? 0.5 : 1)) < reach * o.scale && f.act !== "scroll"; if (near || hitWait > 0.42 || f.huff > 0.4 || o.mode === "corner" || f.act === "grip" || (timed && timed !== "wake")) { f.hits = hits; hits = NONE; if (due) { due = false; if (Math.hypot(f.cx - menuX, f.cy - menuY) < 350) { menu = MENU_SEC; perch = inMenu(f.cx, f.cy); if (perch) dodge = DODGE; } } } else hitWait += dt; }
+      // Mèo, chó vỗ ngay ở khung này (con trỏ xa thì quơ trước ngực): chờ chạy tới chỉ làm tiếng trễ và gộp mất cú bấm dồn. Umbra còn ở xa thì chạy tới đã.
+      f.hits = NONE; f.paws = beast;
+      if (hits.length) {
+        const rolling = beast && f.act === "scroll", near = Math.hypot(f.x - f.cx, (f.y + BRAIN.feet * o.scale - f.cy) * (f.y > f.cy ? 0.5 : 1)) < 82 * o.scale && f.act !== "scroll";
+        if (rolling ? hitWait > BRAIN.hitRoll : beast || near || hitWait > BRAIN.hitWait || f.huff > 0.4 || o.mode === "corner" || f.act === "grip" || (timed && timed !== "wake")) {
+          if (!rolling) f.hits = hits; hits = NONE;
+          if (due) { due = false; if (Math.hypot(f.cx - menuX, f.cy - menuY) < 350) { menu = MENU_SEC; perch = inMenu(f.cx, f.cy); if (perch) dodge = DODGE; } }
+        } else hitWait += dt;
+      }
       return f;
     },
     pace() {

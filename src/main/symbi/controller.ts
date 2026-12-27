@@ -12,7 +12,7 @@ export interface SymbiLook { kind: SymbiKind; energy: SymbiEnergy; tendrils: num
 export type SymbiShot = SymbiFrame & { wx: number; wy: number; /** cạnh cửa sổ (DIP): lúc đổi cỡ thì rộng hơn thân, canvas phải theo cạnh này chứ không theo cỡ thân */ side: number; live: boolean; hz: number; /** cỡ thân lúc này (1 = 100%), trượt êm khi đổi cỡ */ scale: number };
 /** một màn hình: vùng của nó, tần số quét, số điểm ảnh thật trên một DIP */
 export type SymbiScreen = Box & { hz?: number; k?: number };
-export interface SymbiWin { bounds(b: Box): void; look(l: SymbiLook): void; frame(f: SymbiShot): void; /** vừa bấm chuột: tiếng vỗ phát ngay, không đợi khung */ press(): void; /** giành lại chỗ trên cùng */ raise(): void; show(): void; hide(): void; destroy(): void; alive(): boolean }
+export interface SymbiWin { bounds(b: Box): void; look(l: SymbiLook): void; frame(f: SymbiShot): void; /** vừa bấm chuột: lớp phủ đánh thức loa ngay, tiếng vỗ đợi khung bàn chân vỗ */ press(): void; /** giành lại chỗ trên cùng */ raise(): void; show(): void; hide(): void; destroy(): void; alive(): boolean }
 export interface SymbiEnv {
   open(at: Box): SymbiWin | null;
   cursor(): { x: number; y: number };
@@ -89,7 +89,8 @@ export function createSymbiController(env: SymbiEnv): SymbiController {
 
   function draw(t: number, dt: number): SymbiShot {
     if (grow) { grow.t = Math.min(1, grow.t + dt / RESIZE); const u = grow.t; scale = u === 1 ? grow.to : grow.from + (grow.to - grow.from) * u * u * (3 - 2 * u); if (u === 1) grow = null; if (set) brain!.options(options(set)); }
-    const f = brain!.step(Math.min(LONGEST, dt)), room = env.display(f), want = spot(f.x, f.y, room);
+    // đang nằm ngủ thì khung tới thưa (chừng 150 ms): bước đủ giờ thật, không thì nhịp thở trên hình chậm dần so với tiếng
+    const f = brain!.step(Math.min(brain!.pace() > 80 ? 0.25 : LONGEST, dt)), room = env.display(f), want = spot(f.x, f.y, room);
     drawn = t; sent.push(want); if (sent.length > 6) sent.shift();
     win!.raise();
     return { ...f, wx: want.x, wy: want.y, side: want.width, live: !gone() && brain!.pace() === 16, hz: room.hz || 60, scale };

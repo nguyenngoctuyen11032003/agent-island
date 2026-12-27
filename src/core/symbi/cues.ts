@@ -48,7 +48,8 @@ export function createBreath(rate: number): (r: number, dt: number) => number {
 
 export interface Cues {
   (f: SymbiFrame, level: SymbiSound, now: number): Cue[];
-  /** Vừa bấm chuột: tiếng vỗ kêu ngay, không đợi khung kế tiếp cũng không đợi thú cưng chạy tới. Im khi đang gõ chữ, đang choáng, đang tan đi. */
+  /** Vừa bấm chuột. Mèo, chó: chỉ đánh thức thiết bị âm thanh, tiếng vỗ đợi khung có `f.hits`, tức đúng lúc bàn chân bắt đầu vỗ.
+   *  Umbra: tiếng vỗ kêu ngay, không đợi khung kế tiếp cũng không đợi nó chạy tới; im khi đang gõ chữ, đang choáng, đang tan đi. */
   press(level: SymbiSound, now: number): Cue[];
   /** Loa vừa bị tắt từ ngoài (đổi con, đổi mức, khung bị khuất): quên các tiếng đang kêu để tiếng nền được mở lại từ đầu */
   reset(): void;
@@ -58,17 +59,18 @@ export interface Cues {
 export function createCues(chatty = false): Cues {
   let last: SymbiAct = "idle", age = 0, whim: SymbiWhim | null = null, wu = 0, step = 0, quiet = -Infinity, calls = 0, actOn: Voice | null = null, whimOn: Voice | null = null;
   let bed: Voice | null = null, rubbed = false, rolled = 0, stroked = -Infinity, curled = CURLED;
-  let life = 0, reply: Voice | null = null, replyAt = 0, burst = 0, burstAt = 0, ran = 0, muted = false, typed = 0, quietNow = false, fading = false;
+  let life = 0, reply: Voice | null = null, replyAt = 0, burst = 0, burstAt = 0, ran = 0, muted = false, typed = 0, paws = false, quietNow = false, fading = false;
   const at = new Map<Voice, number>();
-  const press = (level: SymbiSound, now: number): Cue[] => {
-    // choáng nằm lăn ra thì không vỗ, nên cũng không có tiếng vỗ
-    if (level === "off" || quietNow || fading || last === "dizzy" || now - (at.get("tap") ?? -Infinity) < VOICE_GAP.tap) return [];
-    // bấm liên tiếp thì các nhịp sau vỗ nhẹ tay hơn
+  /** một cú vỗ tới lúc kêu: không thành tràng, bấm liên tiếp thì các nhịp sau vỗ nhẹ tay hơn */
+  const tap = (now: number, rolling: boolean): Cue[] => {
+    if (now - (at.get("tap") ?? -Infinity) < VOICE_GAP.tap) return [];
     burst = burst * Math.exp(-0.0025 * Math.max(0, now - burstAt)) + 1; burstAt = now; at.set("tap", now);
-    return [burst > 2.6 || last === "scroll" ? "tap:soft" : "tap"];
+    return [burst > 2.6 || rolling ? "tap:soft" : "tap"];
   };
+  // choáng nằm lăn ra thì không vỗ, nên cũng không có tiếng vỗ
+  const press = (level: SymbiSound, now: number): Cue[] => (level === "off" ? [] : paws ? ["wake"] : quietNow || fading || last === "dizzy" ? [] : tap(now, last === "scroll"));
   return Object.assign((f: SymbiFrame, level: SymbiSound, now: number): Cue[] => {
-    const out: Cue[] = [], typing = (typed = f.typing ? typed + f.dt : 0) > TYPING_SEC, menu = !!f.aside && !typing; quietNow = typing; fading = f.life < life;
+    const out: Cue[] = [], typing = (typed = f.typing ? typed + f.dt : 0) > TYPING_SEC, menu = !!f.aside && !typing; paws = !!f.paws; quietNow = typing; fading = f.life < life;
     // thú cưng đang tan đi (toàn màn hình, bị tắt): im theo, không kêu từ chỗ trống
     if (f.life < life) { if (actOn) out.push(`${actOn}:stop`); if (whimOn) out.push(`${whimOn}:stop`); if (bed) out.push(`${bed}:stop`); actOn = whimOn = reply = bed = null; life = f.life; last = f.act; whim = f.whim; wu = f.wu; step = 9; ran = 0; return level === "off" ? [] : out; }
     life = f.life;
@@ -93,6 +95,8 @@ export function createCues(chatty = false): Cues {
     }
     age = f.at; if (f.act === "purr") stroked = now;
     if (f.hits.length) {
+      // Mèo, chó: bàn chân bắt đầu vỗ ở đúng khung này (loa hẹn cho khớp lúc chạm). Choáng nằm lăn ra thì không vỗ, nên cũng không có tiếng.
+      if (paws && !typing && f.act !== "dizzy") out.push(...tap(now, f.act === "scroll"));
       // bấm dồn thì bực; đang quấn chủ mà được chạm nhẹ thì thỉnh thoảng đáp một tiếng
       const v = f.wary > 0.45 ? "huff" : f.bond > 0.6 && f.wary < 0.1 && f.energy > 0.3 && ++calls % 3 === 1 ? "perk" : null;
       if (v && !reply && CALM.has(f.act)) { reply = v; replyAt = now + REPLY_MS; }

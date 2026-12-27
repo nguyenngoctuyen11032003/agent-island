@@ -102,8 +102,8 @@ describe("trở lại cạnh con trỏ", () => {
 
 describe("bị bấm, giữ, lắc", () => {
   const shake = (b: SymbiBrain, len: number, ms: number, n: number) => { let t = 5000; for (let i = 0; i < n; i++) for (let k = 1; k <= 6; k++) { t += ms / 6; const u = k / 6; b.pointer(900 + (i % 2 ? len * (1 - u) : len * u), 500, t); b.step(ms / 6000); } };
-  it("bấm khi còn ở xa: chạy tới rồi mới vỗ, không quơ vào chỗ trống, cũng không bỏ quên cú bấm", () => {
-    for (const kind of SYMBI_KINDS) { const b = at(kind); run(b, 1); b.pointer(1300, 500, 2000); b.button("left", true); b.button("left", false); let when = -1; run(b, 1, (f, t) => { if (f.hits.length) { expect(when).toBe(-1); when = t; } }); expect(when, kind).toBeGreaterThan(0.05); expect(when, kind).toBeLessThan(0.5); }
+  it("bấm khi còn ở xa: Umbra chạy tới rồi mới vỗ; mèo, chó vỗ ngay (tiếng và hình không trễ); không bỏ quên cú bấm", () => {
+    for (const kind of SYMBI_KINDS) { const b = at(kind); run(b, 1); b.pointer(1300, 500, 2000); b.button("left", true); b.button("left", false); let when = -1; run(b, 1, (f, t) => { if (f.hits.length) { expect(when).toBe(-1); when = t; } }); expect(when, kind).toBeGreaterThan(kind === "venom" ? 0.05 : 0); expect(when, kind).toBeLessThan(kind === "venom" ? 0.5 : 0.02); }
     const b = at("cat"); run(b, 1); b.button("left", true); expect(b.step(1 / 60).hits).toEqual(["left"]);
   });
   it("lắc nhẹ thì gừ, thời lượng như cũ; đang giận thì vuốt chỉ thêm bực", () => {

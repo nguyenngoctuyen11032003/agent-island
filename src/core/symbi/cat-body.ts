@@ -6,8 +6,8 @@ const SLIM = { gh: -1.5, gc: -0.9 };
 export const CAT_BODY: Body = {
   head: 14.2, tail: 4,
   poses: {
-    stand: pose(-11.4, 23.6, 8, 24, 12, 39, { tl: 0.95, tc: 0.12, ...SLIM }),
-    prowl: pose(-11.9, 23.6, 9, 23.8, 15, 37.2, { tl: 0.8, tc: 0.12, ...SLIM }),
+    stand: pose(-12.8, 22, 9.4, 22.4, 15, 36.5, { tl: 0.82, tc: 0.12, ...SLIM }),
+    prowl: pose(-13.3, 22, 10.2, 22.2, 17.6, 35, { tl: 0.7, tc: 0.12, ...SLIM }),
     run: pose(-13.7, 21, 12, 21.2, 20.5, 31.6, { tl: 0.16, tc: 0.12, ear: 0.7, gh: -2.4, gc: -1.3 }),
     sit: pose(-5.4, 12.6, 1.4, 23.6, 4.4, 42, { gh: 1.4, gc: 0, tl: 0.1, tc: 0, wrap: 1 }),
     loaf: pose(-15, 11.4, 3.8, 12.4, 11.5, 25, { gh: -0.2, gc: -0.4, tuck: 1, tl: 0, wrap: 1, hug: 0.25 }),

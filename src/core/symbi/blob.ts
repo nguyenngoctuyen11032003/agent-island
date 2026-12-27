@@ -54,13 +54,18 @@ export class Blob {
   }
   dot(x: number, y: number, r: number, k: number): void { this.add(x, y, r, x, y, r, k); }
 
-  /** lấp khe hẹp hơn 2r ở phần hình từ độ cao below trở xuống (nở ra r rồi co lại r), mép lồi giữ nguyên */
+  /** lấp khe hẹp hơn 2r ở phần hình từ độ cao below trở xuống (nở ra r rồi co lại r), mép lồi giữ nguyên; túi miệng hẹp hơn 2r cũng lấp hết dù bụng túi rộng */
   seal(r: number, below: number): void {
     const { n, h, d, w } = this;
     if (this.i1 < this.i0) return;
     const li = Math.max(1, this.i0), hi = Math.min(n - 2, this.i1), lj = Math.max(1, this.j0), hj = Math.min(n - 2, this.j1), g = h * Math.SQRT2;
     // w: đo từ mép hình đã nở vào trong, ngoài hình nở thì không dương
     for (let j = lj - 1; j <= hj + 1; j++) for (let o = j * n + li - 1; o <= j * n + hi + 1; o++) w[o] = d[o]! < r ? FAR : Math.max(r - d[o]!, -h);
+    // loang từ mép khung qua phần ngoài hình nở: chỗ loang không tới là túi kín, coi như trong hình (không thì viền tự khép thành vòng giữa hai chân)
+    { const stack = this.starts, SEEN = 1e4; let top = 0; const visit = (o: number) => { const v = w[o]!; if (v <= 0 && v > -SEEN / 2) { w[o] = v - SEEN; stack[top++] = o; } };
+      for (let i = li - 1; i <= hi + 1; i++) { visit((lj - 1) * n + i); visit((hj + 1) * n + i); } for (let j = lj; j <= hj; j++) { visit(j * n + li - 1); visit(j * n + hi + 1); }
+      while (top) { const o = stack[--top]!, i = o % n, j = (o - i) / n; if (i >= li) visit(o - 1); if (i <= hi) visit(o + 1); if (j >= lj) visit(o - n); if (j <= hj) visit(o + n); }
+      for (let j = lj - 1; j <= hj + 1; j++) for (let o = j * n + li - 1; o <= j * n + hi + 1; o++) w[o] = w[o]! < -SEEN / 2 ? w[o]! + SEEN : FAR; }
     for (let j = lj; j <= hj; j++) for (let o = j * n + li, e = j * n + hi; o <= e; o++) w[o] = Math.min(w[o]!, w[o - 1]! + h, w[o - n]! + h, w[o - n - 1]! + g, w[o - n + 1]! + g);
     for (let j = hj; j >= lj; j--) for (let o = j * n + hi, e = j * n + li; o >= e; o--) w[o] = Math.min(w[o]!, w[o + 1]! + h, w[o + n]! + h, w[o + n + 1]! + g, w[o + n - 1]! + g);
     for (let j = Math.max(lj, Math.ceil((below - this.y0) / h)); j <= hj; j++) for (let o = j * n + li, e = j * n + hi; o <= e; o++) d[o] = Math.min(d[o]!, r - w[o]!);

@@ -13,14 +13,14 @@ export type Voice = (typeof VOICES)[number];
 export const BEDS: ReadonlySet<Voice> = new Set<Voice>(["content", "rest", "coil"]);
 type Digit = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 /** lời nhắn cho loa: kêu, kêu khẽ (đang mệt), tắt dần tiếng đang phát vì hành động gây ra nó đã dừng; coil:0…9: đang lăn nhanh cỡ nào;
- *  mute: im hẳn kể cả tiếng gió (chủ đang gõ chữ). Tiếng nền nhắc lại lần nữa là gia hạn. */
-export type Cue = Voice | `${Voice}:soft` | `${Voice}:stop` | `coil:${Digit}` | "mute" | "unmute";
+ *  mute: im hẳn kể cả tiếng gió (chủ đang gõ chữ); wake: chưa kêu gì, chỉ đánh thức thiết bị âm thanh. Tiếng nền nhắc lại lần nữa là gia hạn. */
+export type Cue = Voice | `${Voice}:soft` | `${Voice}:stop` | `coil:${Digit}` | "mute" | "unmute" | "wake";
 /** vòng lăn được dựng ở chừng này vòng/giây; nhanh chậm hơn thì kéo theo */
 export const ROLL_RATE = 2;
 /** tốc độ lăn (vòng/giây) ↔ số trong lời nhắn */
 export const rollCue = (spin: number): Cue => `coil:${Math.min(9, Math.round(Math.abs(spin) * 2.5)) as Digit}`, rollSpeed = (n: number): number => n / 2.5;
-/** Hình chạm vào chỗ bấm (tap) và chạm đất khi vồ (pounce) sau chừng này ms. Tiếng vồ đợi đúng mốc đó; tiếng vỗ thì đáp ngay cú bấm (TOUCH) và hình tới sát theo sau:
- *  tay vừa bấm xong mà tai phải chờ thì nghe là trễ, còn mắt không nhận ra hình tới sau tiếng dưới 45 ms (loa cũng tự trễ chừng 40 ms). */
+/** Hình chạm vào chỗ bấm (tap) và chạm đất khi vồ (pounce) sau chừng này ms kể từ khung bắt đầu cử động. Tiếng vồ đợi đúng mốc đó ngay trong mẫu;
+ *  tiếng vỗ chạm ngay từ đầu mẫu (TOUCH), loa hẹn lùi phần còn thiếu sau khi trừ độ trễ sẵn có của nó (xem player.ts). */
 export const CONTACT_MS: Record<"tap" | "pounce", Record<SymbiKind, number>> = { tap: { cat: 70, dog: 70, venom: 67 }, pounce: { cat: 420, dog: 365, venom: 67 } };
 /** tiếng chỉ có ở chế độ "Đầy đủ" */
 export const VOICE_FULL_ONLY: ReadonlySet<Cue> = new Set<Cue>(["coil", "charge", "perk", "groom", "stretch", "sniff", "yawn", "tired"]);

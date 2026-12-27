@@ -10,7 +10,7 @@ import { drawVenomPet } from "./draw-venom";
 import type { C2, DrawOptions } from "./kit";
 
 export interface Pet { readonly kind: SymbiKind; step(f: SymbiFrame, scale: number): void; draw(g: C2, o: DrawOptions): void; tendrils(n: number): void;
-  /** tiếng vừa phát (biến thể mà player.play trả về): miệng nhép theo đúng tiếng ấy; tiếng bị tắt thì ngậm lại */ hear(cue: Cue, variant: number): void; }
+  /** tiếng vừa phát (biến thể mà player.play trả về): miệng nhép theo đúng tiếng ấy, kể từ giây `from` của tiếng; tiếng bị tắt thì ngậm lại */ hear(cue: Cue, variant: number, from?: number): void; }
 
 /** tiếng gọi dài nhất chừng này giây */
 const CALL_SEC = 1.3;
@@ -20,7 +20,7 @@ function createLips(kind: SymbiKind) {
   return {
     /** đang kêu meo, gâu: miệng chỉ theo tiếng, không há thừa sau khi tiếng đã tắt */
     calling: (): boolean => voice === "call" && at < CALL_SEC,
-    hear(cue: Cue, variant: number): void { const [v, how] = cue.split(":") as [Voice, string?]; if (cue === "mute" || (how === "stop" && v === voice)) { voice = null; return; } if (cue === "unmute" || how === "stop" || variant < 0) return; const o = mouthOf(kind, v, variant); if (v === "tap" || v === "pounce") return; voice = v; open = o; at = 0; },
+    hear(cue: Cue, variant: number, from = 0): void { const [v, how] = cue.split(":") as [Voice, string?]; if (cue === "mute" || (how === "stop" && v === voice)) { voice = null; return; } if (cue === "unmute" || how === "stop" || variant < 0) return; const o = mouthOf(kind, v, variant); if (v === "tap" || v === "pounce") return; voice = v; open = o; at = from; },
     step(dt: number): number { if (!voice) return 0; at += dt; if (at > 6) voice = null; return open(at); },
   };
 }
