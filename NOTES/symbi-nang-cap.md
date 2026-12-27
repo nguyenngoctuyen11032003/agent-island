@@ -50,6 +50,40 @@ Làm trên nhánh `feat/symbi-song-dong` tách từ `main` ở `94efb015`, đưa
 23. **Tiếng vỗ phát ngay lúc bấm.** Đo trước khi sửa: loa trễ 42 ms, thiết bị âm thanh thức dậy 8 ms, im 33 giây rồi phát cũng không chậm hơn, nên loa không phải nguyên nhân. Phần trễ nằm trong app: tiếng bị hoãn 84–106 ms cho khớp lúc chân chạm, cộng tối đa 420 ms đợi thú cưng chạy tới. Nay tiếng đi theo cú bấm, hình theo sau: từ lúc main nhận cú bấm tới đỉnh tiếng, giữa 5 ms, chậm nhất 12 ms (7 lần mỗi loại, đầu ra câm). Im lúc gõ chữ nay xét theo hình con trỏ (`frame.typing`, quá 90 ms), không theo độ co của thân: thân nở lại từ từ nên trước đây rời ô chữ rồi bấm là mất tiếng.
 24. **Trả con trỏ không được hụt.** Đặt từng hình và trả bộ gốc dùng chung một khóa, đã trả thì không hình nhỏ nào được đặt thêm; tệp đánh dấu ghi trước khi đổi. Thử bằng hàm Windows giả: ngắt giữa lúc đang đặt thì lệnh cuối luôn là trả bộ gốc.
 
+## Mèo và chó quay về dáng cũ, động tác làm lại (2026-12-27)
+
+Chủ dự án thấy bản nặn khối 3D của mèo và chó xấu và đáng sợ, muốn dáng đen phẳng như trước, còn động tác thì đủ và gọn như con mèo theo chuột ở một trang web tham khảo. Chỉ xem trang đó để học cách chuyển động, không lấy mã, hình hay tiếng của nó. Các quyết định số 1, 5, 6 và mục "Bộ xương mới" ở dưới vì thế không còn đúng với mèo và chó.
+
+- **Dáng:** phần vẽ và số đo thân lấy lại từ `94efb015` (`cat-body.ts`, `dog-body.ts`, `draw-cat.ts`, `draw-dog.ts`, `beast.ts`); bỏ `draw-beast.ts`. Bước chân khóa mặt đất (`gait.ts`) của bản sau thì giữ. `clay.ts` và `clay-canvas.ts` chưa ai dùng trong bản này nhưng để lại vì nhánh làm Umbra đang dùng.
+- **Cú vỗ không vươn dài thân nữa.** Bản cũ cho cả thân nhào tới điểm bấm nên con vật dài ra. Nay hông đứng yên, chân giơ cạnh đầu rồi đập thẳng xuống, thân chỉ nhích phần còn thiếu sau khi chân đã duỗi hết (tối đa 9 px). Muốn vậy con vật phải đứng sát: chỗ đứng của mèo và chó còn 0,56 lần `BRAIN.leash`.
+- **Bấm chuột phải:** bắt đầu vỗ 0,3 giây rồi mới lùi khỏi chỗ menu sắp mở, tính từ lúc vỗ chứ không từ lúc bấm (con vật có thể còn đang chạy tới); trước đó lùi ngay nên chân hụt tới 35 px.
+- **Chạy lố:** não tính quãng hãm như thể chân đáp ngay, trong khi chân trễ khoảng 70 ms, nên lố gần 100 px sau một cú vung 400 px. Nay có `foresee` trong `temper.ts` để hãm sớm đúng chừng ấy: mèo lố dưới 6 px, chó dưới 15.
+- **Đi chéo chậm sang trái** thì mèo từng ngồi nguyên mà trượt theo, vì tưởng mình đang lùi. Nay đổi bên sớm hơn, lùi quá một bước (14 đơn vị thân) hoặc con trỏ còn đang đi thì quay người mà bước, và hễ thân đang đi thì không ngồi.
+- **Rê rất chậm (30–60 px/s), tay hơi run:** trước đó chạy vọt tới rồi khựng, xoay mặt qua lại chừng 8 lần trong 7 giây. Nay còn đi khi con trỏ còn đi, lấy vận tốc con trỏ đã làm mềm, giữ hướng mặt 0,4 giây sau mỗi bước. Dưới chừng 28 px/s thì vẫn bước từng nhịp rồi dừng.
+- **Tỉnh dậy:** mở mắt và đứng lên 0,25 giây rồi mới đi; trước đó hoặc nằm mà trượt tới 390 px (vung nhanh), hoặc đứng yên gần 2 giây (dời gần). `BRAIN.rise` (1,9 giây) chỉ cho mèo và chó.
+- **Con trỏ đi ngang qua người** thì để nó qua rồi bước sang một lần. **Đang rình** mà con trỏ chạy quá 150 px/s hoặc rời 40 px thì thôi rình.
+- **Bấm sát mép trên:** cả người nhún lên, bóng ở lại dưới đất, thay cho kéo dài thân; mèo và chó được đứng sát mép trên thêm 18 px.
+- **Mốc chạm 70 ms** theo quyết định 23: tiếng vỗ phát ngay lúc bấm, hình theo sau.
+- **Umbra giữ nguyên:** so với `main` trên 1,48 triệu khung ngẫu nhiên, vị trí, việc đang làm và nhịp vẽ không lệch khung nào.
+- **Nghiệm thu lượt này:** 14.860 test đạt, 21 bỏ qua, không đỏ; các cổng kiểm và build đạt; s14 44/44, s15 3/3. Độ bám p95 trên app: mèo 78 px khi đi, 190 khi chạy; chó 78 và 180; Umbra 59 và 112. Chưa nghe trên loa, chưa xem trên màn hình 60 và 120 Hz thật.
+- **Test đổi vì hành vi đổi có chủ ý:** mèo không còn ngó rồi mới đi, không ngồi ì nhìn, không đi vòng cung; chó không cố ý chạy lố; Umbra vẫn nhanh nhất nhưng khoảng cách ngắn lại (ít nhất 5% thay vì 15%) vì mèo và chó nay cũng chạy hết sức. Việc rình vồ là ngẫu nhiên nên tách khỏi bài thử ngẫu nhiên, thay bằng bài đếm trong năm phút.
+
+## Umbra dáng mới (2026-12-27)
+
+Chủ dự án gửi ảnh mẫu (đầu to, bốn chân, tua lưng có màng thủng), dặn giữ dáng lúc di chuyển và lấy màu theo tua ở đảo thu nhỏ. Quyết định 13 vì thế chỉ còn đúng với dáng chạy.
+
+- **Cách chọn:** dựng ba phương án độc lập, hai lượt chấm (nét vẽ, chuyển động). Lấy phương án sạch nét nhất làm nền, ghép tua dày của phương án thứ hai và chỏm đầu, dáng ngủ của phương án thứ ba, rồi soi hai vòng.
+- **Tua có dáng vẽ sẵn** (`venom-pose.ts`): mỗi tua là một dãy góc khóa trong hệ trục của thân, chiếu ra màn hình với gốc và ngọn trễ khác nhau. Nhờ vậy xoay người thì tua ngắn lại và lật qua chứ không duỗi thành gai. Chuỗi lò xo cũ chỉ còn dùng cho dải lúc chạy, cú quật và cú giữ.
+- **Dáng chạy chỉ bật khi thân đi đúng hướng mặt,** có khoảng trễ hai đầu. Trước đó rê chuột qua lại nhanh thì chân bay vòng quanh đầu.
+- **Chân thu hẳn vào thân rồi mới đổi dáng,** xong mới chảy ra lại, nên số đo bước nhảy lúc dừng gấp và quay đầu vẫn cao dù mắt không thấy: khớp nhảy trong lúc bị thân che.
+- **Nhấn giữ yên:** chi đang quấn con trỏ được ưu tiên giữ tiếp. Thiếu nó thì ở vài tư thế hai chi giành nhau khoảng 7 lần mỗi giây, trông như rung.
+- **Bước nhảy lớn nhất (px mỗi khung 60 Hz), cũ → mới:** đứng yên 9,1 → 3,5; bấm giữa 22,3 → 6,5; lắc mạnh 12,2 → 4,5; rình vồ 12,0 → 7,2. Cao hơn bản cũ: dừng gấp 20,9 → 28,3; nước kiệu 16,0 → 22,6; quay cọ má 13,2 → 15,6; chạy lên trái 1,0 → 6,4 (chỉ khung đầu).
+- **Trên app thật** (`perf.mjs`, xen kẽ với `main`, ba lượt, trung vị): đi 71,9 → 72,0 khung/giây, CPU 50,6 → 57,7% một lõi; chạy 72,0 → 72,0, CPU 56,3 → 57,1%; đứng yên CPU 32,7 → 34,9%. Lệch p95 0,6 px ở cả hai bản.
+- **Tầm vươn** xa nhất 121 px ở cỡ 100%, sát mép cửa sổ phủ. Vươn thêm là bị cắt.
+- **Nghiệm thu:** 14.871 test đạt, 21 bỏ qua, không đỏ; kiểm kiểu, cổng lõi, quét bí mật, đóng gói, build đạt; s14 44/44, s15 3/3.
+- **Chưa làm:** dáng leo, bám mép cửa sổ trong ảnh mẫu, vì thú cưng chưa biết trên màn hình có gì để bám.
+- **Chưa kiểm:** xem trực tiếp bằng mắt trên màn hình, màn hình 60 và 120 Hz thật.
+
 ## Nghiệm thu
 
 - Kiểm kiểu, build, cổng lõi thuần, quét bí mật, đóng gói, giấy phép: đạt.

@@ -53,11 +53,32 @@ export function ribbon(px: Float32Array, py: Float32Array, from: number, to: num
   return p;
 }
 
+/** dải thuôn đầu tròn (đuôi): như ribbon nhưng ngọn bo tròn, gốc phẳng để chìm vào thân */
+export function taper(px: Float32Array, py: Float32Array, ra: number, rb: number): Path2D {
+  const p = new Path2D(), n = px.length, z = n - 1;
+  for (let i = 0; i < n; i++) {
+    const a = i ? i - 1 : 0, b = i < z ? i + 1 : z, dx = px[b]! - px[a]!, dy = py[b]! - py[a]!, l = Math.hypot(dx, dy) || 1, h = ra + (rb - ra) * (i / z);
+    lx[i] = px[i]! - (dy / l) * h; ly[i] = py[i]! + (dx / l) * h; rx[i] = px[i]! + (dy / l) * h; ry[i] = py[i]! - (dx / l) * h;
+  }
+  p.moveTo(lx[0]!, ly[0]!);
+  for (let i = 1; i < z; i++) p.quadraticCurveTo(lx[i]!, ly[i]!, (lx[i]! + lx[i + 1]!) / 2, (ly[i]! + ly[i + 1]!) / 2);
+  const q = Math.atan2(ly[z]! - py[z]!, lx[z]! - px[z]!); p.arc(px[z]!, py[z]!, rb, q, q - Math.PI, true);
+  for (let i = z - 1; i > 0; i--) p.quadraticCurveTo(rx[i]!, ry[i]!, (rx[i]! + rx[i - 1]!) / 2, (ry[i]! + ry[i - 1]!) / 2);
+  p.lineTo(rx[0]!, ry[0]!); p.closePath();
+  return p;
+}
+
 /** vạch toé quanh điểm vừa chạm: nét đậm có viền sáng, rõ trên mọi nền */
-export function ticks(g: C2, x: number, y: number, u: number, s: number, big: boolean, ink: Rgb, rim: Rgb): void {
-  const n = big ? 10 : 6, r0 = (big ? 9 + 20 * u : 6 + 8 * u) * s, r1 = r0 + (big ? 11 : 6) * s * (1 - u) + 0.4, a = Math.min(1, (1 - u) * 2.2), p = new Path2D();
+export function ticks(g: C2, x: number, y: number, u: number, s: number, big: boolean, ink: Rgb, rim: Rgb, /** chừa trống quanh tâm */ clear = 0): void {
+  const n = big ? 10 : 6, r0 = (clear + (big ? 9 + 20 * u : 6 + 8 * u)) * s, r1 = r0 + (big ? 11 : 6) * s * (1 - u) + 0.4, a = Math.min(1, (1 - u) * 2.2), p = new Path2D();
   for (let i = 0; i < n; i++) { const q = (i / n) * TAU - 0.5, c = Math.cos(q), d = Math.sin(q); p.moveTo(x + c * r0, y + d * r0); p.lineTo(x + c * r1, y + d * r1); }
   g.lineCap = "round"; g.strokeStyle = css(rim, a * 0.85); g.lineWidth = 3.6 * s; g.stroke(p); g.strokeStyle = css(ink, a); g.lineWidth = 1.7 * s; g.stroke(p);
+}
+
+/** gợn loang trên mặt đất ngay chỗ bàn chân vừa chạm; vẽ dưới con vật */
+export function ripple(g: C2, x: number, y: number, u: number, s: number, ink: Rgb, rim: Rgb): void {
+  const k = 1 - (1 - u) ** 2, r = (5 + 13 * k) * s, a = (1 - u) ** 1.5;
+  g.beginPath(); g.ellipse(x, y, r, r * 0.42, 0, 0, TAU); g.fillStyle = css(ink, 0.13 * a); g.fill(); g.strokeStyle = css(rim, 0.7 * a); g.lineWidth = 2.6 * s; g.stroke(); g.strokeStyle = css(ink, 0.5 * a); g.lineWidth = 1 * s; g.stroke();
 }
 
 /** vỗ trúng: vài vạch ngắn bắn ra phía trước bàn chân, theo hướng vỗ */

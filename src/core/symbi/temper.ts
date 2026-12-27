@@ -14,6 +14,8 @@ export interface Legs {
   rash: boolean;
   /** cơ bắp đáp nhanh cỡ nào (1/giây) */
   snap: number;
+  /** biết mình cần chừng này giây mới hãm được nên bắt đầu hãm sớm hơn từng ấy: chạy nhanh vẫn dừng đúng chỗ */
+  foresee: number;
   /** đón đầu bao nhiêu phần tốc độ của con trỏ */
   lead: number;
   /** đi vòng cung tới đích: lệch ngang bằng chừng này phần quãng còn lại */
@@ -48,25 +50,25 @@ export interface Temper {
 }
 
 export const TEMPER: Readonly<Record<SymbiKind, Temper>> = {
-  // độc lập, tò mò: ngó trước, đi sau, tới nơi êm ru; hay ngồi nhìn; giận dai
+  // lanh lẹ, điềm tĩnh: chuột đi là đi ngay, tới nơi êm ru rồi ngồi xuống cạnh con trỏ; hay chải chuốt; giận dai
   cat: {
-    legs: { base: 80, slope: 2.4, top: 1300, accel: 3600, brake: 5200, trust: 1300, rash: false, snap: 13, lead: 0.94, curve: 0.24, surge: 0 },
-    leash: 1.06, react: 0.34, lurk: 0, start: 26, watch: 0.45, watchFar: 170, watchSec: [2.5, 6], heed: 0.55, heedRate: 13,
+    legs: { base: 170, slope: 4.6, top: 1350, accel: 7600, brake: 17000, trust: 4700, rash: false, snap: 20, foresee: 0.068, lead: 0.7, curve: 0, surge: 0 },
+    leash: 0.56, react: 0.05, lurk: 0, start: 12, watch: 0, watchFar: 170, watchSec: [0, 0], heed: 0.55, heedRate: 26,
     tire: { run: 14, walk: 110, rest: 12 }, glee: { base: 0.12, near: 0.12, rate: 3 },
     cross: { patience: 4, huff: 0.34, wary: 0.25, shaken: 0.95, tug: 0.16, cool: 9, ease: 5, grudge: 5, away: 1.15, avert: true },
     taste: { gaze: 3, groom: 3, stretch: 1.2, stalk: 1.6, sniff: 0.8, nuzzle: 1, yawn: 0.6 }, rest: [2.5, 8],
   },
-  // nồng nhiệt: thấy là chạy, hãm không kịp nên lố, quay lại vẫy đuôi; giận chóng quên
+  // nồng nhiệt: thấy là chạy, tới nơi vẫy đuôi thè lưỡi; giận chóng quên
   dog: {
-    legs: { base: 190, slope: 3.6, top: 1000, accel: 5500, brake: 7000, trust: 2600, rash: true, snap: 12, lead: 1, curve: 0, surge: 0 },
-    leash: 0.94, react: 0.05, lurk: 0, start: 14, watch: 0, watchFar: 60, watchSec: [0, 0], heed: 0.3, heedRate: 26,
+    legs: { base: 230, slope: 5, top: 1400, accel: 8000, brake: 18000, trust: 5600, rash: false, snap: 20, foresee: 0.068, lead: 0.75, curve: 0, surge: 0 },
+    leash: 0.56, react: 0.03, lurk: 0, start: 12, watch: 0, watchFar: 60, watchSec: [0, 0], heed: 0.3, heedRate: 26,
     tire: { run: 20, walk: 160, rest: 8 }, glee: { base: 0.42, near: 0.35, rate: 6 },
     cross: { patience: 8, huff: 0.2, wary: 0.2, shaken: 0.35, tug: 0, cool: 2.4, ease: 2.6, grudge: 1.2, away: 0.3, avert: false },
     taste: { gaze: 1.2, groom: 1.2, stretch: 3, stalk: 1.6, sniff: 2.6, nuzzle: 2, yawn: 0.4 }, rest: [1.2, 4],
   },
   // săn mồi: im, dò bằng tua, chờ con trỏ chậm lại rồi lao một mạch và dừng phắt; không ngáp, ít chải chuốt
   venom: {
-    legs: { base: 620, slope: 5, top: 1700, accel: 8500, brake: 9500, trust: 2600, rash: false, snap: 24, lead: 1, curve: 0, surge: 0.42 },
+    legs: { base: 620, slope: 5, top: 1700, accel: 8500, brake: 9500, trust: 2600, rash: false, snap: 24, foresee: 0, lead: 1, curve: 0, surge: 0.42 },
     leash: 1, react: 0.5, lurk: 0.45, start: 34, watch: 0, watchFar: 210, watchSec: [0, 0], heed: 0.7, heedRate: 9,
     tire: { run: 26, walk: 200, rest: 14 }, glee: { base: 0.05, near: 0.05, rate: 2 },
     cross: { patience: 6, huff: 0.24, wary: 0.3, shaken: 0.6, tug: 0.05, cool: 5, ease: 6, grudge: 3, away: 0.75, avert: false },
@@ -75,4 +77,4 @@ export const TEMPER: Readonly<Record<SymbiKind, Temper>> = {
 };
 
 /** đang bám vào vật bị kéo hoặc né menu: không có chỗ cho tính nết, bám thật sát */
-export const KEEN: Legs = { base: 260, slope: 15, top: 9000, accel: 200000, brake: 200000, trust: 14000, rash: false, snap: 90, lead: 1, curve: 0, surge: 0 };
+export const KEEN: Legs = { base: 260, slope: 15, top: 9000, accel: 200000, brake: 200000, trust: 14000, rash: false, snap: 90, foresee: 0, lead: 1, curve: 0, surge: 0 };
