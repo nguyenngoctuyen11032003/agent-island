@@ -10,6 +10,13 @@
 
 - **Dùng thú cưng làm con trỏ:** bóng thay cho con trỏ Windows nhỏ đi một nửa, cả bóng tròn lẫn bóng dài ở ô chữ và mép cửa sổ. Độ đậm và điểm bấm không đổi.
 
+### Umbra: giọng dễ thương hơn, hình về bản trước da sơn mài (2026-12-27)
+
+Kiểm bằng test tự động và số đo tiếng; chưa nghe trên loa trong app.
+
+- Giọng cao và tròn hơn, tiếng gọi thành hai ba âm tiết ríu rít, bấm chuột ra "bụp-pi" theo năm nốt, được vuốt thì gừ khẽ và ngân nga, vồ xong reo một tiếng.
+- Hình Umbra quay về trước hai thay đổi da sơn mài (#169) và bớt lắc giật (#170): đen mờ, chùm tua, mắt trắng to.
+
 ### Mèo và chó đi hướng nào cũng chuẩn, giữ nguyên cỡ, có tiếng ngủ thật (2026-12-27)
 
 Kiểm bằng test tự động, bảng khung hình và app đã build với vị trí chuột giả lập. Âm thanh kiểm bằng số đo, chưa nghe thử trên loa.
@@ -20,6 +27,20 @@ Kiểm bằng test tự động, bảng khung hình và app đã build với v�
 - **Bám chuột nhanh hơn, dừng êm hơn:** tới nơi thì ngồi xuống, không nhích qua nhích lại.
 - **Mèo và chó vẽ lại** theo phong cách nhãn dán phẳng quen thuộc: đường viền gọn hơn, chạy, ngủ, vươn vai, choáng dễ nhìn hơn.
 - **Tiếng ngủ, tiếng gừ, tiếng thở dốc thành vòng lặp liền** từ bản thu thật (CC0 1.0, nguồn ghi ở `THIRD_PARTY_NOTICES.md`): vào êm, tỉnh dậy là tắt dần, ngủ chừng một phút thì im hẳn. Tiếng vỗ mềm hơn; mèo ngáp, chó đánh hơi là tiếng thật. Đi và chạy không còn tiếng.
+
+### Umbra bớt lắc giật (2026-12-27)
+
+- **Chuyển động êm lại như trước:** bỏ sóng chạy dọc tua, cú co giật tự phát, nhịp phồng và các sợi nhỏ lúc rảnh. Người không còn xoay theo từng đường lượn của chuột; chỉ quay lưng khi đi lên hẳn một lúc.
+- Giữ nguyên lớp da bóng, giọng mới, và tua quấn thêm khi giữ kéo lâu.
+
+### Umbra lỏng, bóng và sống hơn (2026-12-27)
+
+Kiểm bằng test tự động, bảng khung hình và đo thời gian vẽ khi tắt card đồ hoạ. Chưa thử trên app đã cài, tiếng mới chưa nghe thử bằng tai.
+
+- **Da sơn mài ướt:** cả khối tan liền vào nhau, có vệt đèn và viền bóng; màu theo giao diện đang chọn của đảo.
+- **Nhiều tua nhỏ:** dùng đúng bộ mô phỏng sợi của hiệu ứng Venom trên đảo; giữ kéo càng lâu càng nhiều tua quấn quanh con trỏ.
+- **Đủ hướng:** đi lên thấy lưng và đuôi, đi xuống thấy chính diện; thêm hai tai tròn và đuôi cuộn.
+- **Giọng mới:** giọng bé nhớt, cao và êm, thay giọng gầm trầm.
 
 ### Thú cưng làm con trỏ (2026-12-27)
 

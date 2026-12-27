@@ -1,5 +1,5 @@
 // Âm thanh của thú cưng. Giọng mèo và chó lấy từ mẫu thu thật CC0 (xem takes.ts, nguồn ở THIRD_PARTY_NOTICES.md); gừ, thở và ngáy cũng vậy.
-// Umbra, tiếng chân, lông thì tổng hợp bằng công thức. Chưa có mẫu thì giọng cũng tự tổng hợp: dây thanh rung, khoang miệng mở khép dần, hơi thở.
+// Umbra (giọng một bé nhớt: chíp, khúc khích, gừ nũng, bọt), tiếng chân, lông thì tổng hợp bằng công thức. Chưa có mẫu thì giọng cũng tự tổng hợp: dây thanh rung, khoang miệng mở khép dần, hơi thở.
 // Tính theo từng lát nhỏ (`voiceSteps`) nên chuẩn bị tiếng không bao giờ làm khựng hình.
 import { playTake, takeMouth, takeSec, type TakeBank } from "./takes";
 import type { SymbiKind } from "./types";
@@ -36,7 +36,7 @@ export const VOICE_VARIANTS: Record<Voice, number> = {
 
 /** tiếng vuốt chuột: dải tần của tiếng gió theo tốc độ, độ gọn của dải, độ lớn. Phát liên tục bằng bộ lọc sống nên bám tay tức thì. */
 export const GLIDE: Record<SymbiKind, { low: number; high: number; q: number; gain: number }> = {
-  venom: { low: 260, high: 850, q: 1, gain: 0.42 }, cat: { low: 900, high: 2300, q: 0.9, gain: 0.36 }, dog: { low: 460, high: 1250, q: 0.8, gain: 0.36 },
+  venom: { low: 420, high: 1350, q: 1, gain: 0.36 }, cat: { low: 900, high: 2300, q: 0.9, gain: 0.36 }, dog: { low: 460, high: 1250, q: 0.8, gain: 0.36 },
 };
 /** px/giây: dưới `from` thì im, tới `full` là lớn nhất */
 export const GLIDE_SPEED = { from: 700, full: 4200 } as const;
@@ -49,7 +49,7 @@ type Line = (u: number) => number;
 const DUR: Record<SymbiKind, Durs> = {
   cat: { tap: 0.19, grip: 0.5, call: 0.88, content: 5.2, daze: 1.72, rest: 6.4, coil: 2, charge: 1.1, leap: 0.64, huff: 0.42, perk: 0.34, groom: 2.3, stretch: 1.25, pounce: 0.68, sniff: 1.2, nuzzle: 0.6, yawn: 1.38, tired: 1.7 },
   dog: { tap: 0.21, grip: 0.6, call: 0.7, content: 4.4, daze: 1.8, rest: 6.4, coil: 2, charge: 1.1, leap: 0.7, huff: 0.4, perk: 0.36, groom: 2.05, stretch: 1.3, pounce: 0.74, sniff: 1.65, nuzzle: 1.05, yawn: 1.35, tired: 1.6 },
-  venom: { tap: 0.23, grip: 0.55, call: 1.25, content: 5.2, daze: 2.25, rest: 6.8, coil: 2, charge: 1.15, leap: 0.6, huff: 0.56, perk: 0.62, groom: 2.2, stretch: 1.3, pounce: 0.5, sniff: 0.95, nuzzle: 1.3, yawn: 1.45, tired: 1.9 },
+  venom: { tap: 0.17, grip: 0.55, call: 0.95, content: 5.2, daze: 2.25, rest: 6.8, coil: 2, charge: 1.15, leap: 0.6, huff: 0.5, perk: 0.62, groom: 2.2, stretch: 1.3, pounce: 0.5, sniff: 0.95, nuzzle: 1.3, yawn: 1.45, tired: 1.9 },
 };
 /** Độ lớn mà tai nghe được: tiếng một lần tính ở khoảng to nhất, tiếng nền tính trung bình cả vòng. Tiếng gọi nổi nhất, rồi tiếng vỗ, tiếng nền nằm
  *  dưới tiếng vỗ, việc làm lúc rảnh chỉ thoảng qua. */
@@ -322,21 +322,23 @@ const DOG: Book = {
   tired: (k) => { const b = breath(k), real = pants(k, [0, 0.23, 0.47, 0.73], (i) => 1 - 0.09 * i); if (real) return (t) => real(t) + b(600, 1350, 0.5) * puff(t, 1.05, 0.5, 0.6) * 0.8; return (t) => { let i = 0, o = 0; for (const [q, g] of [[0, 1], [0.23, 0.95], [0.47, 0.85], [0.73, 0.75]] as const) { o += puff(t, q, 0.13, 0.7) * g; i += puff(t, q + 0.12, 0.11) * 0.5 * g; } const e = puff(t, 1.05, 0.5, 0.6); return o + i > e ? b(o > i ? 760 : 1150, o > i ? 1650 : 2500, 0.85) * (o + i) : b(600, 1350, 0.5) * e * 0.9; }; },
 };
 
-/** Họng Umbra: một giọng trầm rõ cao độ, chồng một giọng y hệt lệch đôi chút từ khoang ngực dài hơn và một dây rung chậm gấp đôi (trầm xuống một
- *  quãng tám), nên nghe như nhiều kẻ nói cùng lúc. Nhớt đọng trong họng làm giọng sủi lên từng nhịp không đều (wet), thêm chút rít ướt ở kẽ răng;
- *  phần chói phía trên luôn bị chặn: uy nằm ở độ dày chứ không ở độ gắt. */
-function maw(k: Kit, sec: number, pitch: Line, open: Line, o: { hiss?: number; grit?: number; wet?: number } = {}) {
-  // hai giọng phụ chỉ cần các cộng hưởng trầm: tai không tách ra được mà tính nhanh hơn hẳn
-  const shape = (s: number, n: number) => (q: number) => { const a = open(q); return M([lerp(270, 740, a) * s, lerp(760, 1270, a) * s, lerp(2050, 2500, a) * s, 3500].slice(0, n), [1, 1.25 * (0.3 + 0.7 * a), 0.95 * a, 0.45 * a], 0, [100, 150, 330, 600]); };
-  const a = throat(k.rnd, sec, (q) => pitch(q) * k.tune, shape(1, 4), { jit: 0.022, shim: 0.22, alt: () => 0.42, air: () => 0.07 }), b = throat(k.rnd, sec, (q) => pitch(q) * k.tune * 1.012, shape(0.84, 3), { jit: 0.03, shim: 0.3 }), c = throat(k.rnd, sec, (q) => pitch(q) * k.tune * 0.5, shape(0.72, 2), { jit: 0.02, shim: 0.15, open: 0.5 }), s1 = reso(), s2 = reso(), hiss = (o.hiss ?? 0.3) * 0.7, grit = o.grit ?? 1.3, wet = o.wet ?? 0.3, top = lowpass(); let g = 0, rate = 21, deep = 1, sm = 0;
-  return (t: number) => {
-    if (t < 0 || t > sec) return 0;
-    // từng bọt nhớt trong họng phồng lên chặn hơi rồi vỡ: giọng hụt đi rồi bật ra, lúc dày lúc thưa
-    g += rate / R; if (g >= 1) { g -= 1; rate = 20 + 8 * k.rnd(); deep = 0.7 + 0.3 * k.rnd(); }
-    sm += 0.02 * (1 - wet * deep * (g < 0.45 ? Math.sin(Math.PI * g / 0.45) : 0) - sm);
-    const x = (a(t) + 0.6 * b(t) + 0.8 * c(t)) * sm, y = Math.tanh(x * (1 + 0.2 * Math.sin(TAU * 143 * t + 2 * Math.sin(TAU * 2.3 * t))) * grit), z = k.rnd() * hiss * open(t / sec);
-    return top(y + (s1(z, 2700, 1400) + s2(z, 4100, 1800) * 0.4) * (0.25 + 0.75 * Math.abs(y)), 4200) * 1.15;
-  };
+/** Giọng Umbra: một bé nhớt tí hon. Dây thanh cao, khoang miệng bé xíu (cộng hưởng cao và tròn), cao độ chỉ sóng sánh rất nhẹ để nghe
+ *  nũng chứ không rờn rợn; trill: lưỡi rung "rrr" (lần mỗi giây, độ sâu). open 0 = "ư" chúm môi, 1 = "a" há to */
+function imp(k: Kit, sec: number, pitch: (u: number, s: number) => number, open: Line, o: { air?: number; wob?: number; trill?: readonly [rate: number, deep: number] } = {}): (t: number) => number {
+  const wob = o.wob ?? 0.011, x = sing(k.rnd, sec, (q, s) => pitch(q, s) * k.tune * (1 + wob * Math.sin(TAU * 7.5 * s)), (q) => { const a = open(q); return M([lerp(540, 1150, a), lerp(1350, 2150, a), 3200, 4500], [1, 0.24 + 0.55 * a, 0.08 + 0.1 * a, 0.02], -6.9, [280, 400, 700, 1000]); }, { air: () => o.air ?? 0.03, sway: 0.008 });
+  const [rate, deep] = o.trill ?? [0, 0];
+  return rate ? (t) => x(t) * trill(t, rate, deep) : x;
+}
+/** một âm tiết nũng nịu bắt đầu ở giây `at`: bật nhanh và tròn, nửa sau nhả dần */
+function syl(k: Kit, len: number, pitch: Line, open: Line, o: { air?: number } = {}): (t: number, at: number) => number {
+  const m = imp(k, len, pitch, open, o);
+  return (t, at) => { const q = t - at; return q < 0 || q > len ? 0 : m(q) * smooth(0, 0.016, q) * smooth(0, len * 0.5, len - q); };
+}
+/** một tiếng "píp" trong veo như giọt nước: cao độ vút từ `from` lên `to` */
+function pip(t: number, at: number, len: number, from: number, to: number): number {
+  const q = t - at; if (q < 0 || q > len) return 0;
+  const ph = TAU * (from * q + ((to - from) * q * q) / (2 * len));
+  return (Math.sin(ph) + 0.22 * Math.sin(2 * ph)) * Math.min(1, q / 0.003) * (1 - q / len) ** 1.6;
 }
 /** da nhớt trượt: nhiễu trầm lượn chậm, dính bết từng chỗ, lẫn bọt nhỏ */
 function slime(k: Kit, n: number, sec: number, lo = 420, hi = 1300, amp = 0.55) {
@@ -347,49 +349,56 @@ function slime(k: Kit, n: number, sec: number, lo = 420, hi = 1300, amp = 0.55) 
 function creak(k: Kit, from: number, to: number) { const a = reso(), b = reso(); let p = 0, amp = 1, mul = 1; return (u: number) => { p += (lerp(from, to, u * u) * mul) / R; if (p >= 1) { p -= 1; amp = 0.7 + 0.3 * k.rnd(); mul = 1 + 0.25 * k.rnd(); } const x = Math.exp(-p * 9) * amp * (0.5 + 0.8 * k.rnd()); return a(x, lerp(420, 980, u) * k.tune, 190) * 1.6 + b(x, lerp(1100, 2300, u) * k.tune, 500) * 0.7; }; }
 /** cả thân quật tới, đập "bạch" ở giây `land` rồi nhớt văng và chảy xuống */
 function lash(k: Kit, land: number): Say { const a = rub(k), c = reso(), h = pat(k, 105, 620), s = slime(k, 8, 0.4, 380, 1300, 0.5), w = bubbles(k, [[land + 0.002, 280, 1], [land + 0.03, 520, 0.6], [land + 0.065, 860, 0.4], [land + 0.12, 1100, 0.25]]); return (t) => a(420 + 7500 * t, 900) * puff(t, -0.03, land + 0.05, 1.5) + c(k.rnd(), 1700 * k.tune, 1500) * 1.4 * knock(t, land, 130, 0.0015) + h(t, land, 0.9) + w(t) + s(t, 460) * 0.45 * puff(t, land + 0.02, 0.42, 0.6); }
-/** năm kiểu gầm: dâng rồi rền xuống; gằn cụt; dồn hai đợt; rền thấp rồi mới bùng; mở to rồi sủi chìm dần */
-const ROAR: readonly { pitch: readonly number[]; open: readonly number[]; loud: readonly number[]; wet: number }[] = [
-  { pitch: [0, 72, 0.2, 124, 0.5, 108, 1, 56], open: [0, 0, 0.24, 1, 0.5, 0.8, 0.68, 0.3, 0.8, 0.5, 1, 0], loud: [0, 0.15, 0.14, 0.9, 0.35, 1, 0.65, 0.7, 1, 0.1], wet: 0.3 },
-  { pitch: [0, 92, 0.25, 138, 0.6, 104, 1, 66], open: [0, 0.1, 0.3, 1, 0.6, 0.6, 1, 0], loud: [0, 0.3, 0.2, 1, 0.55, 0.8, 1, 0.1], wet: 0.25 },
-  { pitch: [0, 70, 0.18, 112, 0.42, 82, 0.62, 128, 1, 58], open: [0, 0, 0.2, 0.8, 0.42, 0.25, 0.64, 1, 1, 0], loud: [0, 0.15, 0.18, 0.8, 0.42, 0.4, 0.62, 1, 1, 0.1], wet: 0.35 },
-  { pitch: [0, 54, 0.4, 66, 0.62, 118, 1, 60], open: [0, 0.05, 0.4, 0.25, 0.64, 1, 0.85, 0.5, 1, 0], loud: [0, 0.2, 0.35, 0.45, 0.62, 1, 0.85, 0.6, 1, 0.1], wet: 0.45 },
-  { pitch: [0, 96, 0.15, 120, 0.5, 78, 1, 48], open: [0, 0.1, 0.2, 1, 0.5, 0.5, 1, 0], loud: [0, 0.3, 0.16, 1, 0.5, 0.65, 1, 0.1], wet: 0.6 },
+/** năm câu gọi, mỗi chỗ hụt tiếng là ranh giới hai âm tiết: "mi… yaa!", "nyu! nyu!", "wee-u… uí?", "pi pi yaaa!", "a-wuu~" */
+const CALLS: readonly { pitch: readonly number[]; open: readonly number[]; loud: readonly number[] }[] = [
+  { pitch: [0, 620, 0.22, 700, 0.3, 700, 0.36, 800, 0.62, 1020, 1, 850], open: [0, 0.1, 0.12, 0.35, 0.29, 0.05, 0.48, 1, 0.75, 0.8, 1, 0.2], loud: [0, 0, 0.08, 0.8, 0.22, 0.65, 0.3, 0.06, 0.4, 0.9, 0.6, 1, 0.82, 0.6, 1, 0] },
+  { pitch: [0, 760, 0.16, 940, 0.4, 800, 0.5, 800, 0.62, 860, 0.76, 1060, 1, 880], open: [0, 0.1, 0.18, 0.8, 0.44, 0.05, 0.68, 0.85, 1, 0.1], loud: [0, 0, 0.1, 1, 0.34, 0.6, 0.47, 0.05, 0.62, 1, 0.84, 0.75, 1, 0] },
+  { pitch: [0, 700, 0.24, 990, 0.52, 730, 0.66, 700, 1, 1100], open: [0, 0.15, 0.24, 0.75, 0.55, 0.1, 0.86, 0.65, 1, 0.2], loud: [0, 0, 0.1, 0.85, 0.28, 1, 0.55, 0.3, 0.64, 0.25, 0.82, 0.95, 1, 0] },
+  { pitch: [0, 880, 0.14, 990, 0.19, 990, 0.25, 990, 0.34, 1110, 0.39, 760, 0.46, 760, 0.62, 1140, 1, 780], open: [0, 0.3, 0.1, 0.5, 0.19, 0.05, 0.29, 0.6, 0.39, 0.05, 0.56, 1, 0.8, 0.7, 1, 0.1], loud: [0, 0, 0.06, 0.85, 0.14, 0.6, 0.19, 0.05, 0.25, 0.9, 0.33, 0.65, 0.39, 0.05, 0.5, 1, 0.74, 0.85, 1, 0] },
+  { pitch: [0, 640, 0.3, 940, 0.5, 900, 0.76, 660, 1, 610], open: [0, 0.2, 0.3, 0.95, 0.55, 0.6, 0.8, 0.15, 1, 0], loud: [0, 0, 0.14, 0.8, 0.34, 1, 0.6, 0.65, 0.8, 0.5, 1, 0] },
 ];
+const callEnv = (t: number, d: number) => env(t, d, 0.02, 0.1);
 /** nhịp cười trong họng */
 const CHUCKLE = [[0, 0.17], [0, 0.15, 0.29], [0, 0.13, 0.3, 0.43], [0, 0.21, 0.35]] as const;
 const VENOM: Book = {
-  // tua nhớt quất "chóc": nứt gió rất ngắn, thịt ướt đập, vài giọt bật ra
-  tap: (k) => { const g = rub(k), c = reso(), lp = lowpass(), late = 0.006 * k.v, w = bubbles(k, [[TOUCH + 0.002, 250 + 30 * k.v, 1.1], [TOUCH + 0.022 + late, 430, 0.6], [TOUCH + 0.046 + 0.012 * k.rnd(), 700, 0.36], [TOUCH + 0.075 + late, 560, 0.26], [TOUCH + 0.112 + 0.012 * k.rnd(), 900, 0.14]]); return (t) => g(1400 - 4200 * t, 620) * 0.45 * puff(t, 0.008, 0.1, 0.6) + c(k.rnd(), 1500 * k.tune, 1200) * (knock(t, TOUCH, 210, 0.0012) * 1.3 + knock(t, TOUCH + 0.012, 80, 0.004) * 0.4) + lp(k.rnd(), 480) * 2.6 * knock(t, TOUCH, 62, 0.003) + w(t); },
-  grip: (k) => { const c = creak(k, 20, 62), s = slime(k, 7, k.d); return (t, u) => (c(u) + s(t, lerp(380, 760, u)) * 0.55) * env(t, k.d, 0.05, 0.15); },
-  // gầm: họng mở dần thành "aaa" rồi khép lại rền, nước dãi lách tách ở đầu và cuối
+  // chạm: "bụp-pi!" — bong bóng tròn vỡ rồi một nốt trong vút lên; năm biến thể là năm nốt ngũ cung nên bấm liên tiếp nghe như nghêu ngao
+  tap: (k) => { const lp = lowpass(), f = [784, 880, 659, 988, 587][k.v]!, w = bubbles(k, [[TOUCH + 0.1 + 0.008 * k.rnd(), f * 2.4, 0.1]]); return (t) => { const q = t - TOUCH; return Math.sin(TAU * f * 0.62 * k.tune * (q + 5 * q * q)) * knock(t, TOUCH, 34, 0.002) * 1.2 + lp(k.rnd(), 420) * 0.9 * knock(t, TOUCH, 90, 0.002) + pip(t, TOUCH + 0.042, 0.105, f * 1.42 * k.tune, f * 1.62 * k.tune) * 0.34 + w(t); }; },
+  // bị kéo: "ưư-ế!" níu lại, giọng cao dần
+  grip: (k) => { const c = creak(k, 24, 58), m = imp(k, k.d, (q) => path(q, 0, 500, 0.62, 760 + 22 * k.v, 1, 660), (q) => 0.1 + 0.4 * q, { trill: [15, 0.22] }); return (t, u) => (m(t) * 0.8 + c(u) * 0.12) * env(t, k.d, 0.05, 0.15); },
+  // gọi: ríu rít hai ba âm tiết, miệng há theo đúng câu đang kêu
   call: (k) => {
-    const s = ROAR[k.v]!, m = maw(k, k.d, (q) => path(q, ...s.pitch), (q) => path(q, ...s.open), { hiss: 0.35, grit: 1.3, wet: s.wet }), chest = lowpass(), w = bubbles(k, [...scatter(k, 6, 0.02, 0.2, 320, 900, 0.55), ...scatter(k, 9, k.d * 0.2, k.d * 0.7, 260, 700, 0.3), ...scatter(k, 9, k.d * 0.68, k.d * 0.97, 300, 1100, 0.34)]);
-    const e = slow((t) => path(t / k.d, ...s.loud) * env(t, k.d, 0.06, 0.36)); return (t) => (m(t) + chest(k.rnd(), 240) * 1.2) * e(t) + w(t) * 0.7;
+    const r = CALLS[k.v]!, m = imp(k, k.d, (q) => path(q, ...r.pitch), (q) => path(q, ...r.open), { air: 0.045 }), w = bubbles(k, scatter(k, 3, k.d * 0.8, k.d * 0.97, 1200, 2200, 0.1));
+    const e = slow((t) => path(t / k.d, ...r.loud) * callEnv(t, k.d)); return (t) => m(t) * e(t) + w(t) * 0.35;
   },
-  // khoái chí: rền trầm trong ngực theo hơi thở, nguyên âm lượn chậm, thỉnh thoảng sủi bọt
-  content: (k) => { const beat = TAU / 2.6, m = maw(k, 60, () => 72, () => 0.42, { hiss: 0.08, grit: 0.8, wet: 0.45 }), w = bubbles(k, [...scatter(k, 24, 0.1, k.d + 0.2, 280, 760, 0.3), ...scatter(k, 9, 0.3, k.d, 800, 1300, 0.12)]); return (t) => m(t) * (0.62 + 0.38 * Math.sin(beat * t - 1.1)) * (0.8 + 0.2 * Math.sin(TAU * 10.5 * t + 2.4 * Math.sin(TAU * 1.7 * t))) + w(t); },
-  // cuộn xoáy hai vòng như nước rút, chậm dần, thân chảy sụp "oạp" lúc 1,4 giây, rồi rên nhão
-  daze: (k) => { const s = slime(k, 18, 1.75, 380, 1500, 0.4), h = pat(k, 90, 520), w = bubbles(k, [[1.415, 260, 1], [1.45, 420, 0.6], [1.49, 700, 0.35]]), m = maw(k, 0.72, (q) => path(q, 0, 92, 0.3, 112, 1, 58), (q) => path(q, 0, 0.2, 0.35, 0.65, 1, 0.05), { hiss: 0.15, grit: 1 }); const e = slow((t) => path(Math.min(1, t / 1.45), 0, 0, 0.15, 0.7, 0.4, 1, 0.75, 0.55, 1, 0)); return (t) => { const u = Math.min(1, t / 1.45), sp = Math.max(0, e(t)), turn = 0.5 + 0.5 * Math.cos(TAU * 2 * smooth(0, 1, u) - 0.5); return s(t, 420 + 700 * turn * sp) * (sp ** 1.2 * (0.35 + 0.65 * turn) + 0.12 * smooth(1.8, 1.4, t)) + h(t, 1.4, 1.1) + w(t) * 0.9 + m(t - 1.52) * 0.5 * (1 + 0.3 * Math.sin(TAU * 5 * t)) * env(t - 1.52, 0.72, 0.12, 0.4); }; },
-  // ngủ: khối nhớt phập phồng theo hơi thở dài, ngực rền rất thấp, lâu lâu một bọt nổi lên vỡ
-  rest: (k) => { const b = breath(k), lp = lowpass(), w = bubbles(k, scatter(k, 9, 0.4, k.d, 260, 640, 0.16)), m = maw(k, 60, () => 58, () => 0.2, { hiss: 0, grit: 0.7, wet: 0.35 }); return (t) => { const c = t % 3.4, i = puff(c, 0, 1.5), o = puff(c, 1.6, 1.75, 0.65); return b(lerp(560, 400, c / 3.4), lerp(1150, 760, c / 3.4), 0.5) * (0.5 * i + o) + lp(k.rnd(), 420) * 0.8 * o + m(t) * (0.1 + 0.3 * o) + w(t); }; },
-  coil: (k) => { const s = slime(k, 22, 2.1, 380, 1300, 0.3); return (t) => s(t, 620 + 240 * Math.sin(TAU * ROLL_RATE * t)) * (0.55 + 0.45 * Math.cos(TAU * ROLL_RATE * t)); },
-  // dồn lực: màng căng kẽo kẹt mỗi lúc một gấp, gầm nén bên dưới
-  charge: (k) => { const c = creak(k, 14, 70), m = maw(k, k.d, (q) => lerp(56, 118, q * q), (q) => 0.1 + 0.4 * q, { hiss: 0.2, grit: 0.9 }); return (t, u) => (c(u) * 0.8 + m(t) * 0.7) * lerp(0.35, 1, u) * env(t, k.d, 0.08, 0.1); },
-  // bực: rít qua kẽ răng rồi gằn
-  huff: (k) => { const a = reso(), b = reso(), f = [104, 92, 116, 98][k.v]!, m = maw(k, 0.48, (q) => path(q, 0, f, 0.3, f * 1.27, 1, f * 0.66), (q) => path(q, 0, 0.6, 0.4, 0.9, 1, 0.15), { hiss: 0.4, grit: 1.6, wet: 0.4 }), w = bubbles(k, scatter(k, 5, 0.12, 0.48, 340, 1000, 0.32)); return (t) => { const x = k.rnd(); return (a(x, 2100 * k.tune, 1300) + b(x, 3300, 1500) * 0.4) * (k.v % 2 ? 0.45 : 0.8) * smooth(0, 0.02, t) * Math.exp(-t * 9) + m(t - 0.04) * (k.v % 2 ? 1 : 0.75) * env(t - 0.04, 0.48, 0.05, 0.24) + w(t); }; },
-  // cười khùng khục trong họng
-  perk: (k) => { const at = CHUCKLE[k.v]!, m = maw(k, k.d, (q) => lerp(108, 76, q) * k.tune * (1 - 0.12 * Math.sin(TAU * 3 * q)), (q) => 0.5 - 0.25 * q, { hiss: 0.15, grit: 1.2, wet: 0.35 }), w = bubbles(k, scatter(k, 5, 0.02, 0.5, 340, 950, 0.32)); return (t) => { let e = 0; at.forEach((q, i) => { e += puff(t, q, 0.15, 0.6) * (1 - 0.18 * i); }); return m(t) * e + w(t); }; },
-  // da tự liếm: từng đợt nhớt lướt khắp mình
-  groom: (k) => { const s = slime(k, 18, k.d, 420, 1500, 0.45); return (t, u) => s(t, 480 + 420 * Math.sin(TAU * 1.9 * t) ** 2) * (0.4 + 0.6 * Math.sin(Math.PI * 1.9 * t) ** 2) * env(t, k.d, 0.15, 0.4) * (1 - 0.2 * u); },
-  stretch: (k) => { const c = creak(k, 12, 40), s = slime(k, 8, k.d), m = maw(k, 1, (q) => lerp(50, 66, Math.sin(Math.PI * q)), () => 0.18, { hiss: 0, grit: 0.7 }); return (t, u) => (c(u) * 0.6 + s(t, lerp(360, 680, u)) * 0.5 + m(t - 0.1) * 0.35 * env(t - 0.1, 1, 0.3, 0.4)) * env(t, k.d, 0.15, 0.35); },
-  leap: (k) => lash(k, 0.03),
-  pounce: (k) => lash(k, CONTACT_MS.pounce.venom / 1000),
-  // lưỡi thè ra nếm không khí: rít mảnh, rung phần phật
-  sniff: (k) => { const a = reso(), b = reso(), w = bubbles(k, [[0.33, 760, 0.35], [0.82, 640, 0.3]]); return (t) => { const x = k.rnd(), e = puff(t, 0, 0.34, 0.7) + puff(t, 0.46, 0.4, 0.7) * 0.85, fl = 0.45 + 0.55 * Math.abs(Math.sin(Math.PI * 27 * t)); return (a(x, 3000 * k.tune, 1400) + b(x, 5300, 2200) * 0.5) * e * fl + w(t); }; },
-  nuzzle: (k) => { const m = maw(k, k.d, (q) => path(q, 0, 66, 0.4, 88, 1, 60) * (k.v ? 1.06 : 1), (q) => path(q, 0, 0.1, 0.4, 0.48, 1, 0.08), { hiss: 0.08, grit: 0.8 }), w = bubbles(k, scatter(k, 4, 0.15, 1.1, 360, 800, 0.28)); return (t) => m(t) * (0.76 + 0.24 * Math.sin(TAU * 11 * t + 2 * Math.sin(TAU * 2.1 * t))) * env(t, k.d, 0.25, 0.5) + w(t); },
-  yawn: (k) => { const b = breath(k), m = maw(k, 1.1, (q) => path(q, 0, 60, 0.4, 92, 1, 50), (q) => path(q, 0, 0.1, 0.4, 0.85, 1, 0.05), { hiss: 0.25, grit: 0.9 }), w = bubbles(k, scatter(k, 5, 0.1, 1.35, 380, 1000, 0.3)); return (t) => b(420, 950, 0.6) * puff(t, 0, 0.65) + m(t - 0.3) * 0.7 * env(t - 0.3, 1.1, 0.3, 0.5) + w(t) * 0.6; },
-  // chạy mệt: phì phò ướt át, ngực rền theo
-  tired: (k) => { const b = breath(k), m = maw(k, k.d, () => 54, () => 0.2, { hiss: 0, grit: 0.7 }), w = bubbles(k, scatter(k, 5, 0.3, 1.7, 360, 800, 0.16)); return (t) => { const o = puff(t, 0.05, 0.6, 0.6) + puff(t, 0.98, 0.75, 0.6) * 0.8, i = puff(t, 0.62, 0.34) * 0.5; return b(i > o ? 620 : 430, i > o ? 1300 : 920, 0.6) * (o + i) + m(t) * 0.22 * o + w(t); }; },
+  // được vuốt: gừ "prrr" khẽ theo hơi thở, lâu lâu sướng quá ngân "ư-í~" rồi "nyaa~"
+  content: (k) => { const beat = TAU / 2.6, m = imp(k, k.d + 0.4, () => 330, () => 0.16, { trill: [19, 0.5], wob: 0.007 }), a = syl(k, 0.36, (q) => path(q, 0, 660, 0.45, 700, 1, 880), () => 0.18), b = syl(k, 0.52, (q) => path(q, 0, 880, 0.35, 1040, 1, 700), (q) => path(q, 0, 0.2, 0.4, 0.55, 1, 0.1)), w = bubbles(k, scatter(k, 6, 0.2, k.d, 1100, 2000, 0.07)); return (t) => m(t) * (0.55 + 0.45 * Math.sin(beat * t - 1.1)) * 0.75 + a(t, 1.55) * 0.42 + b(t, 3.9) * 0.36 + w(t); },
+  // chóng mặt: xoay vòng "uê-oa-uê" lảo đảo, "bẹp" xuống lúc 1,4 giây, rồi mếu khe khẽ
+  daze: (k) => { const s = slime(k, 12, 1.75, 500, 1600, 0.25), h = pat(k, 130, 620), w = bubbles(k, [[1.415, 420, 0.9], [1.45, 720, 0.5], [1.49, 1100, 0.3]]), spin = imp(k, 1.35, (q) => path(q, 0, 940, 1, 560) * (1 + 0.18 * Math.sin(TAU * 4 * smooth(0, 1, q))), (q) => 0.4 + 0.35 * Math.sin(TAU * 4 * q), { wob: 0.008 }), m = imp(k, 0.72, (q) => path(q, 0, 700, 0.3, 790, 1, 460), (q) => path(q, 0, 0.3, 0.35, 0.6, 1, 0.05), { wob: 0.045 }); return (t) => s(t, 620) * 0.25 * env(t, 1.45, 0.1, 0.3) + spin(t) * 0.6 * env(t, 1.35, 0.1, 0.25) + h(t, 1.4, 0.9) + w(t) * 0.8 + m(t - 1.52) * 0.55 * env(t - 1.52, 0.72, 0.1, 0.4); },
+  // ngủ: thở phì phò, thở ra kèm tiếng huýt "píu~" bé tí, lâu lâu mớ "nhum…" trong miệng
+  rest: (k) => { const b = breath(k), w = bubbles(k, scatter(k, 3, 0.8, k.d, 900, 1500, 0.11)), mumble = syl(k, 0.46, (q) => path(q, 0, 500, 0.4, 610, 1, 440), (q) => path(q, 0, 0, 0.45, 0.35, 1, 0)); let ph = 0; return (t) => { const c = t % 3.4, i = puff(c, 0, 1.5), o = puff(c, 1.6, 1.75, 0.65), f = lerp(1120, 760, Math.min(1, Math.max(0, (c - 1.6) / 1.75))) * (1 + 0.012 * Math.sin(TAU * 6 * t)); ph += (TAU * f) / R; return b(lerp(760, 560, c / 3.4), lerp(1500, 1050, c / 3.4), 0.45) * (0.5 * i + 0.62 * o) + Math.sin(ph) * 0.08 * o * o + mumble(t, 6.05) * 0.14 + w(t); }; },
+  coil: (k) => { const s = slime(k, 30, 2.1, 640, 1900, 0.34); return (t) => s(t, 860 + 340 * Math.sin(TAU * ROLL_RATE * t)) * (0.55 + 0.45 * Math.cos(TAU * ROLL_RATE * t)); },
+  // lấy đà: "iiiii" run run cao dần
+  charge: (k) => { const c = creak(k, 18, 60), m = imp(k, k.d, (q) => lerp(470, 1060 + 60 * k.v, q * q), (q) => 0.08 + 0.35 * q, { trill: [14, 0.3] }); return (t, u) => (m(t) * 0.9 + c(u) * 0.1) * lerp(0.3, 1, u) * env(t, k.d, 0.08, 0.1); },
+  // dỗi: "hứ!" phì một hơi rồi quay đi
+  huff: (k) => { const b = breath(k), f = [660, 600, 740, 630][k.v]!, m = imp(k, 0.3, (q) => path(q, 0, f, 0.22, f * 1.28, 1, f * 0.64), (q) => path(q, 0, 0.5, 0.4, 0.35, 1, 0), { air: 0.08, trill: k.v % 2 ? [17, 0.4] : [0, 0] }), w = bubbles(k, scatter(k, 2, 0.25, 0.45, 900, 1500, 0.14)); return (t) => b(1200 * k.tune, 2400, 0.7) * smooth(0, 0.012, t) * Math.exp(-t * 18) * 1.1 + m(t - 0.05) * env(t - 0.05, 0.3, 0.02, 0.14) + w(t); },
+  // cười khúc khích: "hi hi hi", mỗi tiếng vút lên và cao hơn tiếng trước
+  perk: (k) => { const at = CHUCKLE[k.v]!, hi = at.map((_, i) => imp(k, 0.15, (q) => (700 + 80 * i + 22 * k.v) * (1 + 0.22 * q), (q) => 0.55 - 0.3 * q, { air: 0.06 })), w = bubbles(k, scatter(k, 3, 0.05, 0.55, 1300, 2200, 0.1)); return (t) => { let y = w(t); at.forEach((q, i) => { y += hi[i]!(t - q) * puff(t, q, 0.15, 0.55) * (1 - 0.1 * i); }); return y; }; },
+  // chải mình: da nhớt lướt nhẹ, vừa làm vừa ngân nga "đô mi sol mi"
+  groom: (k) => { const s = slime(k, 14, k.d, 640, 1900, 0.28), m = imp(k, k.d, (q) => path(q, 0, 523, 0.2, 523, 0.27, 659, 0.45, 659, 0.52, 784, 0.7, 784, 0.77, 659, 1, 587), () => 0.1); return (t, u) => (s(t, 620 + 420 * Math.sin(TAU * 1.9 * t) ** 2) * 0.5 * (0.4 + 0.6 * Math.sin(Math.PI * 1.9 * t) ** 2) + m(t) * 0.42 * puff(t % 0.55, 0.02, 0.5, 0.7)) * env(t, k.d, 0.15, 0.4) * (1 - 0.2 * u); },
+  // vươn vai: "ưưm~a" kéo dài rồi buông
+  stretch: (k) => { const c = creak(k, 14, 36), m = imp(k, 1, (q) => path(q, 0, 470, 0.55, 840, 1, 560), (q) => path(q, 0, 0.05, 0.6, 0.55, 1, 0.1), { air: 0.07, wob: 0.03 }); return (t) => (c(t / k.d) * 0.09 + m(t - 0.1) * env(t - 0.1, 1, 0.3, 0.4)) * env(t, k.d, 0.15, 0.35); },
+  // phóng đi: quật tới rồi "quii!" khoái chí
+  leap: (k) => { const l = lash(k, 0.03), yay = syl(k, 0.24, (q) => path(q, 0, 720, 0.7, 1180, 1, 1240), (q) => 0.2 + 0.6 * q); return (t, u) => l(t, u) * 0.75 + yay(t, 0.1) * 0.34; },
+  // vồ: "bạch" xuống đất rồi "yay!" đắc ý
+  pounce: (k) => { const land = CONTACT_MS.pounce.venom / 1000, l = lash(k, land), yay = syl(k, 0.2, (q) => path(q, 0, 880 + 50 * k.v, 0.55, 1240 + 50 * k.v, 1, 1080), (q) => path(q, 0, 0.3, 0.5, 0.8, 1, 0.3)); return (t, u) => l(t, u) + yay(t, land + 0.11) * 0.24; },
+  // đánh hơi: "khịt khịt" rồi "hửm?"
+  sniff: (k) => { const b = breath(k), m = imp(k, 0.24, (q) => path(q, 0, 570, 0.4, 590, 1, 910 + 60 * k.v), () => 0.12); return (t) => b(1500 * k.tune, 3000, 0.7) * (puff(t, 0, 0.13, 0.8) + puff(t, 0.2, 0.13, 0.8) * 0.85) + m(t - 0.6) * 0.5 * env(t - 0.6, 0.24, 0.04, 0.1); },
+  // cọ má: "nyuu~?" hỏi nũng
+  nuzzle: (k) => { const m = imp(k, k.d, (q) => path(q, 0, 520, 0.45, 710, 0.72, 630, 1, 900) * (k.v ? 1.07 : 1), (q) => path(q, 0, 0.05, 0.4, 0.42, 1, 0.14), { trill: [18, 0.3] }), w = bubbles(k, scatter(k, 3, 0.2, 1.1, 1200, 2000, 0.1)); return (t) => m(t) * env(t, k.d, 0.18, 0.4) + w(t); },
+  // ngáp: "oaaa~ư" rồi chép miệng
+  yawn: (k) => { const b = breath(k), m = imp(k, 1.15, (q) => path(q, 0, 560, 0.35, 870, 1, 420), (q) => path(q, 0, 0.15, 0.4, 0.95, 1, 0.02), { air: 0.09, wob: 0.012 }), w = bubbles(k, [[1.33, 1100, 0.26], [1.36, 1700, 0.15]]); return (t) => b(800, 1800, 0.55) * 0.4 * puff(t, 0, 0.55) + m(t - 0.2) * env(t - 0.2, 1.15, 0.3, 0.45) + w(t); },
+  // chạy mệt: "ha… ha" kèm tiếng rên bé xíu
+  tired: (k) => { const b = breath(k), m = imp(k, 0.4, (q) => lerp(720, 540, q), () => 0.3, { air: 0.16 }); return (t) => { const o = puff(t, 0.05, 0.6, 0.6) + puff(t, 0.98, 0.75, 0.6) * 0.8, i = puff(t, 0.62, 0.34) * 0.5; return b(i > o ? 1050 : 800, i > o ? 2100 : 1550, 0.6) * (o + i) + m(t - 0.14) * 0.22 * env(t - 0.14, 0.4, 0.1, 0.2) + m(t - 1.06) * 0.17 * env(t - 1.06, 0.4, 0.1, 0.2); }; },
 };
 const BOOKS: Record<SymbiKind, Book> = { cat: CAT, dog: DOG, venom: VENOM }, ORDER: Record<SymbiKind, number> = { cat: 1, dog: 2, venom: 3 };
 /** độ dài từng kiểu kêu so với kiểu đầu */
@@ -462,14 +471,14 @@ export function mouthOf(kind: SymbiKind, voice: Voice, variant: number): (sec: n
   if (voice === "content" && kind === "dog") return (t) => (t <= 0 || t >= 4.8 ? 0 : env(t, 4.8, 0.2, 0.4) * (0.5 + 0.1 * Math.sin(TAU * 2.1 * t)));
   if (solo) return clip(solo[0], solo[1]);
   if (kind === "dog" && voice === "call") { const [x, y, speed] = BARKS[v]!, a = clip(x, 1), b = clip(y, speed, 0.38); return (t) => Math.max(a(t), b(t)); }
-  if (kind === "venom" && voice === "call") { const s = ROAR[v]!, d = DUR.venom.call * STRETCH[v]!; return (t) => (t <= 0 || t >= d ? 0 : Math.min(1, Math.max(0, (0.45 * path(t / d, ...s.open) + 0.55 * path(t / d, ...s.loud)) * env(t, d, 0.06, 0.36)))); }
+  if (kind === "venom" && voice === "call") { const s = CALLS[v]!, d = DUR.venom.call * STRETCH[v]!; return (t) => (t <= 0 || t >= d ? 0 : Math.min(1, Math.max(0, (0.45 * path(t / d, ...s.open) + 0.55 * path(t / d, ...s.loud)) * callEnv(t, d)))); }
   const beats = kind === "venom" && voice === "perk" ? CHUCKLE[v]!.map((q) => [q, 0.15, 0.5] as const) : JAW[kind][voice] ?? [];
   return (t) => { let m = 0; for (const [at, len, wide] of beats) m = Math.max(m, puff(t, at, len, 0.8) * wide); return m; };
 }
 
-/** Nền của tiếng vuốt chuột, nối vòng êm: mèo mịn như lụa, chó xốp như lông, Umbra đặc và sủi bọt. Bộ lọc sống bên ngoài lo độ to và độ sáng. */
+/** Nền của tiếng vuốt chuột, nối vòng êm: mèo mịn như lụa, chó xốp như lông, Umbra trong và lách tách bọt. Bộ lọc sống bên ngoài lo độ to và độ sáng. */
 export function* windSteps(kind: SymbiKind): Generator<void, Float32Array, void> {
-  const sec = 2.5, m = Math.floor(R * 0.08), n = Math.floor(sec * R), x = new Float32Array(n + m), rnd = random(90_001 + ORDER[kind] * 7717), k: Kit = { v: 0, d: sec, tune: 1, rnd, take: () => null, loop: () => null }, w = kind === "venom" ? bubbles(k, scatter(k, 34, 0.09, sec - 0.02, 320, 1300, 0.9)) : null;
+  const sec = 2.5, m = Math.floor(R * 0.08), n = Math.floor(sec * R), x = new Float32Array(n + m), rnd = random(90_001 + ORDER[kind] * 7717), k: Kit = { v: 0, d: sec, tune: 1, rnd, take: () => null, loop: () => null }, w = kind === "venom" ? bubbles(k, scatter(k, 34, 0.09, sec - 0.02, 560, 1900, 0.8)) : null;
   let a = 0, b = 0, c = 0, g = 1, to = 1, sum = 0; const deep = kind === "venom" ? 0.45 : kind === "dog" ? 0.22 : 0.12;
   for (let i = 0; i < n + m; i++) { if (i % 8192 === 8191) yield; const z = rnd(); a = 0.997 * a + z * 0.03; b = 0.963 * b + z * 0.08; c = 0.57 * c + z * 0.3; if (i % 1600 === 0) to = 1 + deep * rnd(); g += (to - g) * 0.0016; x[i] = (a * 0.6 + b + c) * g + (w ? w(i / R) * 1.3 : 0); }
   for (let i = 0; i < m; i++) { const q = i / m; x[i] = x[i]! * Math.sqrt(q) + x[n + i]! * Math.sqrt(1 - q); }
