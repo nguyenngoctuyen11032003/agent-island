@@ -60,8 +60,6 @@ export interface SymbiFrame {
   life: number;
   /** 0 = xúc tu duỗi, 1 = thu hết */
   curl: number;
-  /** 0 = cỡ thường, 1 = nép nhỏ nhất (đang gõ chữ, có menu) */
-  small: number;
   /** con trỏ đang ở ô chữ hoặc bị ẩn vì gõ phím */
   typing: boolean;
   /** tốc độ cuộn có dấu, vòng/giây */
@@ -88,15 +86,10 @@ export interface SymbiFrame {
 export type Rgb = readonly [number, number, number];
 export const SYMBI_INK: Rgb = [6, 7, 10];
 export const SYMBI_SHEEN: Rgb = [58, 64, 80];
-/** Umbra: đen tuyền, nét bóng trắng, viền xám trung tính tách nền — cùng màu với chùm tua dưới đảo thu nhỏ */
-export const VENOM_BLACK: Rgb = [0, 0, 0];
-export const VENOM_GLOSS: Rgb = [255, 255, 255];
-export const VENOM_RIM: Rgb = [164, 164, 164];
-/** viền sáng mảnh quanh dấu nhỏ cạnh đầu: ruột đen đặc như chính nó, đọc được trên cả nền tối lẫn nền sáng */
-export const VENOM_NOTE: Rgb = [226, 226, 226];
-/** mặt khuất hắt sáng, và họng */
-export const VENOM_FACET: Rgb = [44, 44, 44];
-export const VENOM_MAW: Rgb = [0, 0, 0];
+/** Umbra: đen tuyền, vệt bóng, viền tách nền (cùng tông với tua ở đảo thu nhỏ) */
+export const VENOM_BLACK: Rgb = [4, 4, 6];
+export const VENOM_GLOSS: Rgb = [226, 230, 238];
+export const VENOM_RIM: Rgb = [150, 156, 172];
 /** mèo đen, chó con: màu lông, viền nhãn dán */
 export const STICKER: Rgb = [248, 248, 244];
 /** lời trong bong bóng khi kêu */

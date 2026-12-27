@@ -52,15 +52,15 @@ export interface Temper {
 export const TEMPER: Readonly<Record<SymbiKind, Temper>> = {
   // lanh lẹ, điềm tĩnh: chuột đi là đi ngay, tới nơi êm ru rồi ngồi xuống cạnh con trỏ; hay chải chuốt; giận dai
   cat: {
-    legs: { base: 170, slope: 4.6, top: 1350, accel: 7600, brake: 17000, trust: 4700, rash: false, snap: 20, foresee: 0.068, lead: 0.7, curve: 0, surge: 0 },
-    leash: 0.56, react: 0.05, lurk: 0, start: 12, watch: 0, watchFar: 170, watchSec: [0, 0], heed: 0.55, heedRate: 26,
+    legs: { base: 170, slope: 4.6, top: 1350, accel: 7600, brake: 21000, trust: 4700, rash: false, snap: 20, foresee: 0.085, lead: 0.75, curve: 0, surge: 0 },
+    leash: 0.56, react: 0.05, lurk: 0, start: 12, watch: 0, watchFar: 170, watchSec: [0, 0], heed: 0.55, heedRate: 26.6,
     tire: { run: 14, walk: 110, rest: 12 }, glee: { base: 0.12, near: 0.12, rate: 3 },
     cross: { patience: 4, huff: 0.34, wary: 0.25, shaken: 0.95, tug: 0.16, cool: 9, ease: 5, grudge: 5, away: 1.15, avert: true },
     taste: { gaze: 3, groom: 3, stretch: 1.2, stalk: 1.6, sniff: 0.8, nuzzle: 1, yawn: 0.6 }, rest: [2.5, 8],
   },
   // nồng nhiệt: thấy là chạy, tới nơi vẫy đuôi thè lưỡi; giận chóng quên
   dog: {
-    legs: { base: 230, slope: 5, top: 1400, accel: 8000, brake: 18000, trust: 5600, rash: false, snap: 20, foresee: 0.068, lead: 0.75, curve: 0, surge: 0 },
+    legs: { base: 230, slope: 5, top: 1400, accel: 8000, brake: 21000, trust: 5600, rash: false, snap: 20, foresee: 0.07, lead: 0.75, curve: 0, surge: 0 },
     leash: 0.56, react: 0.03, lurk: 0, start: 12, watch: 0, watchFar: 60, watchSec: [0, 0], heed: 0.3, heedRate: 26,
     tire: { run: 20, walk: 160, rest: 8 }, glee: { base: 0.42, near: 0.35, rate: 6 },
     cross: { patience: 8, huff: 0.2, wary: 0.2, shaken: 0.35, tug: 0, cool: 2.4, ease: 2.6, grudge: 1.2, away: 0.3, avert: false },

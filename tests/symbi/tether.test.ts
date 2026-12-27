@@ -26,7 +26,8 @@ describe.each(SYMBI_KINDS)("thú cưng làm con trỏ: %s", (kind) => {
     still(b, 0.2, () => was.push(b.frame.x)); for (let i = 1; i < was.length; i++) expect(was[i]!).toBeGreaterThan(was[i - 1]! - 0.5); expect(was.at(-1)!).toBeLessThan(b.frame.cx - reach * 0.7);
     still(b, 0.6); const x = b.frame.x; still(b, 0.3); expect(Math.abs(b.frame.x - x)).toBeLessThan(1);
   });
-  it("rê lên: thân lệch sang một bên, không đứng chắn ngay dưới điểm trỏ", () => { const b = make(kind); ride(b, 0.5, (t) => [900, 500 - 700 * t], (t) => { if (t > 0.15) expect(Math.abs(b.frame.x - b.frame.cx)).toBeGreaterThan(reach * 0.7); }); });
+  // chủ dự án muốn mèo và chó đi lên, đi xuống thì đứng thẳng phía sau mà vỗ; Umbra vẫn đứng lệch
+  it("rê lên: Umbra lệch sang một bên; mèo và chó đứng thẳng ngay phía sau", () => { const b = make(kind); ride(b, 0.5, (t) => [900, 500 - 700 * t], (t) => { const dx = Math.abs(b.frame.x - b.frame.cx); if (t > 0.15 && kind === "venom") expect(dx).toBeGreaterThan(reach * 0.7); if (t > 0.3 && kind !== "venom") { expect(dx).toBeLessThan(9); expect(b.frame.y + 21).toBeGreaterThan(b.frame.cy + 5); } }); });
   it("30, 60, 144 khung/giây đi như nhau", () => {
     const end = (hz: number) => { const b = make(kind); ride(b, 1, (t) => [900 + Math.sin(t * 5) * 300, 500 + Math.sin(t * 9) * 120], undefined, hz); return b.frame; }, a = end(60);
     for (const hz of [30, 144]) { const c = end(hz); expect(Math.hypot(c.x - a.x, c.y - a.y)).toBeLessThan(6); }
@@ -41,11 +42,11 @@ describe.each(SYMBI_KINDS)("thú cưng làm con trỏ: %s", (kind) => {
     for (const [x, y] of [[2, 2], [1917, 2], [2, 1077], [1917, 1077]] as const) { const b = make(kind); ride(b, 0.4, (t) => [900 + (x - 900) * Math.min(1, t * 3), 500 + (y - 500) * Math.min(1, t * 3)]); still(b, 1.2); const f = b.frame; expect(f.x).toBeGreaterThan(25); expect(f.x).toBeLessThan(1895); expect(f.y).toBeGreaterThan(40); expect(f.y).toBeLessThan(1055); const at = [f.x, f.y]; still(b, 0.1); expect(Math.hypot(f.x - at[0]!, f.y - at[1]!)).toBeLessThan(1); }
   });
   it("sang màn hình khác: trượt qua, không nhảy", () => { const b = make(kind); let px = b.frame.x, most = 0; ride(b, 1, (t) => { const x = 1500 + 900 * t; b.room(x < 1920 ? ROOM : { x: 1920, y: 0, width: 1920, height: 1080 }); return [x, 500]; }, (t) => { if (t > 0.3) most = Math.max(most, Math.abs(b.frame.x - px)); px = b.frame.x; }); expect(most).toBeLessThan(34); });
-  it("lướt qua ô chữ thì giữ cỡ và đi sát; dừng lâu ở ô chữ hoặc đang gõ mới nép lại", () => {
-    const b = make(kind); b.shape("text"); ride(b, 1, (t) => [900 + 300 * t, 500]); expect(b.frame.small).toBeLessThan(0.02); expect(gap(b)).toBeLessThan(reach + 14); still(b, 4); expect(b.frame.small).toBeGreaterThan(0.4); b.shape("hidden"); still(b, 1); expect(b.frame.small).toBeGreaterThan(0.9);
+  it("lướt qua ô chữ, dừng ở ô chữ, đang gõ: vẫn ở sát con trỏ; dừng lâu thì yên lặng", () => {
+    const b = make(kind); b.shape("text"); ride(b, 1, (t) => [900 + 300 * t, 500]); expect(b.frame.quiet).toBeLessThan(0.02); expect(gap(b)).toBeLessThan(reach + 14); still(b, 4); expect(b.frame.quiet).toBeGreaterThan(0.6); b.shape("hidden"); still(b, 1); expect(b.frame.quiet).toBeGreaterThan(0.9); if (kind !== "venom") expect(gap(b)).toBeLessThan(reach + 14);
   });
-  it("làm việc với chuột cả phút vẫn giữ cỡ; cỡ 50% và 200% cũng bám sát", () => {
-    const b = make(kind); ride(b, 25, (t) => [900 + Math.sin(t * 2) * 300, 500]); expect(b.frame.small).toBe(0);
+  it("làm việc với chuột cả phút vẫn không nép; cỡ 50% và 200% cũng bám sát", () => {
+    const b = make(kind); ride(b, 25, (t) => [900 + Math.sin(t * 2) * 300, 500]); expect(b.frame.quiet).toBe(0);
     for (const s of [0.5, 2]) { const c = make(kind, { scale: s }); ride(c, 0.6, (t) => [900 + 700 * t, 500]); expect(gap(c, s)).toBeLessThan(reach * s + 22); }
   });
   it("nằm góc màn hình thì không bị kéo đi", () => { const b = make(kind, { mode: "corner" }); still(b, 3); const x = b.frame.x; ride(b, 0.5, (t) => [900 - 600 * t, 500]); expect(Math.abs(b.frame.x - x)).toBeLessThan(2); });
@@ -68,7 +69,7 @@ describe.each(SYMBI_KINDS)("thú cưng làm con trỏ: %s", (kind) => {
     const o = { scale: 1, sleepSec: 300, calm: false, kind, rand: seeded() }, b = make(kind, { mode: "corner" }); still(b, 3); b.options({ ...o, mode: "follow", asCursor: true });
     let px = b.frame.x, py = b.frame.y, most = 0; still(b, 1, () => { most = Math.max(most, Math.hypot(b.frame.x - px, b.frame.y - py)); px = b.frame.x; py = b.frame.y; }); expect(most).toBeLessThan(110); expect(gap(b)).toBeLessThan(reach + 8);
   });
-  it("rê thẳng xuống rồi dừng: đã đứng sẵn một bên, không tự lết thêm", () => { for (const v of [150, 900]) { const b = make(kind); ride(b, Math.min(1.5, 450 / v), (t) => [900, 500 + v * t]); still(b, 0.25); const x = b.frame.x; expect(Math.abs(x - b.frame.cx)).toBeGreaterThan(reach * 0.6); still(b, 1.2); expect(Math.abs(b.frame.x - x), `${v}px/s`).toBeLessThan(8); } });
+  it("rê thẳng xuống rồi dừng: đã đứng sẵn đúng chỗ, không tự lết thêm", () => { for (const v of [150, 900]) { const b = make(kind); ride(b, Math.min(1.5, 450 / v), (t) => [900, 500 + v * t]); still(b, 0.25); const x = b.frame.x; if (kind === "venom") expect(Math.abs(x - b.frame.cx)).toBeGreaterThan(reach * 0.6); else { expect(Math.abs(x - b.frame.cx)).toBeLessThan(9); expect(b.frame.y + 21).toBeLessThan(b.frame.cy - 5); } still(b, 1.2); expect(Math.abs(b.frame.x - x), `${v}px/s`).toBeLessThan(8); } });
   it("con trỏ lấn vào chân: lùi ra", () => { const b = make(kind), x = b.frame.x, y = b.frame.y + 21; ride(b, 0.2, (t) => [900 + (x - 900) * t * 5, 500 + (y - 500) * t * 5]); still(b, 0.3); expect(gap(b)).toBeGreaterThan(reach - 2); });
   it("đang được vuốt mà con trỏ đi xa, vừa mở mắt mà con trỏ đang đi: thôi ngay để theo", () => {
     const b = make(kind); b.demo("purr"); still(b, 0.35); ride(b, 0.5, (t) => [900 + 800 * t, 500]); expect(b.frame.act).not.toBe("purr"); still(b, 0.7); expect(gap(b)).toBeLessThan(reach + 8);

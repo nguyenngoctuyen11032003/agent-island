@@ -69,7 +69,9 @@ Chủ dự án thấy bản nặn khối 3D của mèo và chó xấu và đáng
 - **Nghiệm thu lượt này:** 14.860 test đạt, 21 bỏ qua, không đỏ; các cổng kiểm và build đạt; s14 44/44, s15 3/3. Độ bám p95 trên app: mèo 78 px khi đi, 190 khi chạy; chó 78 và 180; Umbra 59 và 112. Chưa nghe trên loa, chưa xem trên màn hình 60 và 120 Hz thật.
 - **Test đổi vì hành vi đổi có chủ ý:** mèo không còn ngó rồi mới đi, không ngồi ì nhìn, không đi vòng cung; chó không cố ý chạy lố; Umbra vẫn nhanh nhất nhưng khoảng cách ngắn lại (ít nhất 5% thay vì 15%) vì mèo và chó nay cũng chạy hết sức. Việc rình vồ là ngẫu nhiên nên tách khỏi bài thử ngẫu nhiên, thay bằng bài đếm trong năm phút.
 
-## Umbra dáng mới (2026-12-27)
+## Umbra dáng mới (2026-12-27, đã bỏ)
+
+**Đã bỏ cùng ngày:** xem bản này xong, chủ dự án muốn Umbra giữ ngoại hình cũ. Mã của Umbra lấy lại nguyên văn từ `59f83eed`; quyết định 13 lại đúng cho cả con. `venom-pose.ts`, `ink.ts` và ca kiểm đi kèm không còn trong cây mã, cần xem lại thì lấy ở `0bd577c5`. Phần dưới giữ lại để biết đã thử gì.
 
 Chủ dự án gửi ảnh mẫu (đầu to, bốn chân, tua lưng có màng thủng), dặn giữ dáng lúc di chuyển và lấy màu theo tua ở đảo thu nhỏ. Quyết định 13 vì thế chỉ còn đúng với dáng chạy.
 
@@ -128,3 +130,18 @@ Số đo tự làm cao hơn số trong đề ở một vài tốc độ của m�
 | 1100 | 0,94 | 68,6 | 0,84 | 49,0 |
 
 Bước nhảy lớn nhất của khớp giữa hai khung 60 Hz (px): mèo đi 1,4, chạy 2,5, rình vồ 12,6, bấm 21,2; chó đi 1,9, chạy 4,6, bấm 22,3; Umbra dừng gấp 17,8 (ngọn tua), quay đầu 8,6, bấm giữa 16,6.
+
+## Hướng nào cũng như nhau, giữ nguyên cỡ, tiếng ngủ (2026-12-27)
+
+Chủ dự án báo: rê sang trái hoặc lên trên rồi bấm thì con vật chạy sang bên kia con trỏ mới vỗ; gõ phím thì to nhỏ; muốn mèo, chó và âm thanh đẹp như trang cat-cursor-xi.vercel.app. Trang đó chỉ để xem và đo cách chuyển động, không lấy mã, hình hay tiếng.
+
+- **Nguyên nhân chạy sang bên kia:** chỗ đứng quen là "bên trái hoặc bên phải", nhớ từ lần trước, nên đổi hướng rồi bấm thì con vật còn đang đổi bên. Nay chỗ đứng là thẳng phía sau hướng tay đi (`stand()` trong `brain.ts`), đủ tám hướng.
+- **Ở chế độ làm con trỏ có thêm hai lỗi cùng kiểu:** con trỏ quay đầu lao qua người thì dây ngắn đẩy con vật chạy trước (vượt 27–45 px); đi chéo thì kẹt thẳng đứng vì đoạn nghiêng dây nhớ phía cũ. Nay để con trỏ xuyên qua rồi theo sau, và mèo chó không dùng đoạn nghiêng dây.
+- **Lên và xuống:** đi lên thì đứng ngay dưới con trỏ, quay lưng, giơ tay ra cạnh thân (tính theo màn hình) để không bị đầu che; giữ dáng đó khoảng 1 giây sau cú vỗ.
+- **Giữ cỡ:** bỏ hẳn `small` trong khung; hiện ra và tan đi chỉ đổi độ mờ. Umbra không còn thu mình lúc gõ chữ.
+- **Test chính:** `tests/symbi/huong.test.ts` (tám hướng, bốn hoàn cảnh, hai chế độ, hai con; trái phải là ảnh gương; không vượt con trỏ; cỡ không đổi). Trên mã cũ 15/17 bài đỏ.
+- **So độ bám với trang tham khảo, cùng đường chuột:** trang đó trễ 33–83 ms nhưng thân giật hơn (độ gắt p95 114–473); bản này trễ 100–133 ms, độ gắt 110–237. Vụt thật mạnh thì tụt lại xa hơn trang đó chừng 35 px. Bám sát hơn nữa thì chạy lố và phải lùi lại, đúng lỗi vừa sửa, nên dừng ở đây. Ai muốn bám dính thì bật chế độ làm con trỏ (trễ dưới một khung ở tốc độ thường).
+- **Tiếng nền là vòng lặp** (ngủ, gừ, thở dốc, lăn chuột), hẹn sẵn đường to nhỏ vì ngủ sâu thì khung hình ngừng tới. Mỗi lúc nhiều nhất một tiếng nền. Hơi thở của chó lúc ngủ làm từ bản thu hơi thở người hạ cao độ: không tìm được bản chó thở ngủ nào là CC0.
+- **Soát chéo tìm thêm các ca cùng gốc, đã sửa, đều có test đỏ trên mã trước đó:** vừa tới nơi mà con trỏ quay đầu thì bị đẩy chạy trước (nay dừng cho nó đi qua, 0/576 lần sai mỗi cỡ); hất ngắn chưa qua người đã đổi bên; rê 20–40 px/giây về phía mình thì lùi suốt đường; đứng thẳng dưới con trỏ thì nhích 6 px là xoay mặt; lướt ngược qua người thì đứng quay lưng tới 0,9 giây; làm con trỏ ở dải sát mép trên thì đứng phía trước; bấm phải xong bỏ con trỏ tới 11 giây (nay tối đa 4).
+- **Tiếng gừ** nán lại 1,7 giây sau mỗi lượt vuốt vì dáng được vuốt luôn ngắt quãng khi chuột xoa qua lại. **Tiếng ngủ** nay kêu cả khi chuột nằm yên trên trang chữ; Windows đã giấu con trỏ vì đang gõ thì vẫn im.
+- **Còn lại, chấp nhận:** bấm đúng lúc con vật đang quay người thì chân có thể hụt 4–7 px; con vật xoay ngang qua hướng lưng thẳng thì đuôi chó nằm giữa lưng một hai khung; mèo đi ngang có vài khung bốn chân chập vào nhau.

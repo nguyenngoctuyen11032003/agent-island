@@ -3,14 +3,14 @@ import { pose, type Body, type Pose } from "./beast-pose";
 import { POUNCE_AT, WHIM_SEC, type Rgb, type SymbiFrame } from "./types";
 
 export const DOG_BODY: Body = {
-  head: 13, tail: 3,
+  head: 14.2, tail: 2.9,
   poses: {
-    stand: pose(-10, 22, 8, 23.5, 15, 38.5, { tl: 0.85, tc: 0.065 }),
-    prowl: pose(-10.5, 22, 8.5, 23, 17, 36.5, { tl: 0.7, tc: 0.07 }),
-    run: pose(-12.5, 20.5, 11, 21, 21, 31.5, { tl: 0.35, tc: 0.05, ear: 0.75 }),
-    sit: pose(-6.5, 10, 2, 21.5, 5.5, 38.5, { tl: 0, tc: 0.03 }),
-    loaf: pose(-9, 9.5, 5, 11.5, 12, 24.5, { tuck: 0.9, tl: 0.02, tc: 0.02 }),
-    curl: pose(-8.5, 9.6, 3.5, 9.6, 10.5, 13.5, { tuck: 1, tl: -0.1, wrap: 1, ear: 0.1 }),
+    stand: pose(-10, 22, 8, 23, 13.5, 38, { tl: 0.6, tc: 0.13 }),
+    prowl: pose(-10.5, 22, 8.5, 22.5, 15.5, 36, { tl: 0.5, tc: 0.13 }),
+    run: pose(-12.5, 20.5, 11, 21, 21, 31.5, { tl: 0.36, tc: 0.03, ear: 0.75 }),
+    sit: pose(-7, 10.5, 2, 25, 4.2, 44, { tl: 0.05, tc: 0.12 }),
+    loaf: pose(-9, 9.5, 5, 11.5, 12, 24.5, { tuck: 0.9, tl: 0.05, tc: 0.08 }),
+    curl: pose(-9, 10.6, 2.5, 10, 12, 12.6, { tuck: 1, tl: -0.1, wrap: 1, ear: 0.1 }),
     stretch: pose(-10, 21.5, 7.5, 11.5, 14.5, 23, { tl: 1.2, tc: 0.06, ear: 0.1 }),
     crouch: pose(-9.5, 17.5, 8, 11, 16.5, 19, { tl: 0.6, tc: 0.08, ear: 0.05 }),
     call: pose(-10, 21.5, 7, 24.5, 12.5, 40.5, { tl: 0.95, tc: 0.05, ear: 0.25, hp: 0.12 }),
@@ -20,9 +20,9 @@ export const DOG_BODY: Body = {
     lift: pose(-10.2, 21.6, 5.6, 27.4, 11, 43.2, { tl: 0.9, tc: 0.07, hp: 0.06 }),
     slam: pose(-10.2, 22.4, 8, 18.6, 14, 34, { tl: 1.1, tc: 0.07, hp: -0.08 }),
     both: pose(-9.4, 20, 2.2, 30, 6, 46, { tl: 0.8, tc: 0.08, hp: 0.1 }),
-    sitLift: pose(-6.5, 10, 1.4, 24, 4.8, 41, { tl: 0, tc: 0.03, hp: 0.05 }),
+    sitLift: pose(-6.5, 10, 1.8, 25.4, 4.8, 43.6, { tl: 0, tc: 0.03, hp: 0.05 }),
     sitSlam: pose(-6.7, 10.4, 4.8, 18.6, 8.6, 35, { tl: 0, tc: 0.03, hp: -0.06 }),
-    ball: pose(-4.5, 12, 4.5, 12, 7.5, 13, { tuck: 1, tl: 0.1, tc: 0.36, ear: 0.6 }),
+    ball: pose(-4, 12, 4, 12, 0.4, 12.3, { tuck: 1, tl: 1.57, tc: 0.3, ear: 0.6 }),
     flop: pose(-9, 10.5, 7, 10.5, 19, 9.5, { tuck: 0.35, roll: 1, tl: 0, tc: 0.03, ear: 0.2 }),
   },
 };
@@ -31,8 +31,8 @@ const SNIFF = pose(-10.5, 20.5, 6.5, 16.5, 15.5, 18, { tl: 0.8, tc: 0.08, hp: -0
 const LEAP = pose(-12, 17, 10, 20, 19, 30, { tl: 0.7, tc: 0.05, ear: 0.4 });
 const NUDGE = pose(-9.5, 18, 8.5, 18.5, 17.5, 30, { tl: 1.1, tc: 0.07, hp: -0.1 });
 
-/** màu lông chó: vàng nâu, yên lưng sẫm, tai sẫm, kem */
-export const DOG_COAT: Rgb = [226, 154, 84], DOG_FAR: Rgb = [196, 124, 64], DOG_SADDLE: Rgb = [146, 88, 52], DOG_EAR: Rgb = [128, 74, 44], DOG_CREAM: Rgb = [255, 245, 228], DOG_SOCK: Rgb = [218, 188, 156], DOG_LINE: Rgb = [78, 44, 28], DOG_NOSE: Rgb = [46, 30, 30], DOG_DUST: Rgb = [190, 176, 158];
+/** màu lông chó: vàng nâu, chân phía xa tối hơn một bậc, tai sẫm, kem ấm (đậm hơn viền ngà để còn tách ra) */
+export const DOG_COAT: Rgb = [226, 154, 84], DOG_FAR: Rgb = [196, 123, 64], DOG_EAR: Rgb = [122, 70, 42], DOG_CREAM: Rgb = [255, 238, 210], DOG_LINE: Rgb = [78, 44, 28], DOG_NOSE: Rgb = [46, 30, 30], DOG_DUST: Rgb = [190, 176, 158];
 
 export interface DogMood {
   /** tư thế riêng của việc đang làm; đứng: không ngồi khi rảnh; góc quay thân mong muốn (0 = theo thường lệ) */
@@ -81,7 +81,8 @@ export function createDogMood(rand: () => number): DogMood {
     // tâm trạng nền: thân thì vẫy nhanh, mệt thì thở, khó chịu thì cụp tai, ngoảnh đi, thấp người
     let wagA = sleep || act === "dizzy" || act === "scroll" ? 0 : rest ? 0.18 : act === "load" ? 0.3 : 0.42, w = 8.5 + 6 * bond;
     to.back = 0.9 * wary + 0.5 * run; to.turn = 0.36 * wary; to.hu = -4 * wary; to.cu = -2 * wary; to.tilt = 0.1 * wary; to.squint = 0.38 * wary; to.glum = wary; wagA *= 1 - 0.85 * wary;
-    to.pant = act === "run" || act === "purr" ? 1 : act === "idle" || act === "move" ? Math.max(ramp(0.6, 0.35, energy), 0.8 * ramp(0.25, 0.6, Math.sin(T * 0.42) + bond * 0.5 - wary)) : 0;
+    // lưỡi chỉ thè khi chạy, khi mừng, hoặc lúc mệt lả
+    to.pant = act === "run" || act === "purr" ? 1 : act === "idle" || act === "move" ? Math.max(run, ramp(0.35, 0.15, energy)) : 0;
     // thỉnh thoảng nghiêng đầu ngạc nhiên
     if (act === "idle" && !whim && v < 14 && cock < 0) { cockIn -= dt; if (cockIn <= 0) { cock = 0; cockSide = rand() < 0.5 ? -1 : 1; } }
     if (cock >= 0) { cock += dt / 1.8; if (cock >= 1 || act !== "idle" || whim) { cock = -1; cockIn = 4 + rand() * 6; } else { const k = span(cock, 0, 0.16, 0.78, 1); to.tilt += cockSide * 0.42 * k; to.perk = 0.8 * k; to.pant *= 1 - k; } }
@@ -96,7 +97,7 @@ export function createDogMood(rand: () => number): DogMood {
 
     if (whim === "gaze") { const k = span(u, 0, 0.12, 0.84, 1); to.perk = k; to.pant *= 1 - k; to.hu += 1.4 * k; to.tilt += 0.26 * span(u, 0.42, 0.52, 0.72, 0.84); wagA *= 0.6; }
     else if (whim === "groom") { const k = span(u, 0.02, 0.16, 0.82, 0.95); to.scratch = k; to.tilt = 0.5 * k; to.side = 3 * k; to.hu -= 4.5 * k; to.squint = 0.85 * k; to.nod = -0.12 * k; to.pant = 0; wagA = 0.42 * (1 - k); }
-    else if (whim === "stretch") { const k = span(u, 0, 0.06, 0.84, 0.94); if (k > 0.5) { m.pose = DOG_BODY.poses.stretch; m.stands = true; m.yaw = 0.55; } to.wiggle = k; to.pant = k; to.perk = 0.6 * k; wagA = 0.62; w = 20; to.nod = 0.16 * k; to.cu += 5 * (bump((u - 0.42) / 0.12) + bump((u - 0.58) / 0.12)); to.hu += 5 * (bump((u - 0.42) / 0.12) + bump((u - 0.58) / 0.12)); }
+    else if (whim === "stretch") { const k = span(u, 0, 0.06, 0.84, 0.94); if (k > 0.5) { m.pose = DOG_BODY.poses.stretch; m.stands = true; m.yaw = 0.3; } to.wiggle = k; to.pant = 0; to.perk = 0.6 * k; wagA = 0.62; w = 20; to.nod = 0.16 * k; to.cu += 5 * (bump((u - 0.42) / 0.12) + bump((u - 0.58) / 0.12)); to.hu += 5 * (bump((u - 0.42) / 0.12) + bump((u - 0.58) / 0.12)); }
     else if (whim === "stalk") {
       m.stands = u < 0.93; m.yaw = 0.42;
       if (u < POUNCE_AT) { m.pose = DOG_BODY.poses.crouch; to.perk = 1; to.wiggle = ramp(0.3, 0.62, u) * 1.15; wagA = 0.2 + 0.4 * ramp(0.3, 0.6, u); w = 14 + 8 * ramp(0.3, 0.6, u); to.pant = 0; to.hu -= 1.5 * ramp(0.45, 0.64, u); }

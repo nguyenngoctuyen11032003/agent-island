@@ -45,6 +45,7 @@ const fit = (edge: number): void => {
 };
 
 window.island.symbi.on("look", (l: Look) => {
+  if (look?.kind !== l.kind || look.sound !== l.sound) cues.reset();
   look = l;
   if (pet?.kind !== l.kind) { pet = createPet(l.kind, l.tendrils); was = null; } else pet.tendrils(l.tendrils);
   player.warm(l.kind, l.sound);

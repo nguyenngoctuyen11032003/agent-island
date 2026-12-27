@@ -22,7 +22,9 @@ function realHook(payload) {
 const withSub = (p, id, type = "Explore") => ({ ...p, agent_id: id, agent_type: type });
 
 await S.run(async () => {
-  await S.start();
+  // Kịch bản đếm tiếng báo main gửi đi, mà main không gửi gì khi âm báo tắt (mặc định của E2E): bật lên, loa thì câm ở tầng Chromium.
+  // Tắt "kêu lại khi bạn quay lại máy": nó theo lúc người thật chạm chuột, sẽ chen thêm tiếng ngẫu nhiên.
+  await S.start({ config: { sound: true, features: { sound: { awayRecap: false } } }, extraArgs: ["--mute-audio"] });
   const hk = S.hookEv;
   const cwd = (n) => join(S.app.tmp, "work", n);
   await sleep(2500);

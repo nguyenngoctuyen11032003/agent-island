@@ -69,8 +69,8 @@ export function taper(px: Float32Array, py: Float32Array, ra: number, rb: number
 }
 
 /** vạch toé quanh điểm vừa chạm: nét đậm có viền sáng, rõ trên mọi nền */
-export function ticks(g: C2, x: number, y: number, u: number, s: number, big: boolean, ink: Rgb, rim: Rgb, /** chừa trống quanh tâm */ clear = 0): void {
-  const n = big ? 10 : 6, r0 = (clear + (big ? 9 + 20 * u : 6 + 8 * u)) * s, r1 = r0 + (big ? 11 : 6) * s * (1 - u) + 0.4, a = Math.min(1, (1 - u) * 2.2), p = new Path2D();
+export function ticks(g: C2, x: number, y: number, u: number, s: number, big: boolean, ink: Rgb, rim: Rgb): void {
+  const n = big ? 10 : 6, r0 = (big ? 9 + 20 * u : 6 + 8 * u) * s, r1 = r0 + (big ? 11 : 6) * s * (1 - u) + 0.4, a = Math.min(1, (1 - u) * 2.2), p = new Path2D();
   for (let i = 0; i < n; i++) { const q = (i / n) * TAU - 0.5, c = Math.cos(q), d = Math.sin(q); p.moveTo(x + c * r0, y + d * r0); p.lineTo(x + c * r1, y + d * r1); }
   g.lineCap = "round"; g.strokeStyle = css(rim, a * 0.85); g.lineWidth = 3.6 * s; g.stroke(p); g.strokeStyle = css(ink, a); g.lineWidth = 1.7 * s; g.stroke(p);
 }
