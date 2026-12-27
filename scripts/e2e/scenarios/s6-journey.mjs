@@ -53,6 +53,8 @@ await S.run(async () => {
   await S.waitFor(S.c, "!!document.querySelector('.island.notice .notice')", 10000, "thông báo xin quyền").catch(() => {});
   S.ok("xin quyền ⇒ island hiện thông báo quyền + vào hàng đợi", (await S.snap()).permissions.length === 1 && (await S.ev("return !!document.querySelector('.island.notice')")) === true);
   await S.shot("s6-3-permission.png");
+  // Yêu cầu vừa hiện chưa nhận bấm trong chốc lát (chống duyệt nhầm, permq/arm.ts; nút mờ đi): đợi hết mờ như người dùng rồi mới bấm.
+  await S.waitFor(S.c, "!!document.querySelector('.island .pq-armable') && !document.querySelector('.island .pq-arming')", 5000, "nút quyền nhận bấm");
   // Bấm nút "Cho phép" THẬT trong DOM (người dùng bấm), không qua IPC.
   const clicked = await S.ev(`const b=[...document.querySelectorAll('.island button')].find(x=>/^(Cho phép|Allow)$/i.test((x.getAttribute('aria-label')||x.textContent).trim())); if(!b) return null; b.click(); return (b.getAttribute('aria-label')||b.textContent).trim()`);
   const rAllow = await pAllow;
