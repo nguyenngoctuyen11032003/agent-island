@@ -6,6 +6,13 @@
 
 ## [Chưa phát hành]
 
+### Umbra: giọng dễ thương hơn, hình về bản trước da sơn mài (2026-12-27)
+
+Kiểm bằng test tự động và số đo tiếng; chưa nghe trên loa trong app.
+
+- Giọng cao và tròn hơn, tiếng gọi thành hai ba âm tiết ríu rít, bấm chuột ra "bụp-pi" theo năm nốt, được vuốt thì gừ khẽ và ngân nga, vồ xong reo một tiếng.
+- Hình Umbra quay về trước hai thay đổi da sơn mài (#169) và bớt lắc giật (#170): đen mờ, chùm tua, mắt trắng to.
+
 ### Mèo và chó đi hướng nào cũng chuẩn, giữ nguyên cỡ, có tiếng ngủ thật (2026-12-27)
 
 Kiểm bằng test tự động, bảng khung hình và app đã build với vị trí chuột giả lập. Âm thanh kiểm bằng số đo, chưa nghe thử trên loa.
