@@ -12,7 +12,7 @@ export type SymbiMode = (typeof SYMBI_MODES)[number];
 export interface SymbiSettings {
   /** hiện thú cưng trên màn hình */
   pet: boolean;
-  /** con trỏ Windows thu còn một phần ba (tên khóa giữ từ bản trước, khi công tắc này còn giấu hẳn con trỏ) */
+  /** thú cưng làm con trỏ: con trỏ Windows thành bóng nhỏ mờ, thú cưng bám sát điểm trỏ (tên khóa giữ từ bản đầu, khi công tắc này giấu hẳn con trỏ) */
   hideCursor: boolean;
   /** nhân vật */
   kind: SymbiKind;

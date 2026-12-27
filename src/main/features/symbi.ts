@@ -16,17 +16,17 @@ import { RESTORE_SCRIPT } from "../symbi/input-script";
 import { createSymbiWindow } from "../symbi/window";
 
 /**
- * Feature "symbi": thú cưng theo chuột (Umbra / mèo đen / chó con), có thể thu nhỏ con trỏ Windows. MẶC ĐỊNH TẮT; tắt = không cửa sổ, không hẹn giờ,
+ * Feature "symbi": thú cưng theo chuột (Umbra / mèo đen / chó con), có thể thay con trỏ Windows bằng bóng nhỏ. MẶC ĐỊNH TẮT; tắt = không cửa sổ, không hẹn giờ,
  * không tiến trình nền. Lớp phủ nhận symbi:look, symbi:frame; lúc thú đang cử động thì mỗi nhịp
  * màn hình nó gọi symbi:beat(dấu giờ, x, y) và nhận khung ngay trong câu trả lời; vẽ xong khung nào thì báo
  * chỗ của khung đó để main dời cửa sổ theo, nhờ vậy hình và cửa sổ không lệch nhau.
  */
 export function register(ctx: FeatureContext): void {
   const settings = () => fragmentOf(ctx.settings(), symbiFragment);
-  /** có tệp này = con trỏ đang bị thu nhỏ; còn sót lúc khởi động nghĩa là lần trước chết giữa chừng */
+  /** có tệp này = con trỏ đang bị thay bằng bóng; còn sót lúc khởi động nghĩa là lần trước chết giữa chừng */
   const marker = join(DATA_DIR, "symbi-cursor.on");
   let locked = false, asleep = false, fullscreen = false;
-  const shrunk = () => { const s = settings(); return s.pet && s.hideCursor; };
+  const dotted = () => { const s = settings(); return s.pet && s.hideCursor; };
 
   // hỏi mỗi khung nên nhớ sẵn các màn hình; quên khi Windows báo có thay đổi
   let screens: SymbiScreen[] | null = null;
@@ -49,12 +49,12 @@ export function register(ctx: FeatureContext): void {
     clearTimer: (h) => clearTimeout(h as NodeJS.Timeout),
   });
   const mark = (on: boolean): void => { try { if (on) writeFileSync(marker, ""); else rmSync(marker, { force: true }); } catch { /* không ghi được: chỉ mất phần tự khôi phục */ } };
-  // tách khỏi app: app vừa thoát thì vẫn trả xong con trỏ. Trả xong mà công tắc vẫn bật thì thu nhỏ lại
+  // tách khỏi app: app vừa thoát thì vẫn trả xong con trỏ. Trả xong mà công tắc vẫn bật thì đặt bóng lại
   const restore = (): void => {
     try {
       const p = spawnLoose(writeScript("symbi-restore.ps1", RESTORE_SCRIPT)); p.stdin.on("error", () => { /* đã thoát */ }); p.stdin.end(); p.stdout.resume(); p.stderr.resume();
       p.on("error", () => { /* lần khởi động sau thử lại */ });
-      p.on("exit", (code) => { if (shrunk()) input.reapply(); else if (code === 0) rmSync(marker, { force: true }); });
+      p.on("exit", (code) => { if (dotted()) input.reapply(); else if (code === 0) rmSync(marker, { force: true }); });
     } catch { /* lần khởi động sau thử lại */ }
   };
   const input = createSymbiInput({
@@ -86,8 +86,8 @@ export function register(ctx: FeatureContext): void {
     controller.apply(s);
     input.pad(90 * petScale(s));
     // đánh dấu trước khi đổi: chết giữa lúc đang đặt thì lần mở sau vẫn biết mà trả
-    if (shrunk()) mark(true);
-    input.watch(s.pet); input.cursors(shrunk());
+    if (dotted()) mark(true);
+    input.watch(s.pet); input.cursors(dotted());
     if (!s.pet || !s.hideFullscreen) { rest(); return; }
     fs.start(); roam ??= setInterval(() => { if ((screens ?? screen.getAllDisplays()).length > 1) fs.refresh(); }, 500);
   };
@@ -105,7 +105,7 @@ export function register(ctx: FeatureContext): void {
   onControlChange(() => controller.refresh());
   ctx.onSettings((next, prev) => { if (fragmentOf(next, symbiFragment) !== fragmentOf(prev, symbiFragment) && JSON.stringify(fragmentOf(next, symbiFragment)) !== JSON.stringify(fragmentOf(prev, symbiFragment))) apply(); else if (next.motion !== prev.motion || next.language !== prev.language) controller.refresh(); });
 
-  if (existsSync(marker) && !shrunk() && process.platform === "win32") restore();
+  if (existsSync(marker) && !dotted() && process.platform === "win32") restore();
   apply();
   // app đóng hẳn trước khi tiến trình phụ kịp báo đã trả thì tệp đánh dấu còn lại: lần mở sau chỉ trả thừa một lần
   app.once("before-quit", () => { controller.dispose(); rest(); input.dispose(); });

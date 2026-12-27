@@ -1,4 +1,4 @@
-// E2E 15: app chết đột ngột lúc đang thu nhỏ con trỏ thì con trỏ gốc của Windows vẫn trở lại, không cần mở lại app.
+// E2E 15: app chết đột ngột lúc đang dùng thú cưng làm con trỏ thì con trỏ gốc của Windows vẫn trở lại, không cần mở lại app.
 import { arrowHash, restoreCursors } from "../lib/cursor.mjs";
 import { startScenario, sleep } from "../lib/app.mjs";
 

@@ -36,7 +36,7 @@ const UNHEARD = 3, HOLD = 250;
 /** cạnh cửa sổ ở cỡ 100%: đủ cho xúc tu vươn hết tầm */
 export const WINDOW = 300;
 /** nhịp hỏi chuột khi thú cưng đang nghỉ: đủ nhanh để cử động đầu tiên không thấy trễ */
-const REST_POLL = 48, DEEP_POLL = 110;
+const REST_POLL = 48, DEEP_POLL = 110, /** thú cưng làm con trỏ: chuột vừa nhúc nhích là phải đi ngay */ CURSOR_POLL = 16;
 /** khung trễ tới mấy cũng chỉ bước chừng này (giây): thà chậm lại một chút còn hơn phóng đi */
 const LONGEST = 0.13;
 /** Góc cửa sổ chỉ nằm ở điểm chẵn cả DIP lẫn điểm ảnh thật (125%: mỗi 4 DIP): Windows khỏi làm tròn, cửa sổ khỏi dao động ±1 điểm, hình khỏi rung. */
@@ -51,7 +51,7 @@ export function createSymbiController(env: SymbiEnv): SymbiController {
   const shade = createShade(); let unheard = 0;
   let scale = 1, grow: { from: number; to: number; t: number } | null = null;
 
-  const options = (s: SymbiSettings) => ({ scale, sleepSec: s.sleepSec, mode: s.mode, calm: env.calm(), kind: s.kind });
+  const options = (s: SymbiSettings) => ({ scale, sleepSec: s.sleepSec, mode: s.mode, calm: env.calm(), kind: s.kind, asCursor: s.hideCursor });
   const look = (s: SymbiSettings): SymbiLook => ({ kind: s.kind, energy: s.energy, tendrils: s.tendrils, sound: s.sound, say: PET_SAYS[s.kind][env.lang()] });
   const stop = () => { if (timer !== null) env.clearTimer(timer); timer = null; };
   const arm = (ms: number) => { stop(); timer = env.setTimer(() => tick(), ms); };
@@ -132,7 +132,7 @@ export function createSymbiController(env: SymbiEnv): SymbiController {
     if (gone()) { doze(t); return; }
     const next = brain!.pace();
     if (next !== 16) beating = false;
-    arm(next === 0 ? DEEP_POLL : next === 16 ? (beating ? BEAT_LOST : SPIN) : next <= 33 ? Math.max(4, next - (env.now() - t)) : Math.min(next, REST_POLL));
+    arm(next === 0 ? DEEP_POLL : next === 16 ? (beating ? BEAT_LOST : SPIN) : next <= 33 ? Math.max(4, next - (env.now() - t)) : Math.min(next, set!.hideCursor && set!.mode === "follow" ? CURSOR_POLL : REST_POLL));
   }
   const arm2 = (s: SymbiSettings) => { if (open(s)) arm(16); };
 

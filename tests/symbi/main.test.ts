@@ -91,9 +91,9 @@ describe("vòng đời thú cưng", () => {
       for (const f of s) { const box = k.boxes.findLast((b) => b.x === f.wx && b.y === f.wy); if (box) expect(f.side).toBe(box.width); expect(f.side).toBeGreaterThanOrEqual(WINDOW * f.scale); for (const v of [f.x - f.wx, f.wx + f.side - f.x]) expect(v).toBeGreaterThanOrEqual((WINDOW / 2) * f.scale - 1); expect(f.y - f.wy).toBeGreaterThanOrEqual((WINDOW / 2) * f.scale - 1); expect(f.wy + f.side - f.y).toBeGreaterThanOrEqual(WINDOW * 0.47 * f.scale - 1); }
     }
   });
-  it("thu nhỏ con trỏ: thú cưng giữ nguyên cỡ và chỗ đứng", () => {
+  it("thú cưng làm con trỏ: giữ nguyên cỡ, bám sát theo chuột; nghỉ vẫn hỏi chuột đủ dày để nhúc nhích là đi ngay", () => {
     const k = setup(); k.c.apply(ON); k.live(3000); const wide = k.boxes.at(-1)!.width, x = k.shots.at(-1)!.x; k.c.apply({ ...ON, hideCursor: true }); k.live(1500);
-    expect(k.shots.every((f) => f.scale === 1)).toBe(true); expect(k.boxes.at(-1)!.width).toBe(wide); expect(Math.abs(k.shots.at(-1)!.x - x)).toBeLessThan(12); expect(petScale({ ...ON, size: 150, hideCursor: true })).toBe(1.5);
+    expect(k.shots.every((f) => f.scale === 1)).toBe(true); expect(k.boxes.at(-1)!.width).toBe(wide); expect(Math.abs(k.shots.at(-1)!.x - x)).toBeLessThan(30); { const c0 = k.st.cursor; for (let i = 1; i <= 30; i++) { k.st.cursor = { x: c0.x + i * 14, y: c0.y }; k.live(16); } const f = k.shots.at(-1)!; expect(Math.hypot(f.x - f.cx, f.y - f.cy)).toBeLessThan(80); } expect(petScale({ ...ON, size: 150, hideCursor: true })).toBe(1.5);
   });
   it("đổi cỡ và nhân vật tại chỗ, không mở lại cửa sổ; trang vẽ chết thì mở lại", () => {
     const k = setup(); k.c.apply(ON); k.live(300); k.c.apply({ ...ON, size: 200, kind: "cat" }); k.live(500);
