@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { normalizeSymbi, SYMBI_ENERGIES, SYMBI_ENERGY, SYMBI_LIMITS, SYMBI_NATURAL, type SymbiKind, type SymbiSettings } from "../../core/symbi/types";
+import { normalizeSymbi, petAsCursor, SYMBI_ENERGIES, SYMBI_ENERGY, SYMBI_LIMITS, SYMBI_NATURAL, type SymbiKind, type SymbiSettings } from "../../core/symbi/types";
 import { Segmented, Slider } from "../design";
 import { keyToNav, moveIndex } from "../design/nav";
 import { Group, Row, Toggle, useFlushOnUnload } from "../settings-ui";
@@ -38,7 +38,7 @@ export function SymbiSettingsGroup({ settings, lang, setFeature, setMsg }: Pick<
   return (
     <Group title={k.group}>
       <Row title={k.pet} desc={k.petD}><Toggle on={s.pet} onChange={(v) => save({ pet: v })} label={k.pet} /></Row>
-      <Row title={k.hide} desc={k.hideD}><Toggle on={s.pet && s.hideCursor} onChange={(v) => save(v ? { hideCursor: true, pet: true } : { hideCursor: false })} label={k.hide} /></Row>
+      <Row title={k.hide} desc={k.hideD}><Toggle on={petAsCursor(s)} onChange={(v) => save(v ? { hideCursor: true, pet: true, mode: "follow" } : { hideCursor: false })} label={k.hide} /></Row>
       <Row title={k.kind}>
         <Segmented<SymbiKind> label={k.kind} value={s.kind} onChange={pick} options={[{ value: "venom", label: k.venom }, { value: "cat", label: k.cat }, { value: "dog", label: k.dog }]} />
       </Row>

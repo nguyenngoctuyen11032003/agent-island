@@ -96,6 +96,7 @@ await S.run(async () => {
   const seenAgain = JSON.parse(await o.eval("JSON.stringify({ f: __f, far: Math.max(...__far) })")); S.ok("ra khỏi menu Start: hiện lại ngay cạnh con trỏ, con trỏ vẫn là bóng", seenAgain.f.life === 1 && seenAgain.far < 90 && arrowHash() === arrow1, `độ hiện ${seenAgain.f.life}, xa nhất ${seenAgain.far.toFixed(0)}px`);
   await set({ hideCursor: false }); await sleep(1500); S.ok("tắt làm con trỏ: trả lại đúng mũi tên cũ", arrowHash() === arrow0);
   await set({ hideCursor: true }); await sleep(1500); S.ok("bật lại: bóng đúng như lần trước", arrowHash() === arrow1);
+  await set({ mode: "corner" }); await sleep(1500); S.ok("cho nằm góc: con trỏ cũ trở lại", arrowHash() === arrow0); await set({ mode: "follow" }); await sleep(1500); S.ok("đi theo lại: con trỏ lại là bóng", arrowHash() === arrow1);
   // ép trang vẽ chậm đi nhiều lần: bộ tự hạ phải bớt chất lượng mà thú cưng vẫn chạy
   await set({ hideCursor: false, kind: "venom" }); await sleep(1500); await m.eval("__path = { t0: performance.now(), w: 3.2, r: 420 }, true"); await sleep(1000); const easy = await o.eval("__f.level");
   await o.send("Emulation.setCPUThrottlingRate", { rate: 12 }); await sleep(5000); const hard = JSON.parse(await o.eval("JSON.stringify(__f)")); await o.eval("__t.length = 0, true"); await sleep(2000); const hung = await o.eval("__t.length / 2"); await o.send("Emulation.setCPUThrottlingRate", { rate: 1 });

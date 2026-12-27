@@ -119,6 +119,9 @@ const num = (v: unknown, lo: number, hi: number, fb: number) => (typeof v === "n
 const one = <T extends string>(v: unknown, all: readonly T[], fb: T): T => (all.includes(v as T) ? (v as T) : fb);
 const flag = (v: unknown, fb: boolean) => (typeof v === "boolean" ? v : fb);
 
+/** thú cưng đang làm con trỏ: phải bật và đi theo chuột; nằm góc màn hình thì con trỏ Windows giữ nguyên */
+export const petAsCursor = (s: SymbiSettings): boolean => s.pet && s.hideCursor && s.mode === "follow";
+
 /** Dữ liệu chưa tin cậy (tệp cài đặt, renderer) thành cài đặt hợp lệ. */
 export function normalizeSymbi(raw: unknown, fb: SymbiSettings = DEFAULT_SYMBI): SymbiSettings {
   const src = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;

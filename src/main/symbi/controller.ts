@@ -2,7 +2,7 @@
 // Cửa sổ nhỏ đi theo thân, nhưng chỉ dời đúng lúc lớp phủ vừa vẽ xong khung của chỗ đó (place), nên vị trí và nét vẽ lên màn hình cùng một khung.
 import { createSymbiBrain, type Box, type SymbiBrain } from "../../core/symbi/brain";
 import { createShade } from "../../core/symbi/shade";
-import { PET_SAYS, petScale } from "../../core/symbi/types";
+import { PET_SAYS, petAsCursor, petScale } from "../../core/symbi/types";
 import type { SymbiEnergy, SymbiFrame, SymbiKind, SymbiSettings, SymbiSound } from "../../core/symbi/types";
 import type { SymbiSignal } from "./input";
 
@@ -51,7 +51,7 @@ export function createSymbiController(env: SymbiEnv): SymbiController {
   const shade = createShade(); let unheard = 0;
   let scale = 1, grow: { from: number; to: number; t: number } | null = null;
 
-  const options = (s: SymbiSettings) => ({ scale, sleepSec: s.sleepSec, mode: s.mode, calm: env.calm(), kind: s.kind, asCursor: s.hideCursor });
+  const options = (s: SymbiSettings) => ({ scale, sleepSec: s.sleepSec, mode: s.mode, calm: env.calm(), kind: s.kind, asCursor: petAsCursor(s) });
   const look = (s: SymbiSettings): SymbiLook => ({ kind: s.kind, energy: s.energy, tendrils: s.tendrils, sound: s.sound, say: PET_SAYS[s.kind][env.lang()] });
   const stop = () => { if (timer !== null) env.clearTimer(timer); timer = null; };
   const arm = (ms: number) => { stop(); timer = env.setTimer(() => tick(), ms); };
@@ -132,7 +132,7 @@ export function createSymbiController(env: SymbiEnv): SymbiController {
     if (gone()) { doze(t); return; }
     const next = brain!.pace();
     if (next !== 16) beating = false;
-    arm(next === 0 ? DEEP_POLL : next === 16 ? (beating ? BEAT_LOST : SPIN) : next <= 33 ? Math.max(4, next - (env.now() - t)) : Math.min(next, set!.hideCursor && set!.mode === "follow" ? CURSOR_POLL : REST_POLL));
+    arm(next === 0 ? DEEP_POLL : next === 16 ? (beating ? BEAT_LOST : SPIN) : petAsCursor(set!) ? Math.max(4, Math.min(next, CURSOR_POLL) - (env.now() - t)) : next <= 33 ? Math.max(4, next - (env.now() - t)) : Math.min(next, REST_POLL));
   }
   const arm2 = (s: SymbiSettings) => { if (open(s)) arm(16); };
 

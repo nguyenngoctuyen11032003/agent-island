@@ -1,7 +1,7 @@
 import { app, powerMonitor, screen, systemPreferences } from "electron";
 import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { petScale } from "../../core/symbi/types";
+import { petAsCursor, petScale } from "../../core/symbi/types";
 import type { FeatureContext } from "../ipc-registry";
 import { rendererUrl } from "../app/windows";
 import { controlView, onControlChange } from "../cu/control";
@@ -26,7 +26,9 @@ export function register(ctx: FeatureContext): void {
   /** có tệp này = con trỏ đang bị thay bằng bóng; còn sót lúc khởi động nghĩa là lần trước chết giữa chừng */
   const marker = join(DATA_DIR, "symbi-cursor.on");
   let locked = false, asleep = false, fullscreen = false;
-  const dotted = () => { const s = settings(); return s.pet && s.hideCursor; };
+  const hidden = () => (fullscreen && settings().hideFullscreen) || controlView().phase !== "idle";
+  /** thú cưng đang ẩn (toàn màn hình, trợ lý điều khiển máy) thì con trỏ cũ phải trở lại, không để người dùng chỉ còn cái bóng */
+  const dotted = () => { const s = settings(); return petAsCursor(s) && !hidden(); };
 
   // hỏi mỗi khung nên nhớ sẵn các màn hình; quên khi Windows báo có thay đổi
   let screens: SymbiScreen[] | null = null;
@@ -41,7 +43,7 @@ export function register(ctx: FeatureContext): void {
     open: (at) => createSymbiWindow({ url: rendererUrl("symbi-overlay.html"), preload: join(__dirname, "../preload.js"), at }),
     cursor: () => screen.getCursorScreenPoint(),
     display,
-    blocked: () => locked || asleep || (fullscreen && settings().hideFullscreen) || controlView().phase !== "idle",
+    blocked: () => locked || asleep || hidden(),
     calm: () => { const m = ctx.settings().motion; return m === "reduced" || (m === "system" && systemPreferences.getAnimationSettings().prefersReducedMotion); },
     lang: () => (ctx.settings().language === "en" ? "en" : "vi"),
     now: () => performance.now(),
@@ -65,11 +67,13 @@ export function register(ctx: FeatureContext): void {
       mark(s.on);
     },
   });
+  // đánh dấu trước khi đổi: chết giữa lúc đang đặt thì lần mở sau vẫn biết mà trả
+  const point = (): void => { if (dotted()) mark(true); input.cursors(dotted()); };
   // toàn màn hình: dùng chung một tiến trình dò cửa sổ trước mặt với các tính năng khác
   const fs = createFullscreenWatch({
     config: () => ({ enabled: true, exceptions: [], includeMedia: true }),
     islandMonitor: () => { const r = screen.dipToScreenRect(null, screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).bounds); return { x: r.x, y: r.y, w: r.width, h: r.height }; },
-    onChange: (v) => { fullscreen = v; controller.refresh(); },
+    onChange: (v) => { fullscreen = v; controller.refresh(); point(); },
     log: (m) => ctx.log(m),
   });
 
@@ -85,9 +89,7 @@ export function register(ctx: FeatureContext): void {
     const s = settings();
     controller.apply(s);
     input.pad(90 * petScale(s));
-    // đánh dấu trước khi đổi: chết giữa lúc đang đặt thì lần mở sau vẫn biết mà trả
-    if (dotted()) mark(true);
-    input.watch(s.pet); input.cursors(dotted());
+    input.watch(s.pet); point();
     if (!s.pet || !s.hideFullscreen) { rest(); return; }
     fs.start(); roam ??= setInterval(() => { if ((screens ?? screen.getAllDisplays()).length > 1) fs.refresh(); }, 500);
   };
@@ -102,7 +104,7 @@ export function register(ctx: FeatureContext): void {
   const moved = (): void => { screens = null; fs.refresh(); controller.refresh(); };
   screen.on("display-added", moved); screen.on("display-removed", moved);
   screen.on("display-metrics-changed", () => { moved(); input.reapply(true); });
-  onControlChange(() => controller.refresh());
+  onControlChange(() => { controller.refresh(); point(); });
   ctx.onSettings((next, prev) => { if (fragmentOf(next, symbiFragment) !== fragmentOf(prev, symbiFragment) && JSON.stringify(fragmentOf(next, symbiFragment)) !== JSON.stringify(fragmentOf(prev, symbiFragment))) apply(); else if (next.motion !== prev.motion || next.language !== prev.language) controller.refresh(); });
 
   if (existsSync(marker) && !dotted() && process.platform === "win32") restore();

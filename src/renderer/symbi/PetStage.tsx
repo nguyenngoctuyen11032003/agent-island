@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createSymbiBrain, type SymbiBrain } from "../../core/symbi/brain";
 import { createCues } from "../../core/symbi/cues";
-import { PET_SAYS, petScale, SYMBI_DEMOS, type SymbiButton, type SymbiDemo, type SymbiSettings } from "../../core/symbi/types";
+import { PET_SAYS, petAsCursor, petScale, SYMBI_DEMOS, type SymbiButton, type SymbiDemo, type SymbiSettings } from "../../core/symbi/types";
 import { Segmented } from "../design";
 import { useMotionPrefs } from "../design/motion";
 import type { Lang } from "../i18n";
@@ -26,15 +26,15 @@ export function PetStage({ settings, lang }: { settings: SymbiSettings; lang: La
   const brain = useRef<SymbiBrain | null>(null);
   /** kêu tiếng vỗ ngay lúc bấm */
   const tap = useRef<() => void>(() => {});
-  const scale = Math.min(MAX_SCALE, petScale(settings));
+  const scale = Math.min(MAX_SCALE, petScale(settings)), led = petAsCursor(settings);
 
-  useEffect(() => { brain.current?.options({ scale, sleepSec: settings.sleepSec, mode: "follow", calm, kind: settings.kind, asCursor: settings.hideCursor }); }, [scale, settings.sleepSec, calm, settings.kind, settings.hideCursor]);
+  useEffect(() => { brain.current?.options({ scale, sleepSec: settings.sleepSec, mode: "follow", calm, kind: settings.kind, asCursor: led }); }, [scale, settings.sleepSec, calm, settings.kind, led]);
   useEffect(() => {
     const el = canvas.current, g = el?.getContext("2d");
     if (!el || !g) return;
     const player = createPlayer(), speed = createSpeed(), cues = createCues(true);
     let slow = false, pet: Pet | null = null, raf = 0, last = 0, seen = true, w = 0, h = 0, dpr = 1;
-    const b = createSymbiBrain({ scale, sleepSec: live.current.settings.sleepSec, mode: "follow", calm: live.current.calm, kind: live.current.settings.kind, asCursor: live.current.settings.hideCursor });
+    const b = createSymbiBrain({ scale, sleepSec: live.current.settings.sleepSec, mode: "follow", calm: live.current.calm, kind: live.current.settings.kind, asCursor: petAsCursor(live.current.settings) });
     brain.current = b;
     // xem chậm thì tắt tiếng: tiếng không chậm theo được nên sẽ lệch hình
     const level = () => (live.current.speed === 1 ? live.current.settings.sound : "off");

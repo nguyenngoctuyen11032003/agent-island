@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { createSymbiBrain, TETHER, type BrainOptions, type SymbiBrain } from "../../src/core/symbi/brain";
 import { createBeast } from "../../src/core/symbi/beast";
-import { SYMBI_KINDS, type SymbiKind } from "../../src/core/symbi/types";
+import { DEFAULT_SYMBI, petAsCursor, SYMBI_KINDS, type SymbiKind } from "../../src/core/symbi/types";
 
 const seeded = (r = 7) => () => (r = (r * 16807) % 2147483647) / 2147483647, ROOM = { x: 0, y: 0, width: 1920, height: 1080 };
 const make = (kind: SymbiKind, o: Partial<BrainOptions> = {}) => { const b = createSymbiBrain({ scale: 1, sleepSec: 300, mode: "follow", calm: false, kind, rand: seeded(), asCursor: true, ...o }); b.room(ROOM); b.pointer(900, 500, 0); still(b, 1); return b; };
@@ -49,11 +49,40 @@ describe.each(SYMBI_KINDS)("thú cưng làm con trỏ: %s", (kind) => {
     for (const s of [0.5, 2]) { const c = make(kind, { scale: s }); ride(c, 0.6, (t) => [900 + 700 * t, 500]); expect(gap(c, s)).toBeLessThan(reach * s + 22); }
   });
   it("nằm góc màn hình thì không bị kéo đi", () => { const b = make(kind, { mode: "corner" }); still(b, 3); const x = b.frame.x; ride(b, 0.5, (t) => [900 - 600 * t, 500]); expect(Math.abs(b.frame.x - x)).toBeLessThan(2); });
+  it("con trỏ áp mép trên (thẻ, thanh tiêu đề): thân đứng sang bên, không nằm ngay dưới chỗ đang trỏ", () => {
+    for (const y of [2, 10, 30]) {
+      const b = make(kind); ride(b, 0.5, (t) => [900, 500 + (y - 500) * Math.min(1, t * 2.5)]); still(b, 0.3); expect(Math.abs(b.frame.x - b.frame.cx), `nghỉ y=${y}`).toBeGreaterThan(reach * 0.75);
+      ride(b, 1, (t) => [900 + 300 * t, y], (t) => { if (t > 0.3) expect(Math.abs(b.frame.x - b.frame.cx), `đi y=${y}`).toBeGreaterThan(reach * 0.6); }); still(b, 3); expect(Math.abs(b.frame.x - b.frame.cx)).toBeGreaterThan(reach * 0.75);
+    }
+  });
+  it("lắc mạnh sát mép: choáng vẫn nằm trong màn hình", () => {
+    let dizzy = 0; const T = 0.2;
+    for (const [x, y, ax, ay] of [[900, 5, 0, 1], [5, 500, 1, 0], [900, 1075, 0, -1], [1915, 500, -1, 0]] as const) for (let p = 0; p < 10; p++) {
+      const at = (t: number) => { const u = ((t / T + p / 10) % 1) * 2, d = 500 * (u < 1 ? u : 2 - u); return [x + ax * d, y + ay * d] as const; };
+      const b = createSymbiBrain({ scale: 1, sleepSec: 300, mode: "follow", calm: false, kind, rand: seeded(), asCursor: true }), seen = () => { const f = b.frame; if (f.act === "dizzy") dizzy++; expect(Math.min(f.x, 1920 - f.x)).toBeGreaterThan(20); expect(Math.min(f.y, 1080 - f.y)).toBeGreaterThan(20); };
+      b.room(ROOM); b.pointer(...at(0), 0); still(b, 1); ride(b, 1.2, at, seen); still(b, 1, seen);
+    }
+    expect(dizzy).toBeGreaterThan(1000);
+  });
+  it("đang nằm góc hoặc đi thường mà bật làm con trỏ: chạy tới, không hiện ra ở đó", () => {
+    const o = { scale: 1, sleepSec: 300, calm: false, kind, rand: seeded() }, b = make(kind, { mode: "corner" }); still(b, 3); b.options({ ...o, mode: "follow", asCursor: true });
+    let px = b.frame.x, py = b.frame.y, most = 0; still(b, 1, () => { most = Math.max(most, Math.hypot(b.frame.x - px, b.frame.y - py)); px = b.frame.x; py = b.frame.y; }); expect(most).toBeLessThan(110); expect(gap(b)).toBeLessThan(reach + 8);
+  });
+  it("rê thẳng xuống rồi dừng: đã đứng sẵn một bên, không tự lết thêm", () => { for (const v of [150, 900]) { const b = make(kind); ride(b, Math.min(1.5, 450 / v), (t) => [900, 500 + v * t]); still(b, 0.25); const x = b.frame.x; expect(Math.abs(x - b.frame.cx)).toBeGreaterThan(reach * 0.6); still(b, 1.2); expect(Math.abs(b.frame.x - x), `${v}px/s`).toBeLessThan(8); } });
+  it("con trỏ lấn vào chân: lùi ra", () => { const b = make(kind), x = b.frame.x, y = b.frame.y + 21; ride(b, 0.2, (t) => [900 + (x - 900) * t * 5, 500 + (y - 500) * t * 5]); still(b, 0.3); expect(gap(b)).toBeGreaterThan(reach - 2); });
+  it("đang được vuốt mà con trỏ đi xa, vừa mở mắt mà con trỏ đang đi: thôi ngay để theo", () => {
+    const b = make(kind); b.demo("purr"); still(b, 0.35); ride(b, 0.5, (t) => [900 + 800 * t, 500]); expect(b.frame.act).not.toBe("purr"); still(b, 0.7); expect(gap(b)).toBeLessThan(reach + 8);
+    const c = make(kind, { sleepSec: 10 }); still(c, 14); expect(c.frame.act).toBe("sleep"); ride(c, 0.6, (t) => [900 + 500 * t, 500]); expect(["sleep", "wake"]).not.toContain(c.frame.act);
+  });
   it("chuột loạn xạ, bấm, cuộn: số luôn hữu hạn", () => {
     const r = seeded(99), b = make(kind); for (let i = 0; i < 4000; i++) { if (r() < 0.6) b.pointer(Math.round(r() * 1919), Math.round(r() * 1079), 5000 + i * 16); if (r() < 0.05) b.button(r() < 0.5 ? "left" : "right", r() < 0.5); if (r() < 0.03) b.wheel(r() * 6 - 3); if (r() < 0.02) b.shape((["arrow", "text", "wait", "hidden"] as const)[Math.floor(r() * 4)]!); const f = b.step(r() < 0.1 ? 0.13 : 1 / 60); expect(Number.isFinite(f.x + f.y + f.vx + f.vy)).toBe(true); }
   });
 });
 
+it("chỉ làm con trỏ khi đang bật và đi theo chuột", () => {
+  const on = { ...DEFAULT_SYMBI, pet: true, hideCursor: true, mode: "follow" as const }; expect(petAsCursor(on)).toBe(true);
+  for (const off of [{ pet: false }, { hideCursor: false }, { mode: "corner" as const }]) expect(petAsCursor({ ...on, ...off })).toBe(false);
+});
 it("mèo và chó vụt theo con trỏ 4000 px/s: chân không giãn quá tầm", () => {
   for (const kind of ["cat", "dog"] as const) { const b = make(kind), c = createBeast(kind, seeded()); let most = 0; still(b, 0.5, () => c.step(b.frame, 1)); ride(b, 0.2, (t) => [500 + 4000 * t, 500], () => { c.step(b.frame, 1); for (const p of c.paws) most = Math.max(most, Math.hypot(p.px - p.jx, p.py - p.jy)); }); expect(most).toBeLessThan(kind === "cat" ? 27 : 31); }
 });
