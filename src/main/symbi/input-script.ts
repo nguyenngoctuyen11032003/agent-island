@@ -174,17 +174,17 @@ public static class AiSymbi {
     else if (id == 32645) { thick = 0.72; ay = 5; } else if (id == 32644) { thick = 0.72; ax = 5; }
     else if (id == 32642) { thick = 0.72; ax = ay = d; } else if (id == 32643) { thick = 0.72; ax = d; ay = -d; }
   }
-  // ba lớp mờ chồng nhau (bán kính ở cỡ 32, độ đậm), rồi một vành sáng rất nhạt cho nền tối
+  // ba lớp mờ chồng nhau (bán kính ở cỡ 64, độ đậm), rồi một vành sáng rất nhạt cho nền tối (vành không thu theo bóng, mỏng nữa là mất hút)
   static readonly double[] R3 = { 7.5, 6, 4.5 }, A3 = { 0.10, 0.18, 0.32 };
   /** Bóng nhỏ xám mờ, tâm đúng điểm bấm: ảnh 32 bit theo kiểu của tệp .cur, cạnh n. */
   static byte[] Ball(uint id, int n) {
-    double thick, ax, ay, k = n / 32.0, mid = n / 2 + 0.5; Lean(id, out thick, out ax, out ay); ax *= k; ay *= k;
+    double thick, ax, ay, k = n / 64.0, mid = n / 2 + 0.5; Lean(id, out thick, out ax, out ay); ax *= k; ay *= k;
     int row = (n + 31) / 32 * 4; var o = new byte[40 + n * n * 4 + row * n]; Put(o, 0, 40); Put(o, 4, n); Put(o, 8, n * 2); o[12] = 1; o[14] = 32;
     double long2 = 4 * (ax * ax + ay * ay);
     for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) {
       double px = x + 0.5 - mid, py = y + 0.5 - mid, u = long2 > 0 ? Math.Max(-1, Math.Min(1, (px * ax + py * ay) * 4 / long2)) : 0, d = Math.Sqrt((px - u * ax) * (px - u * ax) + (py - u * ay) * (py - u * ay)), left = 1;
       for (int i = 0; i < 3; i++) left *= 1 - A3[i] * Edge(R3[i] * thick * k - d);
-      double grey = 1 - left, rim = 0.18 * Edge(R3[0] * thick * k + 1.1 * k - d) * (1 - Edge(R3[0] * thick * k - 0.2 * k - d)), a = grey + rim * left; int at = 40 + ((n - 1 - y) * n + x) * 4;
+      double grey = 1 - left, rim = 0.18 * Edge(R3[0] * thick * k + 2.2 * k - d) * (1 - Edge(R3[0] * thick * k - 0.4 * k - d)), a = grey + rim * left; int at = 40 + ((n - 1 - y) * n + x) * 4;
       if (a < 0.004) { o[40 + n * n * 4 + (n - 1 - y) * row + x / 8] |= (byte)(128 >> (x % 8)); continue; }
       for (int c = 0; c < 3; c++) o[at + c] = (byte)Math.Round(((c == 0 ? 58 : 60) * grey + 255 * rim * left) / a); o[at + 3] = (byte)Math.Round(a * 255);
     }

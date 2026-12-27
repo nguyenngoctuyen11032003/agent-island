@@ -6,6 +6,10 @@
 
 ## [Chưa phát hành]
 
+### Bóng con trỏ nhỏ còn một nửa (2026-12-27)
+
+- **Dùng thú cưng làm con trỏ:** bóng thay cho con trỏ Windows nhỏ đi một nửa, cả bóng tròn lẫn bóng dài ở ô chữ và mép cửa sổ. Độ đậm và điểm bấm không đổi.
+
 ### Mèo và chó đi hướng nào cũng chuẩn, giữ nguyên cỡ, có tiếng ngủ thật (2026-12-27)
 
 Kiểm bằng test tự động, bảng khung hình và app đã build với vị trí chuột giả lập. Âm thanh kiểm bằng số đo, chưa nghe thử trên loa.
