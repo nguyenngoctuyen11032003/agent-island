@@ -405,7 +405,7 @@ export function createBeast(kind: BeastKind, rand: () => number): Beast {
       // chân đang chống hay đang bước thì đứng đúng chỗ đã đặt; chân đang làm việc khác thì làm mềm so với thân
       free[i] = ov > 0.35 || (free[i]! && ov > 0.04); p.down = foot.down && ov < 0.02; stick[i] = toward(stick[i]!, ov > 0.02 ? 0 : 1, ov > 0.02 ? 60 : 10, dt); fast += 1500 * stick[i]! ** 3;
       p.rx = ready ? toward(p.rx, x - ox, fast, dt) : x - ox; p.ry = ready ? toward(p.ry, y - oy, fast, dt) : y - oy; p.px = ox + p.rx; p.py = oy + p.ry;
-      { const far = Math.hypot(p.px - p.jx, p.py - p.jy), most = (LEG + 1.5 * gallop) * s, slack = most * 0.9; // càng gần duỗi hết càng ghì lại, không khựng ở đầu tầm
+      { const far = Math.hypot(p.px - p.jx, p.py - p.jy), most = LEG * s, slack = most * 0.9; // càng gần duỗi hết càng ghì lại, không khựng ở đầu tầm
         if (far > slack) { const to = slack + (most - slack) * Math.tanh((far - slack) / (most - slack)); p.px = p.jx + ((p.px - p.jx) / far) * to; p.py = p.jy + ((p.py - p.jy) / far) * to; p.rx = p.px - ox; p.ry = p.py - oy; } }
       // gối: gập ra trước với chân trước, ra sau với chân sau; duỗi thẳng khi vươn
       const ax2 = (p.jx + p.px) / 2, ay2 = (p.jy + p.py) / 2, span = Math.hypot(p.px - p.jx, p.py - p.jy), bend = Math.max(0, 13 * s - span) * 0.45 + (p.front ? 0.6 + (!dog && i === cat.lickPaw ? 5 * (cat.lick + cat.wipe) : 0) : 2.4) * s;
