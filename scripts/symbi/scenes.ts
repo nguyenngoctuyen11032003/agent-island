@@ -23,6 +23,8 @@ export const SCENES: Scene[] = [
   { name: "bam-dung", group: "bam", pre: 0.9, sec: 0.5, path: (t) => [X + Math.min(t, 0.4) * 500, Y], start: demo("left") }, { name: "bam-dung-phai", group: "bam", pre: 0.9, sec: 0.5, path: (t) => [X + Math.min(t, 0.4) * 500, Y], start: demo("right") }, { name: "bam-dung-giua", group: "bam", pre: 0.9, sec: 0.6, path: (t) => [X + Math.min(t, 0.4) * 500, Y], start: demo("middle") },
   { name: "bam-mep-tren", group: "bam", pre: 2.2, sec: 0.5, edge: true, start: demo("left") },
   { name: "bam-ben-trai", group: "bam", pre: 1.1, sec: 0.5, path: (t) => [X - Math.min(t, 0.4) * 500, Y], start: demo("left") },
+  // chuột đi mỗi hướng một đoạn, dừng là bấm ngay: con vật phải vỗ từ phía sau, không chạy sang bên kia
+  ...DIRS.map((n, i) => ({ name: `toi-bam-${n}`, group: "toi-bam", pre: 0.9, sec: 0.9, path: (t: number): [number, number] => [X + Math.cos((i * Math.PI) / 4) * Math.min(t, 0.45) * 700, Y + Math.sin((i * Math.PI) / 4) * Math.min(t, 0.45) * 700], start: demo("left") })),
   { name: "bam-chay", group: "bam", pre: 1, sec: 0.6, path: line(0, 520), start: demo("left") }, { name: "bam-don", group: "bam", pre: 1.5, sec: 1, during: (b, t, was) => { for (const q of [0, 0.17, 0.34, 0.51]) if (was < q && t >= q) b.demo("left"); } },
   { name: "keo-di", group: "viec2", pre: 0.3, sec: 1.6, path: (t) => [X + Math.max(0, t - 0.3) * 150, Y], start: (b) => b.button("left", true) },
   { name: "toi-roi-ngoi", group: "viec", pre: 0.1, sec: 2.8, path: (t) => [X + Math.min(t, 0.5) * 700, Y] }, { name: "toi-ben-trai", group: "viec", pre: 0.1, sec: 2.8, path: (t) => [X - Math.min(t, 0.5) * 700, Y] },
