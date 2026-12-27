@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { createBeast, type BeastKind } from "../../src/core/symbi/beast";
 import { BRAIN, createSymbiBrain } from "../../src/core/symbi/brain";
+import { createVenomPet } from "../../src/core/symbi/venom-pet";
 import { SYMBI_KINDS, type SymbiFrame, type SymbiKind } from "../../src/core/symbi/types";
 
 const BEASTS = ["cat", "dog"] as const, NAMES = ["phải", "phải xuống", "xuống", "trái xuống", "trái", "trái lên", "lên", "phải lên"], MODES = ["thường", "có chữ", "gõ phím", "làm việc lâu"] as const;
@@ -38,5 +39,9 @@ describe("giữ nguyên cỡ đã chỉnh", () => {
   const head = (kind: BeastKind, mode: string) => { const h = hand(kind, 4), c = createBeast(kind, seeded(4)); let lo = 99, hi = 0; const see = (f: SymbiFrame) => { c.step(f, 1); lo = Math.min(lo, c.head.r); hi = Math.max(hi, c.head.r); };
     h.go(1, see); if (mode === "text" || mode === "hidden") h.b.shape(mode); if (mode === "menu") { h.b.button("right", true); h.b.button("right", false); } h.go(1.5, see); h.move(0.5, -300, 0, see); h.b.shape("arrow"); h.click(); h.go(1.5, see); if (mode === "work") for (let i = 0; i < 12; i++) { h.move(0.9, i % 2 ? -200 : 200, 0, see); h.go(0.8, see); } h.b.alive(false); h.go(0.6, see); h.b.alive(true); h.go(0.6, see); return hi / lo; };
   it.each(BEASTS)("%s: gõ phím, có chữ, mở menu, làm việc lâu, hiện ra và tan đi đều một cỡ", (kind) => { for (const mode of ["text", "hidden", "menu", "work"]) expect(head(kind, mode), mode).toBeLessThan(1.001); });
+  it("venom: gõ phím, rê qua chữ thì thân và đầu không lún xuống, không nhỏ đi", () => {
+    const tall = (shape: "arrow" | "text" | "hidden") => { const h = hand("venom", 4), c = createVenomPet(8, seeded(4)); let sum = 0, n = 0, s = 0; h.go(1, (f) => c.step(f, 1)); h.b.shape(shape); h.go(3, (f) => { c.step(f, 1); if (++n > 90) { sum += c.ground - c.hy; s = Math.max(s, Math.abs(c.s - 1)); } }); expect(s).toBe(0); return sum / (n - 90); };
+    const usual = tall("arrow"); for (const shape of ["text", "hidden"] as const) expect(Math.abs(tall(shape) - usual), shape).toBeLessThan(2);
+  });
   it.each(SYMBI_KINDS)("%s: khung của não không còn số nào bảo thu nhỏ", (kind) => { const h = hand(kind, 4); h.b.shape("text"); h.go(2); expect(h.b.frame).not.toHaveProperty("small"); });
 });

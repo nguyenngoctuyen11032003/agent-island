@@ -259,7 +259,7 @@ export function createVenomPet(count: number, rand: () => number): VenomPet {
     clenchK = toward(clenchK, whim === "stretch" ? ramp(0.58, 0.7, wu) * (1 - ramp(0.78, 1, wu)) : 0, 12, dt);
     groomK = toward(groomK, whim === "groom" ? ramp(0, 0.12, wu) * (1 - ramp(0.86, 1, wu)) : 0, 8, dt);
     snapK = toward(snapK, 0, 9, dt);
-    c.crouch = toward(c.crouch, ramp(0.2, 0.8, f.quiet) * (act === "idle" || act === "rest" || act === "move" ? 1 : 0) * (1 - runK), 5, dt);
+    c.crouch = toward(c.crouch, ramp(0.2, 0.8, f.quiet) * (act === "rest" ? 1 : 0) * (1 - runK), 5, dt);
     askK = toward(askK, whim === "gaze" || whim === "sniff" ? ramp(0.04, 0.24, wu) * (1 - ramp(0.8, 1, wu)) : 0, 9, dt);
     lieK = Math.max(stalkK, 0.4 * droopK, 0.88 * c.crouch, ramp(0.2, 1, c.melt));
     // dấu nhỏ: ngưỡng xa nhau và phai chậm nên không nhấp nháy
