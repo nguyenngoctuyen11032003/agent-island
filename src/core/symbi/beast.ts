@@ -87,7 +87,7 @@ export function createBeast(kind: BeastKind, rand: () => number): Beast {
   const tilt = dog ? TILT : 0.42, rise = dog ? RISE : 0.91;
   // mèo: độ đậm của từng việc tự làm (hai tầng làm mềm nên bỏ dở lúc nào cũng êm), cú vồ, nhịp thở, đuôi, tai
   const w1: Record<SymbiWhim, number> = { gaze: 0, groom: 0, stretch: 0, stalk: 0, sniff: 0, nuzzle: 0, yawn: 0 }, w = { ...w1 }, ACTS = Object.keys(w) as SymbiWhim[], twIn = [2.5, 4], twT = [-1, -1];
-  let leanX = 0, leanY = 0, lagK = 1, lunge = 13, pinX = 0, pinY = 0, pushX = 0, pushY = 0, spring = -1, wasU = 1, pin = 0, wigPh = 0, breathPh = 0, tired = 0, tailPh = 0, tailSide = -1, sideTo = -1, hook = 0, swat = 0, flick = 0, flickT = -1, flickIn = 3, splay = 0, blinkLen = 0.16, over = 0, earYaw = 0, back = 0, backing = 0, eyeX = NaN, eyeY = 0, eyeVX = 0, eyeVY = 0, path = 0, bold = 1, reachUp = 0, rising = 0, galK = 0, lowK = 0.85, gapeK = 0, held = 9, joy = 0, wide = 0.6;
+  let leanX = 0, leanY = 0, lagK = 1, lunge = 13, pinX = 0, pinY = 0, pushX = 0, pushY = 0, spring = -1, wasU = 1, pin = 0, wigPh = 0, breathPh = 0, tired = 0, tailPh = 0, tailSide = -1, sideTo = -1, duck = 0, hook = 0, swat = 0, flick = 0, flickT = -1, flickIn = 3, splay = 0, blinkLen = 0.16, over = 0, earYaw = 0, back = 0, backing = 0, eyeX = NaN, eyeY = 0, eyeVX = 0, eyeVY = 0, path = 0, bold = 1, reachUp = 0, rising = 0, galK = 0, lowK = 0.85, gapeK = 0, held = 9, joy = 0, wide = 0.6;
   // chó: độ cao cú nhảy khung trước, và bên thân gần người xem (chân sau bên đó lên gãi tai)
   let leapt = 0, near1 = 1, flipV = 0, curlK = 0, skip = 0, cheek = 1, tuckK = 0; const kept = [0, 0, 0, 0];
 
@@ -148,12 +148,13 @@ export function createBeast(kind: BeastKind, rand: () => number): Beast {
       }
       if (cur.hug > 0.01) { const a = Math.PI + tailSide * u * 2.5; put(mf + Math.cos(a) * half * 0.97, Math.sin(a) * hipR * 0.95, 2.6 - flick * Math.max(0, u - 0.7) * 6); x = lerp(x, v3.x, cur.hug); y = lerp(y, v3.y, cur.hug); }
       if (limp > 0.01) { const a = Math.PI + 0.2 + u * 2.5; put(Math.cos(a) * (9.5 + u * 1.5), 0, mid + Math.sin(a) * (9.5 + u * 1.5)); x = lerp(x, v3.x, limp); y = lerp(y, v3.y, limp); }
-      cat.tail.x[i]! += tdx * (1 - i * 0.035); cat.tail.y[i]! += tdy * (1 - i * 0.035);
+      cat.tail.x[i]! += tdx * (1 - i * 0.012); cat.tail.y[i]! += tdy * (1 - i * 0.02); // chạy nhanh đuôi vẫn cong, không bị kéo thẳng đuột
       const k = lerp(34 - i * 2.2, 60, limp);
       cat.tail.x[i] = ready ? toward(cat.tail.x[i]!, x, i ? k : 200, dt) : x; cat.tail.y[i] = ready ? toward(cat.tail.y[i]!, y, i ? k : 200, dt) : y;
       if (i) { const px = cat.tail.x[i]! - cat.tail.x[i - 1]!, py = cat.tail.y[i]! - cat.tail.y[i - 1]!, l = Math.hypot(px, py), m = own.tail * 1.06 * s; if (l > m) { cat.tail.x[i] = cat.tail.x[i - 1]! + (px / l) * m; cat.tail.y[i] = cat.tail.y[i - 1]! + (py / l) * m; } }
       // sóng chạy từ gốc ra ngọn, càng ra ngọn càng rộng
-      const el = Math.min(1.9, (cur.tl + cur.tc * i) * (1 + 0.4 * behind)) + Math.sin(tailPh * 0.7 - i * 0.5) * (0.05 + 0.1 * lash) * u * 2 + hook * Math.max(0, i - 4) * 0.27 + flick * Math.max(0, i - 5) * 0.32, az = Math.PI + tailSide * sy * (sy > 0 ? 0.75 : 0.6) + Math.sin(tailPh - i * 0.55) * (0.06 + 0.42 * lash) * (0.3 + u);
+      // nhìn từ sau: đuôi vòng ra ngoài hông rồi mới dựng lên, không nằm khuất sau thân và đầu
+      const el = lerp(Math.min(1.9, cur.tl + cur.tc * i), lerp(0.25, 1.75, ramp(0, 0.75, u)) * (1 - 0.65 * duck), behind) + Math.sin(tailPh * 0.7 - i * 0.5) * (0.05 + 0.1 * lash) * u * 2 + hook * Math.max(0, i - 4) * 0.27 + flick * Math.max(0, i - 5) * 0.32, az = Math.PI + tailSide * sy * (sy > 0 ? 0.75 : lerp(0.6, 1.3, behind)) + Math.sin(tailPh - i * 0.55) * (0.06 + 0.42 * lash) * (0.3 + u);
       F += Math.cos(az) * Math.cos(el) * L0; R += Math.sin(az) * Math.cos(el) * L0; U += Math.sin(el) * L0;
     }
   }
@@ -403,7 +404,7 @@ export function createBeast(kind: BeastKind, rand: () => number): Beast {
       // chân đang chống hay đang bước thì đứng đúng chỗ đã đặt; chân đang làm việc khác thì làm mềm so với thân
       free[i] = ov > 0.35 || (free[i]! && ov > 0.04); p.down = foot.down && ov < 0.02; stick[i] = toward(stick[i]!, ov > 0.02 ? 0 : 1, ov > 0.02 ? 60 : 10, dt); fast += 1500 * stick[i]! ** 3;
       p.rx = ready ? toward(p.rx, x - ox, fast, dt) : x - ox; p.ry = ready ? toward(p.ry, y - oy, fast, dt) : y - oy; p.px = ox + p.rx; p.py = oy + p.ry;
-      { const far = Math.hypot(p.px - p.jx, p.py - p.jy), most = (LEG + 1.5 * gallop) * s, slack = most * 0.9; // càng gần duỗi hết càng ghì lại, không khựng ở đầu tầm
+      { const far = Math.hypot(p.px - p.jx, p.py - p.jy), most = (LEG + (dog ? 1.5 * gallop : 0)) * s, slack = most * 0.9; // càng gần duỗi hết càng ghì lại, không khựng ở đầu tầm
         if (far > slack) { const to = slack + (most - slack) * Math.tanh((far - slack) / (most - slack)); p.px = p.jx + ((p.px - p.jx) / far) * to; p.py = p.jy + ((p.py - p.jy) / far) * to; p.rx = p.px - ox; p.ry = p.py - oy; } }
       // gối: gập ra trước với chân trước, ra sau với chân sau; duỗi thẳng khi vươn
       const ax2 = (p.jx + p.px) / 2, ay2 = (p.jy + p.py) / 2, span = Math.hypot(p.px - p.jx, p.py - p.jy), bend = Math.max(0, 13 * s - span) * 0.45 + (p.front ? 0.6 + (!dog && i === cat.lickPaw ? 5 * (cat.lick + cat.wipe) : 0) : 2.4) * s;
@@ -418,6 +419,7 @@ export function createBeast(kind: BeastKind, rand: () => number): Beast {
       flickIn -= dt; if (flickIn <= 0 && flickT < 0 && !f.calm) { flickT = 0; flickIn = (creep || act === "charge" ? 0.5 : 2.4) + rand() * (creep || act === "charge" ? 0.6 : 5); }
       if (flickT >= 0 && (flickT += dt / 0.42) >= 1) flickT = -1;
       flick = toward(flick, flickT < 0 ? 0 : Math.sin(flickT * Math.PI), 22, dt);
+      { const q = tailSide * (sy < 0 ? 1 : -1); duck = toward(duck, sy < -0.35 && cat.paws.some((p) => p.strike >= 0 && p.strike < 0.4 && p.side * q > 0) ? 1 : 0, 26, dt); } // quay lưng vỗ bằng tay cùng bên đuôi: đuôi hạ xuống nhường chỗ
       catTail(dt, s, ramp(0.1, 0.85, -sy), f.calm ? 0 : Math.max(f.wary * 0.9, f.huff, act === "charge" ? 0.35 : 0, act === "purr" ? 0.22 : 0), lerp(act === "sleep" ? 0.8 : 1.7, 8.5, Math.max(f.wary, act === "charge" ? 0.8 : act === "purr" ? 0.35 : 0)));
     }
     // --- đuôi chó: mỗi đốt đuổi theo đường dẫn, càng ra ngọn càng trễ
