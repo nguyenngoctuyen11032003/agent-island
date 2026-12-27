@@ -19,8 +19,9 @@ await S.run(async () => {
   const run = s.arb?.primary;
   // Từ #137 hoạt động "running" đếm theo PHIÊN chính (subagent gộp vào phiên cha, chỉ báo ở data.subagents): 1 phiên + 10 subagent → count=1.
   S.ok("hoạt động agents:running đếm theo phiên: 1 phiên + 10 agent phụ", run?.moduleId === "agents" && run?.data?.count === 1 && run?.data?.subagents === 10, `primary=${run?.key} count=${run?.data?.count} subagents=${run?.data?.subagents}`);
-  const badge = await S.ev(`const b=document.querySelector('.ros-badge'); return b ? {aria:b.getAttribute('aria-label'), text:b.textContent} : null`);
-  S.ok("viên thuốc có huy hiệu theo phiên: 1 phiên (agent phụ không cộng thêm)", !!badge && badge.text.trim() === "1" && /^1 phiên/.test(badge.aria ?? ""), JSON.stringify(badge));
+  const badge = await S.ev(`return [...document.querySelectorAll('.island .ros-badge')].map((b) => ({aria:b.getAttribute('aria-label'), text:b.textContent}))`);
+  // Trên viên thuốc mỗi trạng thái là một huy hiệu riêng, nhãn đọc là của chính trạng thái đó (RosterBadgeParts, #148), không phải câu tổng "N phiên agent: …".
+  S.ok("viên thuốc có huy hiệu theo phiên: 1 đang chạy (agent phụ không cộng thêm)", badge.length === 1 && badge[0].text.trim() === "1" && badge[0].aria === "1 đang chạy", JSON.stringify(badge));
   await S.shot("s2-pill-11.png");
   // Phiên chính độc lập (dự án khác) KHÔNG bị gộp vào nhau: thêm 2 phiên → count=3, agent phụ vẫn 10.
   for (const id of ["r2", "r3"]) { await S.hook(hk.sessionStart(id, `D:/proj-${id}`)); await S.hook(hk.prompt(id, `D:/proj-${id}`, "việc riêng")); }

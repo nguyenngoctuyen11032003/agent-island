@@ -148,7 +148,7 @@ export function ShelfTab({ items, setToast, settings }: { items: ShelfItem[]; se
         <input ref={picker} className="shf-file" type="file" multiple tabIndex={-1} aria-hidden="true" aria-label={sh("addFiles")} onChange={(e) => { const f = e.currentTarget.files; if (f && f.length) void add([...f]); e.currentTarget.value = ""; }} />
       </div>
       <p className="shf-hint">{mode === "copy" ? sh("modeCopyDesc") : sh("modePathDesc")}</p>
-      <div className={`shelf-drop ${over ? "over" : ""}`} tabIndex={0} onPointerDown={grabKeyboard}>{t("dropHere")}<small>{sh("pasteHint")}</small></div>
+      <div className={`shelf-drop ${over ? "over" : ""}`} tabIndex={0} role="group" aria-label={`${t("dropHere")}, ${sh("pasteHint")}`} onPointerDown={grabKeyboard}>{t("dropHere")}<small>{sh("pasteHint")}</small></div>
       {error && (
         <div className="shelf-err" role="alert"><Icon name="warn" size={14} /><span>{sh("listError")}</span><Button size="sm" onClick={reload}>{sh("retry")}</Button></div>
       )}

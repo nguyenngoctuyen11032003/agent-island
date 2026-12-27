@@ -69,7 +69,8 @@ const diff = (a, b) => [...new Set([...Object.keys(a), ...Object.keys(b)])].filt
 const S = await startScenario("s13-settings-all");
 await S.run(async () => {
   const t0 = Date.now();
-  await S.start({ keepTmp: true, config: { modules: Object.fromEntries(MODULES.map((m) => [m, true])) } });
+  // Kính mặc định tắt và ba thanh trượt của nó chỉ hiện khi bật: bật sẵn như mọi tính năng khác để duyệt được cả ba.
+  await S.start({ keepTmp: true, config: { glass: true, modules: Object.fromEntries(MODULES.map((m) => [m, true])) } });
   const iso = S.app.iso;
   process.on("exit", () => iso.cleanup());
   // Lần lưu đầu tiên ghi đủ mọi khóa mặc định ra tệp: làm trước để so từng điều khiển chỉ thấy khóa của nó.
