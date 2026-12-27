@@ -251,8 +251,8 @@ function ground(g: C2, x: number, y: number, r: number, a: number): void {
 export function drawVenomPet(g: C2, c: VenomPet, o: DrawOptions): void {
   const f = c.frame;
   if (!f || f.life <= 0.01) return;
-  const s = c.s, q = o.detail ?? 2, { light, deep } = o.energy === "white" ? NEUTRAL : SYMBI_ENERGY[o.energy], solid = Math.min(1, f.life * 1.5), melt = c.melt, r = c.r, run = c.stretch, still = 1 - run, side = c.side, low = Math.max(melt, 0.75 * c.crouch), line = Math.sqrt(s), n = c.limbs.length, fine = 0.3 + 0.7 * smooth(0.25, 0.8, s * (o.dpr ?? 1)); // fine: thú quá nhỏ thì bớt nét sáng cho khỏi rối
-  g.save(); g.globalAlpha = solid; g.lineCap = "round"; g.lineJoin = "round";
+  const s = c.s, q = o.detail ?? 2, { light, deep } = o.energy === "white" ? NEUTRAL : SYMBI_ENERGY[o.energy], melt = c.melt, r = c.r, run = c.stretch, still = 1 - run, side = c.side, low = Math.max(melt, 0.75 * c.crouch), line = Math.sqrt(s), n = c.limbs.length, fine = 0.3 + 0.7 * smooth(0.25, 0.8, s * (o.dpr ?? 1)); // fine: thú quá nhỏ thì bớt nét sáng cho khỏi rối
+  g.save(); g.lineCap = "round"; g.lineJoin = "round";
   ground(g, c.x - side * 6 * s * still, c.ground + (3 + 4 * still * smooth(20, 110, Math.abs(f.vy))) * s, 46 * s * (1 + 0.16 * low), 0.3 - 0.12 * run);
   // tua đang quấn quanh điểm bấm thì vạch toé nằm hẳn ngoài vòng cuộn; quật thì chỉ bắn ra phía xa mặt, ngoài bàn chân, cho khỏi lẫn với hàm răng
   const coiled = (x: number, y: number) => { for (const a of c.arms) if (a.coil && a.strike >= 0 && a.hx === x && a.hy === y) return true; return false; };
@@ -318,7 +318,7 @@ export function drawVenomPet(g: C2, c: VenomPet, o: DrawOptions): void {
   const head = outline(dome); g.fillStyle = css(VENOM_BLACK); g.fill(horns);
   if (q > 0 && run < 0.75) { const p = new Path2D(); crest(p, c, true); g.fillStyle = css(VENOM_GLOSS, 0.8 * smooth(0.75, 0.3, run)); g.fill(p); }
   shine(g, c, head, s, q);
-  if (f.life > 0.45) { g.save(); g.clip(head); eyes(g, c, light, deep, q); g.strokeStyle = css(VENOM_BLACK); g.lineWidth = 3.6 * s; g.stroke(head); maw(g, c, head); }
+  { g.save(); g.clip(head); eyes(g, c, light, deep, q); g.strokeStyle = css(VENOM_BLACK); g.lineWidth = 3.6 * s; g.stroke(head); maw(g, c, head); }
   if (q > 0) glint(g, c);
   if (c.happy > 0.05 && f.act === "purr") shiver(g, c, s);
   if (c.jaw > 0.1 && f.act === "roar") { // sóng âm phía trước miệng

@@ -17,7 +17,7 @@ const each = (fn: (k: SymbiKind, v: Voice, i: number, a: Float32Array, name: str
 const peakOf = (a: Float32Array) => a.reduce((m, x) => Math.max(m, Math.abs(x)), 0);
 /** độ to từng khoảng 5 ms, bỏ phần rền dưới 500 Hz như tai nghe */
 const steps = (a: Float32Array, ms = 5) => { const w = (VOICE_RATE * ms) / 1000, k = 1 - Math.exp((-Math.PI * 1000) / VOICE_RATE), out: number[] = []; let lo = 0; for (let o = 0; o + w <= a.length; o += w) { let q = 0; for (let i = o; i < o + w; i++) { lo += k * (a[i]! - lo); q += (a[i]! - lo) ** 2; } out.push(Math.sqrt(q / w)); } return out; };
-const frame = (over: Partial<SymbiFrame> = {}): SymbiFrame => { const b = createSymbiBrain({ scale: 1, sleepSec: 30, mode: "follow", calm: false }); b.room({ x: 0, y: 0, width: 1920, height: 1080 }); b.pointer(900, 500, 0); b.step(1 / 60); return { ...b.frame, small: 0, life: 1, whim: null, wu: 0, hits: [], ...over }; };
+const frame = (over: Partial<SymbiFrame> = {}): SymbiFrame => { const b = createSymbiBrain({ scale: 1, sleepSec: 30, mode: "follow", calm: false }); b.room({ x: 0, y: 0, width: 1920, height: 1080 }); b.pointer(900, 500, 0); b.step(1 / 60); return { ...b.frame, life: 1, whim: null, wu: 0, hits: [], ...over }; };
 
 describe("mẫu thu của mèo và chó", () => {
   it("đủ tệp theo bảng, đúng độ dài, đọc được; tổng không quá 1,5 MB", () => {
@@ -118,9 +118,9 @@ describe("bấm là kêu ngay", () => {
   it("tắt tiếng, đang gõ chữ, đang choáng, đang tan đi thì im; đang cuộn thì khẽ", () => {
     const at = (over: Partial<SymbiFrame>) => { const c = createCues(); c(frame(), "full", 0); c(frame(over), "full", 16); return c; };
     expect(createCues().press("off", 0)).toEqual([]); for (const o of [{ typing: true, dt: 0.2 }, { act: "dizzy" as const }, { life: 0.5 }]) expect(at(o).press("full", 20), JSON.stringify(o)).toEqual([]);
-    expect(at({ act: "scroll" }).press("full", 20)).toEqual(["tap:soft"]); expect(at({ aside: true, small: 0.6 }).press("full", 20)).toEqual(["tap"]);
-    for (const o of [{ small: 0.6 }, { typing: true }]) expect(at(o).press("full", 20), JSON.stringify(o)).toEqual(["tap"]);
-    const c = at({ typing: true, dt: 0.2, small: 0.45 }); c(frame({ small: 0.45 }), "full", 400); expect(c.press("full", 420)).toEqual(["tap"]);
+    expect(at({ act: "scroll" }).press("full", 20)).toEqual(["tap:soft"]); expect(at({ aside: true }).press("full", 20)).toEqual(["tap"]);
+    for (const o of [{ quiet: 1 }, { typing: true }]) expect(at(o).press("full", 20), JSON.stringify(o)).toEqual(["tap"]);
+    const c = at({ typing: true, dt: 0.2, quiet: 1 }); c(frame({ quiet: 1 }), "full", 400); expect(c.press("full", 420)).toEqual(["tap"]);
   });
   it.each(SYMBI_KINDS)("%s ở xa: kêu lúc bấm chứ không đợi chạy tới, tới nơi vỗ xuống không kêu lần hai", (kind) => {
     const b = createSymbiBrain({ scale: 1, sleepSec: 300, mode: "follow", calm: false, kind, rand: () => 0.5 }), c = createCues(), out: string[] = []; let t = 0, hits = 0;
@@ -130,7 +130,7 @@ describe("bấm là kêu ngay", () => {
   it("rời ô chữ rồi bấm là kêu ngay; rê chuột liên tục rất lâu cũng không mất tiếng vỗ", () => {
     const b = createSymbiBrain({ scale: 1, sleepSec: 300, mode: "follow", calm: false, kind: "cat", rand: () => 0.5 }), c = createCues(); let t = 0, x = 900;
     const go = (sec: number, move = 0) => { for (let i = 0; i < sec * 60; i++) { t += 1000 / 60; if (move) b.pointer((x = 900 + Math.sin(t / 300) * move), 500, t); c(b.step(1 / 60), "full", t); } };
-    b.pointer(x, 500, 0); go(1); b.shape("text"); go(1); expect(c.press("full", t)).toEqual([]); b.shape("arrow"); go(0.02); expect(b.frame.small).toBeGreaterThan(0.2); expect(c.press("full", t)).toEqual(["tap"]);
+    b.pointer(x, 500, 0); go(1); b.shape("text"); go(1); expect(c.press("full", t)).toEqual([]); b.shape("arrow"); go(0.02); expect(b.frame.quiet).toBeGreaterThan(0.2); expect(c.press("full", t)).toEqual(["tap"]);
     go(25, 200); expect(c.press("full", t)).toEqual(["tap"]);
   });
   it("lăn từ hai nấc thì có tiếng cuộn trong 60 ms, một nấc lẻ thì im", () => {
@@ -163,7 +163,7 @@ describe("biết im lúc cần", () => {
   it("đang gõ chữ thì im hẳn: báo tắt đúng một lần, không tiếng nào lọt, thôi gõ thì mở lại", () => {
     const c = createCues(); expect(c(frame({ act: "purr", at: 0.1 }), "full", 0)).toContain("content");
     expect(c(frame({ act: "purr", at: 0.2, typing: true, dt: 0.2 }), "full", 100)).toEqual(["mute"]);
-    const all: string[] = []; for (let i = 0; i < 600; i++) all.push(...c(frame({ typing: true, small: 0.8, act: (["idle", "roar", "charge", "scroll", "grip"] as const)[Math.floor(i / 20) % 5]!, at: (i % 20) / 60, hits: i % 30 === 0 ? ["left"] : [], whim: i % 7 ? "stalk" : null, wu: (i % 60) / 60, spin: 9 }), "full", 200 + i * 16), ...c.press("full", 200 + i * 16)); expect(all.filter((x) => !x.endsWith(":stop"))).toEqual([]);
+    const all: string[] = []; for (let i = 0; i < 600; i++) all.push(...c(frame({ typing: true, quiet: 0.8, act: (["idle", "roar", "charge", "scroll", "grip"] as const)[Math.floor(i / 20) % 5]!, at: (i % 20) / 60, hits: i % 30 === 0 ? ["left"] : [], whim: i % 7 ? "stalk" : null, wu: (i % 60) / 60, spin: 9 }), "full", 200 + i * 16), ...c.press("full", 200 + i * 16)); expect(all.filter((x) => !x.endsWith(":stop"))).toEqual([]);
     expect(c(frame({}), "full", 20_000)[0]).toBe("unmute");
   });
   it("gõ xong mới bật tiếng cũng không kẹt ở trạng thái im", () => { const c = createCues(); c(frame({ typing: true, dt: 0.2 }), "full", 0); c(frame(), "off", 50); expect(c(frame(), "full", 100)).toContain("unmute"); });

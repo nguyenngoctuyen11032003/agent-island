@@ -132,15 +132,20 @@ describe("tâm trạng đổi cách đi đứng", () => {
   });
 });
 
-describe("chủ đang làm việc thì nép lại", () => {
-  it.each(SYMBI_KINDS)("%s: gõ chữ, mở menu, bôi chữ: yên lặng, ở bên trái và cao hơn điểm trỏ, xa hơn bình thường, không làm trò", (kind) => {
-    const plain = (() => { const b = at(kind); let d = 0; run(b, 3, (f) => { if (!f.whim) d = reach(f); }); return d; })();
-    for (const mode of ["hidden", "text", "menu"] as const) {
-      const b = at(kind); run(b, 0.5); for (let i = 1; i <= 20; i++) { b.pointer(900 - i * 12, 500, 2000 + i * 16); b.step(1 / 60); } run(b, 1.5); // đang ở bên phải con trỏ
-      if (mode === "menu") { b.button("right", true); b.button("right", false); } else b.shape(mode); run(b, 2.5, (f) => expect(f.whim).toBeNull()); const f = b.frame;
-      expect(f.quiet, mode).toBeGreaterThan(0.6); expect(f.x, mode).toBeLessThan(f.cx - 40); expect(f.y + BRAIN.feet, mode).toBeLessThanOrEqual(f.cy); expect(reach(f), mode).toBeGreaterThan(plain + 5); expect(f.vx, mode).toBe(0);
-    }
+describe("chủ đang làm việc thì yên lặng", () => {
+  /** đưa con trỏ tới từ hướng này rồi dừng hẳn */
+  const arrive = (kind: SymbiKind, a: number, prep: (b: SymbiBrain) => void = () => undefined) => { const b = at(kind); run(b, 0.5); prep(b); for (let i = 1; i <= 30; i++) { const e = (i / 30) ** 2 * (3 - i / 15); b.pointer(Math.round(900 + Math.cos(a) * 260 * e), Math.round(500 + Math.sin(a) * 260 * e), 2000 + i * 16); b.step(1 / 60); } run(b, 1.5); return b; };
+  it.each(["cat", "dog"] as const)("%s: gõ chữ, có chữ dưới con trỏ: cứ đứng nguyên chỗ, không làm trò", (kind) => {
+    for (const shape of ["hidden", "text"] as const) for (let d = 0; d < 8; d++) { const b = arrive(kind, (d * Math.PI) / 4), x = b.frame.x, y = b.frame.y; b.shape(shape); run(b, 3, (f) => { expect(f.whim).toBeNull(); expect(Math.hypot(f.x - x, f.y - y), `${shape} hướng ${d}`).toBeLessThan(7); }); expect(b.frame.quiet).toBeGreaterThan(0.6); }
   });
+  it.each(SYMBI_KINDS)("%s: đang ở bên phải con trỏ thì gõ chữ, bôi chữ, mở menu cũng không chạy sang trái", (kind) => {
+    for (const mode of ["hidden", "text", "menu"] as const) { const b = arrive(kind, Math.PI), f = b.frame; expect(f.x).toBeGreaterThan(f.cx); if (mode === "menu") { b.button("right", true); b.button("right", false); } else b.shape(mode); run(b, 2.5, () => expect(f.x, mode).toBeGreaterThan(f.cx + 5)); expect(f.quiet, mode).toBeGreaterThan(0.6); expect(f.vx, mode).toBe(0); }
+  });
+  it.each(["cat", "dog"] as const)("%s: bấm phải: vỗ rồi nép lên trên menu, đứng đó khi con trỏ chọn trong menu, ra khỏi menu thì theo ngay", (kind) => {
+    for (const a of [0, Math.PI]) { const b = arrive(kind, a), side = Math.sign(b.frame.x - b.frame.cx), mx = b.frame.cx, my = b.frame.cy; b.button("right", true); b.button("right", false); run(b, 1.5); expect(Math.sign(b.frame.x - mx)).toBe(side); expect(b.frame.y + BRAIN.feet).toBeLessThan(my); const x = b.frame.x, y = b.frame.y;
+      for (let i = 1; i <= 60; i++) { b.pointer(mx + i, my + i * 3, 9000 + i * 16); b.step(1 / 60); } run(b, 1); expect(Math.hypot(b.frame.x - x, b.frame.y - y)).toBeLessThan(4); for (let i = 1; i <= 20; i++) { b.pointer(mx + 60 - i * 12, my + 180, 12_000 + i * 16); b.step(1 / 60); } run(b, 1); expect(reach(b.frame)).toBeLessThan(60); }
+  });
+  it("menu lật lên ở mép dưới, hay hết chỗ ở mép trên: sang bên không có menu", () => { for (const y of [30, 1050]) { const b = at("cat", {}, 900, y); run(b, 0.5); for (let i = 1; i <= 30; i++) { b.pointer(900 - i * 9, y, 2000 + i * 16); b.step(1 / 60); } run(b, 1); expect(b.frame.x).toBeGreaterThan(b.frame.cx); b.button("right", true); b.button("right", false); run(b, 2); expect(b.frame.x, String(y)).toBeLessThan(b.frame.cx - 30); } });
   it("làm việc liên tục thì im dần sau chừng nửa phút, ngơi tay thì thôi; di chuyển lặt vặt không tính", () => {
     const work = (sec: number, gap: number) => { const b = at("dog"); let q = 0; run(b, sec, (f, t) => { if (t % gap < gap * 0.6) b.pointer(900 + Math.sin(t * 2) * 200, 500 + Math.cos(t) * 60, t * 1000); q = f.quiet; if (q > 0.3) expect(f.whim).toBeNull(); }); return { b, q }; };
     expect(work(10, 1).q).toBeLessThan(0.05); const long = work(30, 1); expect(long.q).toBeGreaterThan(0.4); expect(run(long.b, 6).quiet).toBeLessThan(0.05); expect(work(40, 8).q).toBeLessThan(0.05);
@@ -150,10 +155,10 @@ describe("chủ đang làm việc thì nép lại", () => {
 describe("ngẫu nhiên nhiều nghìn sự kiện: các luật luôn đúng", () => {
   it.each(SYMBI_KINDS.flatMap((k) => [1, 2, 3].map((s) => [k, s] as const)))("%s, hạt giống %d", (kind, seed) => {
     const r = seeded(seed * 7919), b = at(kind, { sleepSec: 10, rand: seeded(seed + 40) }); let x = 900, y = 500, t = 0, down = false, shape = "arrow", menu = 0, calm = false;
-    let act: SymbiAct = "idle", whim: SymbiWhim | null = null, last: SymbiWhim | null = null, huff = 0, sore = 99, events = 0, slid = 0; const seen = new Set<string>(), was = { heed: 0, huff: 0, glee: 0, quiet: 0, small: 0, curl: 0, charge: 0, energy: 1, bond: 0.3, wary: 0 };
+    let mx = 0, my = 0, act: SymbiAct = "idle", whim: SymbiWhim | null = null, last: SymbiWhim | null = null, huff = 0, sore = 99, events = 0, slid = 0; const seen = new Set<string>(), was = { heed: 0, huff: 0, glee: 0, quiet: 0, curl: 0, charge: 0, energy: 1, bond: 0.3, wary: 0 };
     const bad = (why: string) => { throw new Error(`${kind}/${seed} giây ${(t / 1000).toFixed(2)}: ${why}`); };
     const frame = () => {
-      const f = b.step(1 / 60); t += 1000 / 60; menu = Math.max(0, menu - 1 / 60); seen.add(f.act); if (f.whim) seen.add(f.whim);
+      const f = b.step(1 / 60); t += 1000 / 60; menu = Math.max(0, menu - 1 / 60); if (Math.hypot(x - mx, y - my) > 340) menu = 0; seen.add(f.act); if (f.whim) seen.add(f.whim);
       for (const k of ["x", "y", "vx", "vy", "gx", "gy", "spin"] as const) if (!Number.isFinite(f[k])) bad(`${k} hỏng`);
       for (const k of Object.keys(was) as (keyof typeof was)[]) { if (f[k] < 0 || f[k] > 1) bad(`${k} = ${f[k]}`); if (Math.abs(f[k] - was[k]) > 0.37) bad(`${k} nhảy ${was[k].toFixed(2)} → ${f[k].toFixed(2)}`); was[k] = f[k]; }
       if (down && (f.act === "sleep" || f.act === "rest")) bad(`đang giữ chuột mà ${f.act}`);
@@ -171,7 +176,7 @@ describe("ngẫu nhiên nhiều nghìn sự kiện: các luật luôn đúng", (
       else if (e < 0.45) { const tx = r() * 1900, ty = r() * 1060, n = 4 + Math.floor(r() * 30), x0 = x, y0 = y; for (let k = 1; k <= n; k++) { x = x0 + ((tx - x0) * k) / n; y = y0 + ((ty - y0) * k) / n; if (Math.hypot(tx - x0, ty - y0) / n > 30) menu = 0; b.pointer(Math.round(x), Math.round(y), t); frame(); } }
       else if (e < 0.52) { const len = r() < 0.5 ? 60 : 170, x0 = x; for (let k = 0; k < 48; k++) { x = x0 + (Math.floor(k / 6) % 2 ? len * (1 - (k % 6) / 6) : (len * (k % 6)) / 6); b.pointer(Math.round(x), Math.round(y), t); frame(); } }
       else if (e < 0.62) { down = !down; b.button("left", down); menu = 0; }
-      else if (e < 0.66) { b.button("right", true); b.button("right", false); menu = 4; }
+      else if (e < 0.66) { b.button("right", true); b.button("right", false); menu = 4; mx = x; my = y; }
       else if (e < 0.7) { for (let k = 0; k < 9; k++) { b.button("middle", true); b.button("middle", false); menu = 0; frame(); frame(); frame(); } }
       else if (e < 0.74) b.wheel((r() - 0.5) * 8); else if (e < 0.76) b.volume();
       else if (e < 0.82) b.shape((shape = (["arrow", "arrow", "text", "hidden", "wait"] as const)[Math.floor(r() * 5)]!) as "arrow");

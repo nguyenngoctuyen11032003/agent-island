@@ -60,8 +60,6 @@ export interface SymbiFrame {
   life: number;
   /** 0 = xúc tu duỗi, 1 = thu hết */
   curl: number;
-  /** 0 = cỡ thường, 1 = nép nhỏ nhất (đang gõ chữ, có menu) */
-  small: number;
   /** con trỏ đang ở ô chữ hoặc bị ẩn vì gõ phím */
   typing: boolean;
   /** tốc độ cuộn có dấu, vòng/giây */

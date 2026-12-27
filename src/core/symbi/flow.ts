@@ -3,7 +3,7 @@ import type { SymbiFrame } from "./types";
 
 /** bước dài nhất (giây) mà thân hình được bước một lần */
 const STEP = 1 / 40;
-const MOVE = ["x", "y", "vx", "vy", "cx", "cy", "gx", "gy", "life", "curl", "small", "charge", "spin"] as const;
+const MOVE = ["x", "y", "vx", "vy", "cx", "cy", "gx", "gy", "life", "curl", "charge", "spin"] as const;
 
 /** Chia khung `f` (nối sau `was`) thành các bước ngắn nối liền; cú bấm chỉ nằm ở bước đầu. Khung thường thì trả lại chính nó. */
 export function slices(was: SymbiFrame | null, f: SymbiFrame): SymbiFrame[] {

@@ -159,7 +159,7 @@ export function createBeast(kind: BeastKind, rand: () => number): Beast {
   }
 
   function step(f: SymbiFrame, sc: number): void {
-    const dt = Math.min(f.dt, 0.05), s = (scale = sc * BODY * (1 - 0.4 * f.small) * (0.2 + 0.8 * ease(f.life))), act = f.act;
+    const dt = Math.min(f.dt, 0.05), s = (scale = sc * BODY), act = f.act;
     cat.frame = f; cat.time += f.dt;
     // đồng hồ riêng của việc tự làm: liếm, đánh hơi khớp với tiếng; việc dứt thì chạy tiếp cho tới khi tan hẳn
     whimT = f.whim ? f.wu * WHIM_SEC[f.whim] : whimT + f.dt; cat.whimT = whimT;
@@ -256,7 +256,7 @@ export function createBeast(kind: BeastKind, rand: () => number): Beast {
     else if (whim === "sniff" || whim === "nuzzle") to = POSES[whim]!;
     else if (whim === "groom") to = POSES.bend!;
     // con trỏ ngay trên đầu: đứng thẳng bằng hai chân sau mà với lên
-    const high = (!dog || cat.paws.some((p) => p.strike >= 0)) && -lookY > ((act === "grip" || whim === "stalk" ? 0.22 : 0.76) - (over > 0.5 ? 0.1 : 0)) * Math.hypot(lookX, lookY); over = toward(over, high ? 1 : 0, 30, dt); if (high && (act === "grip" || (whim === "stalk" && !creep && wu < 0.92))) to = POSES.rear;
+    const high = (!dog || cat.paws.some((p) => p.strike >= 0)) && -lookY > ((act === "grip" || whim === "stalk" ? 0.22 : 0.6) - (over > 0.5 ? 0.1 : 0)) * Math.hypot(lookX, lookY); over = toward(over, high ? 1 : 0, 30, dt); if (high && (act === "grip" || (whim === "stalk" && !creep && wu < 0.92))) to = POSES.rear;
     if (mood?.pose) to = mood.pose;
     // bấm: hông và hai chân sau đứng yên, chỉ ngực và đầu nhấc lên rồi hụp theo cú đập; đang ngồi thì vỗ luôn ở tư thế ngồi, đang chạy thì vừa chạy vừa vỗ
     let slap = -1; for (const p of cat.paws) slap = Math.max(slap, p.strike);
