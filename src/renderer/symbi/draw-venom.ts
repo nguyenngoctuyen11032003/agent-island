@@ -6,7 +6,7 @@ import { NODES, type Arm, type V3, type VenomPet } from "../../core/symbi/venom-
 import { css, outline, ribbon, shadow, shakes, taper, TAU, ticks, type C2, type DrawOptions } from "./kit";
 import { VENOM_POINTS } from "../../core/venom-sim";
 import { drawVenom } from "../venom/draw";
-import { fibres, flex, QX, QY, sheen, swell, webs } from "./venom-flesh";
+import { fibres, sheen, webs } from "./venom-flesh";
 import { canWet, wet } from "./venom-gloss";
 
 const trunk = new Blob(56), dome = new Blob(50), RAD = Math.PI / 180, N1 = NODES - 1;
@@ -39,7 +39,7 @@ function cone(c: VenomPet): void {
 }
 function girth(W: Float32Array, a: Arm, c: VenomPet, s: number): void {
   const w = a.thick * s * a.w, t = c.time * 2.3 + a.phase, k = c.frame!.calm ? 0.12 : 0.4;
-  for (let i = 0; i < NODES; i++) { const u = i / N1; W[i] = w * CONE[i]! * (1 + k * Math.sin(t - u * 7) * u * (1 - u)) * swell(a, u, c.time, c.frame!.calm); }
+  for (let i = 0; i < NODES; i++) { const u = i / N1; W[i] = w * CONE[i]! * (1 + k * Math.sin(t - u * 7) * u * (1 - u)); }
 }
 
 /** điểm trên mặt theo góc (sang bên, lên); khuất ra sau thì ép về mép đầu cho mắt mỏng dần chứ không cụt */
@@ -164,7 +164,7 @@ function tail(g: C2, c: VenomPet, s: number, bare = false): void {
   if (k < 0.1) return;
   const fx = Math.cos(c.yaw), fy = Math.sin(c.yaw), calm = c.frame!.calm ? 0.2 : 1, dx = -fx - 0.55 * fy * c.side, dy = -0.45 * fy - 0.12, a = Math.atan2(dy, dx), turn = dx >= 0 ? -1 : 1, seg = 2.25 * s * k;
   let x = c.x - (fx * 8 + fy * c.side * 6) * s, y = c.y + (6 - fy * 3) * s;
-  for (let i = 0; i < NODES; i++) { EX[i] = x; EY[i] = y; const u = i / N1, o = a + turn * 2.3 * u * u + Math.sin(c.time * 3.4 - u * 4) * 0.5 * u * calm; x += Math.cos(o) * seg; y += Math.sin(o) * seg; }
+  for (let i = 0; i < NODES; i++) { EX[i] = x; EY[i] = y; const u = i / N1, o = a + turn * 2.3 * u * u + Math.sin(c.time * 2 - u * 3) * 0.22 * u * calm; x += Math.cos(o) * seg; y += Math.sin(o) * seg; }
   const p = taper(EX, EY, 4.6 * s, 2.1 * s);
   if (!bare) { g.strokeStyle = css(VENOM_RIM, 0.72); g.lineWidth = 1.7 * Math.sqrt(s); g.stroke(p); }
   g.fillStyle = css(INK); g.fill(p); g.beginPath(); g.arc(EX[0]!, EY[0]!, 4.6 * s, 0, TAU); g.fill();
@@ -191,7 +191,7 @@ function net(g: C2, c: VenomPet, color: string): void {
     for (const i of [2, 5, 7]) {
       const j = Math.min(VENOM_POINTS - 1, i + 1 + (n % 2)), ax = a[2 * i]!, ay = a[2 * i + 1]!, bx = b[2 * j]!, by = b[2 * j + 1]!, len = Math.hypot(bx - ax, by - ay);
       if (len < 4 || len > 60) continue;
-      const jag = Math.sin(n * 5.3 + i * 2.7 + c.time * 1.3) * Math.min(5, len * 0.22), nx = -(by - ay) / len, ny = (bx - ax) / len;
+      const jag = Math.sin(n * 5.3 + i * 2.7) * Math.min(5, len * 0.22), nx = -(by - ay) / len, ny = (bx - ax) / len;
       g.moveTo(ax, ay); g.lineTo(ax + (bx - ax) * 0.34 + nx * jag, ay + (by - ay) * 0.34 + ny * jag); g.lineTo(ax + (bx - ax) * 0.68 - nx * jag * 0.6, ay + (by - ay) * 0.68 - ny * jag * 0.6); g.lineTo(bx, by);
     }
   }
@@ -203,7 +203,7 @@ const BOX = { x: 0, y: 0, w: 0, h: 0 };
 function bounds(c: VenomPet, s: number, strands: boolean): typeof BOX {
   let x0 = c.x - 34 * s, x1 = c.x + 34 * s, y0 = c.hy - 30 * s, y1 = c.ground + 6 * s;
   const add = (x: number, y: number, r: number) => { if (x - r < x0) x0 = x - r; if (x + r > x1) x1 = x + r; if (y - r < y0) y0 = y - r; if (y + r > y1) y1 = y + r; };
-  for (let i = 0; i < c.arms.length; i++) for (let k = 2; k < NODES; k++) add(QX[i]![k]!, QY[i]![k]!, GIRTH[i]![k]! + 3 * s);
+  for (let i = 0; i < c.arms.length; i++) for (let k = 2; k < NODES; k++) add(c.arms[i]!.px[k]!, c.arms[i]!.py[k]!, GIRTH[i]![k]! + 3 * s);
   if (strands) {
     for (const t of c.goo.strands) if (t.on) { for (let i = 0; i < VENOM_POINTS; i++) add(t.pts[2 * i]! * s, t.pts[2 * i + 1]! * s, 7 * s); for (let i = 0; i < t.coilN; i++) add(t.coil[2 * i]! * s, t.coil[2 * i + 1]! * s, 4 * s); }
     if (c.goo.knot.r > 0) add(c.goo.knot.x * s, c.goo.knot.y * s, c.goo.knot.r * 1.5 * s);
@@ -226,7 +226,7 @@ export function drawVenomPet(g: C2, c: VenomPet, o: DrawOptions): void {
   shadow(g, c.x + 3 * s, c.ground + 5 * s, 40 * s, 1 + c.stretch * 0.35 + 0.12 * melt, 0.36);
   for (const o of c.rings) if (o.on) ticks(g, o.x, o.y, o.age / (o.big ? 0.6 : 0.34), s, o.big, INK, VENOM_GLOSS);
 
-  cone(c); c.arms.forEach((a, i) => { girth(GIRTH[i]!, a, c, s); flex(c, i, s); });
+  cone(c); c.arms.forEach((a, i) => { girth(GIRTH[i]!, a, c, s); });
   const skull = (blob: Blob) => { for (const [f0, u0, r0, f1, u1, r1, m] of SKULL) { c.onHead(f0, 0, u0, A); c.onHead(f1, 0, u1, B); blob.add(A.x, A.y, r0 * r, B.x, B.y, r1 * r, (m + 0.3 * c.stretch) * r); } if (c.jaw > 0.02) { c.onHead(0.2, 0, -0.45, A); c.onHead(0.5 - 0.1 * c.jaw, 0, -0.62 - 0.95 * c.jaw, B); blob.add(A.x, A.y, 0.62 * r, B.x, B.y, (0.4 - 0.06 * c.jaw) * r, 0.2 * r); } };
   // thân + đầu + gốc tua: một khối liền
   const blob = trunk; blob.begin(c.x, c.y - 4 * s, 1.86 * s);
@@ -244,8 +244,8 @@ export function drawVenomPet(g: C2, c: VenomPet, o: DrawOptions): void {
     }
   }
   skull(blob); ears(blob, c, s);
-  c.arms.forEach((_, i) => { const W = GIRTH[i]!, X = QX[i]!, Y = QY[i]!; let k = 0, left = 13 * s, l = 1; while (k < 4 && left > (l = Math.hypot(X[k + 1]! - X[k]!, Y[k + 1]! - Y[k]!) || 1)) { left -= l; k++; } const e = k < 4 ? left / l : 0; blob.add(X[0]!, Y[0]!, W[0]!, X[k]! + (X[k + 1]! - X[k]!) * e, Y[k]! + (Y[k + 1]! - Y[k]!) * e, W[k]! + (W[k + 1]! - W[k]!) * e, 4.5 * s); });
-  const body = outline(blob), limbs = c.arms.map((_, i) => { const W = GIRTH[i]!; return ribbon(QX[i]!, QY[i]!, 0, N1, (u) => W[Math.round(u * N1)]!); }), drops = new Path2D();
+  c.arms.forEach((_, i) => { const W = GIRTH[i]!, X = c.arms[i]!.px, Y = c.arms[i]!.py; let k = 0, left = 13 * s, l = 1; while (k < 4 && left > (l = Math.hypot(X[k + 1]! - X[k]!, Y[k + 1]! - Y[k]!) || 1)) { left -= l; k++; } const e = k < 4 ? left / l : 0; blob.add(X[0]!, Y[0]!, W[0]!, X[k]! + (X[k + 1]! - X[k]!) * e, Y[k]! + (Y[k + 1]! - Y[k]!) * e, W[k]! + (W[k + 1]! - W[k]!) * e, 4.5 * s); });
+  const body = outline(blob), limbs = c.arms.map((a, i) => { const W = GIRTH[i]!; return ribbon(a.px, a.py, 0, N1, (u) => W[Math.round(u * N1)]!); }), drops = new Path2D();
   // máy yếu: bớt nửa số giọt, bỏ lớp bóng phụ
   for (let i = 0; i < c.drops.length; i += q < 2 ? 2 : 1) { const d = c.drops[i]!; if (!d.on) continue; drops.moveTo(d.x + d.r, d.y); drops.arc(d.x, d.y, d.r, 0, TAU); }
 
@@ -274,13 +274,13 @@ export function drawVenomPet(g: C2, c: VenomPet, o: DrawOptions): void {
       m.fillStyle = css(INK); m.fill(body);
     });
     // tua đang quấn, đang quật và sợi quấn: thêm vệt bóng riêng để từng sợi không dính thành một cục
-    c.arms.forEach((a, i) => { const busy = a.strike >= 0 && a.late <= 0 ? 1 : a.hold; if (busy > 0.15) sheen(g, QX[i]!, QY[i]!, GIRTH[i]!, Math.min(1, busy), true); });
+    c.arms.forEach((a, i) => { const busy = a.strike >= 0 && a.late <= 0 ? 1 : a.hold; if (busy > 0.15) sheen(g, a.px, a.py, GIRTH[i]!, Math.min(1, busy), true); });
     if (roping) strands();
   } else {
   // quay lưng thì đuôi ở phía người xem, còn lại nấp sau thân
   if (away <= 0.4) tail(g, c, s);
   if (q > 0) webs(g, c, GIRTH, s, INK);
-  const arm = (i: number) => { const a = c.arms[i]!; g.fillStyle = css(INK); g.fill(limbs[i]!); if (q > 0 && a.w > 0.12) sheen(g, QX[i]!, QY[i]!, GIRTH[i]!, Math.min(1, a.w * 1.3) * (1 - c.stretch * (i % 2 ? 0.75 : 0.25)), q > 1); if (q > 1) fibres(g, c, i, s, INK); };
+  const arm = (i: number) => { const a = c.arms[i]!; g.fillStyle = css(INK); g.fill(limbs[i]!); if (q > 0 && a.w > 0.12) sheen(g, a.px, a.py, GIRTH[i]!, Math.min(1, a.w * 1.3) * (1 - c.stretch * (i % 2 ? 0.75 : 0.25)), q > 1); if (q > 1) fibres(g, c, i, s, INK); };
   const front = c.stretch > 0.5; if (!front) for (let i = 0; i < limbs.length; i++) arm(i);
   strands();
   { const m = g.createRadialGradient(c.x - 7 * s, c.y - 5 * s, s, c.x, c.y + 2 * s, 24 * s); const q = 1 - smooth(0, 0.6, c.stretch); m.addColorStop(0, css(lift(INK, 0.12 * q))); m.addColorStop(0.7, css(lift(INK, 0.022 * q))); m.addColorStop(1, css(INK)); g.fillStyle = m; g.fill(body); }
