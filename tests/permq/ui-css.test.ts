@@ -55,6 +55,11 @@ describe("styles/permq.css", () => {
     expect(css).not.toMatch(/transition:\s*all/);
     expect(css).not.toMatch(/@keyframes/);
   });
+  it("nút 'Luôn cho phép…' tự có biến --pq-*: thẻ thông báo dựng PermCard ngoài .pq, thiếu biến thì vòng focus biến mất", () => {
+    const scope = /([^{}]*)\{[^{}]*--pq-focus:/.exec(stripCss(css))![1]!.split(",").map((x) => x.trim());
+    expect(scope).toContain(".pq-always-btn");
+    expect(stripCss(css)).toMatch(/\.pq-always-btn:focus-visible[^{]*\{[^}]*var\(--pq-focus\)/);
+  });
   it("nút điều hướng nhìn ≥ 28px (token --ai-sp-8 = 32px) và vùng bấm 44px bằng ::after; có nhánh giảm chuyển động của cài đặt", () => {
     expect(css).toMatch(/\.pq-navbtn\s*\{[^}]*width:\s*var\(--ai-sp-8\)[^}]*height:\s*var\(--ai-sp-8\)/);
     expect(resolveHex("var(--ai-bg)")).toBeTruthy();

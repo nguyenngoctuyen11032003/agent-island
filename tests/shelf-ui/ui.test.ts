@@ -130,6 +130,10 @@ describe("ShelfTab (render tĩnh)", async () => {
     expect(h).toMatch(/aria-label="Bản sao: anh\.png\. Chuyển sang giữ đường dẫn"/);
     expect(h).toMatch(/aria-label="Bỏ: bao-cao\.pdf"/);
   });
+  it("vùng thả nhận Tab (để dán) nên có vai trò và tên truy cập, đủ hai ngôn ngữ", () => {
+    expect(render("vi")).toMatch(/class="shelf-drop[^>]*tabindex="0" role="group" aria-label="Thả tệp vào đây để giữ tạm, hoặc bấm vào đây rồi nhấn Ctrl\+V"/i);
+    expect(render("en")).toMatch(/class="shelf-drop[^>]*role="group" aria-label="Drop files here to hold them, or click here and press Ctrl\+V"/i);
+  });
   it("tắt hiện dung lượng thì ẩn số byte; bản tiếng Anh", () => {
     const h = render("en", { showSize: false });
     expect(h).not.toContain("1.5 KB");
