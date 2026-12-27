@@ -87,7 +87,7 @@ export function createBeast(kind: BeastKind, rand: () => number): Beast {
   const tilt = dog ? TILT : 0.42, rise = dog ? RISE : 0.91;
   // mèo: độ đậm của từng việc tự làm (hai tầng làm mềm nên bỏ dở lúc nào cũng êm), cú vồ, nhịp thở, đuôi, tai
   const w1: Record<SymbiWhim, number> = { gaze: 0, groom: 0, stretch: 0, stalk: 0, sniff: 0, nuzzle: 0, yawn: 0 }, w = { ...w1 }, ACTS = Object.keys(w) as SymbiWhim[], twIn = [2.5, 4], twT = [-1, -1];
-  let leanX = 0, leanY = 0, lagK = 1, lunge = 13, pinX = 0, pinY = 0, pushX = 0, pushY = 0, spring = -1, wasU = 1, pin = 0, wigPh = 0, breathPh = 0, tired = 0, tailPh = 0, tailSide = -1, sideTo = -1, hook = 0, swat = 0, flick = 0, flickT = -1, flickIn = 3, splay = 0, blinkLen = 0.16, over = 0, earYaw = 0, back = 0, backing = 0, eyeX = NaN, eyeY = 0, eyeVX = 0, eyeVY = 0, path = 0, bold = 1, reachUp = 0, rising = 0, galK = 0, lowK = 0.85, gapeK = 0, joy = 0, wide = 0.6;
+  let leanX = 0, leanY = 0, lagK = 1, lunge = 13, pinX = 0, pinY = 0, pushX = 0, pushY = 0, spring = -1, wasU = 1, pin = 0, wigPh = 0, breathPh = 0, tired = 0, tailPh = 0, tailSide = -1, sideTo = -1, hook = 0, swat = 0, flick = 0, flickT = -1, flickIn = 3, splay = 0, blinkLen = 0.16, over = 0, earYaw = 0, back = 0, backing = 0, eyeX = NaN, eyeY = 0, eyeVX = 0, eyeVY = 0, path = 0, bold = 1, reachUp = 0, rising = 0, galK = 0, lowK = 0.85, gapeK = 0, held = 9, joy = 0, wide = 0.6;
   // chó: độ cao cú nhảy khung trước, và bên thân gần người xem (chân sau bên đó lên gãi tai)
   let leapt = 0, near1 = 1, flipV = 0, curlK = 0, skip = 0, cheek = 1, tuckK = 0; const kept = [0, 0, 0, 0];
 
@@ -196,19 +196,23 @@ export function createBeast(kind: BeastKind, rand: () => number): Beast {
     // --- hướng quay: theo đường đi, đứng yên thì nhìn con trỏ
     // hướng đi lấy từ vận tốc đã làm mềm, có ngưỡng vào/ra riêng nên không lắc qua lắc lại khi chuột rê chậm
     { const q = lerp(5, 14, ramp(60, 180, v)); mx = toward(mx, f.vx, q, dt); my = toward(my, f.vy, q, dt); }
-    if (Number.isNaN(eyeX)) { eyeX = f.cx; eyeY = f.cy; } { const h = Math.max(dt, 0.001); eyeVX = toward(eyeVX, (f.cx - eyeX) / h, 9, dt); eyeVY = toward(eyeVY, (f.cy - eyeY) / h, 9, dt); } eyeX = f.cx; eyeY = f.cy;
+    if (Number.isNaN(eyeX)) { eyeX = f.cx; eyeY = f.cy; } held = f.cx === eyeX && f.cy === eyeY ? held + dt : 0; { const h = Math.max(dt, 0.001); eyeVX = toward(eyeVX, (f.cx - eyeX) / h, 9, dt); eyeVY = toward(eyeVY, (f.cy - eyeY) / h, 9, dt); } eyeX = f.cx; eyeY = f.cy;
     const mv = Math.hypot(mx, my); moving = mv > (moving ? 16 : 30); // làm trò xong thì lùi về chỗ cũ mà mắt vẫn nhìn con trỏ, không quay lưng bỏ đi
     if (whim || (dog && act === "idle" && f.whim)) back = 0.7; else if (v < 220 && Math.hypot(lookX, lookY - 21 * sc) < 75 * s && f.vx * lookX + f.vy * (lookY - 21 * sc) < 0) back = Math.max(back, 0.3); // chỉ lùi một hai bước cho vừa chỗ: mắt vẫn nhìn con trỏ, không quay lưng
     else back = v > 170 || f.vx * lookX + f.vy * lookY > 0 ? 0 : Math.max(0, back - dt);
     // lùi quá một bước, hoặc con trỏ đang đi, thì là đang đi thật: quay người mà bước, không ngồi trượt theo
     if (!whim && !f.whim) { backing = back > 0 && v > 14 ? backing + v * dt : Math.max(0, backing - 20 * s * dt); if (backing > 14 * s || Math.hypot(eyeVX, eyeVY) > 10) back = 0; }
-    const inPlace = back > 0; calmFor = v > 14 ? 0 : calmFor + dt; if (inPlace) moving = false;
+    const inPlace = back > 0; calmFor = v > (calmFor > 0.3 ? 32 : 14) ? 0 : calmFor + dt; if (inPlace) moving = false;
     // nhìn sang trái hay phải: đi gần thẳng lên, thẳng xuống thì giữ bên đang nhìn, vx lắc vài px không làm quay qua quay lại
     if (moving) { const q = Math.hypot(mx, my) || 1; if (Math.abs(mx) / q > (Math.sign(mx) === bold ? 0 : 0.35)) bold = Math.sign(mx) || bold; } else if (calmFor > 0.4) bold = Math.cos(yaw) < 0 ? -1 : 1;
-    let aim = moving ? (path = Math.atan2((my < 0 ? my * ramp(60, 190, -my) : my) / TILT, Math.abs(mx) * bold)) : (calmFor < 0.4 || (calmFor < 1.2 && Math.hypot(eyeVX, eyeVY) > 10)) && !inPlace && !whim && act !== "grip" ? path : Math.atan2(lookY / TILT, lookX);
+    // con trỏ dừng rồi, chỉ còn vài bước cuối: giữ hướng vừa đi tới khi đứng hẳn và vỗ xong, không quay ngang giữa chừng
+    const landing = moving && !whim && held > 0.04 && Math.hypot(lookX, lookY) < 75 * sc;
+    // vừa đi lên tới nơi: đứng quay lưng ngay sau con trỏ mà vỗ, xong một lúc mới quay mặt ra
+    const facing = !whim && act !== "grip" && Math.sin(path) < -0.35 && Math.abs(wrap(Math.atan2((lookY - 21 * sc) / TILT, lookX) - path)) < 1.1 && (calmFor < calmAt || (Math.sin(yaw) < -0.35 && cat.paws.some((p) => p.strike >= 0)));
+    let aim = landing || (facing && !moving) ? path : moving ? (path = Math.atan2((my < 0 ? my * ramp(20, 70, -my) : my) / TILT, Math.abs(mx) * bold)) : (calmFor < calmAt || (calmFor < 1.2 && Math.hypot(eyeVX, eyeVY) > 10)) && !inPlace && !whim && act !== "grip" ? path : Math.atan2(lookY / TILT, lookX);
     // nhích từng bước nhỏ thì vẫn chếch mặt ra ngoài, không quay ngang rồi quay lại sau mỗi bước
     // chạy thẳng lên hay thẳng xuống vẫn chếch người một chút: thấy lưng, đuôi, cả hai mắt chứ không bẹp thành một cột
-    if (moving) { const n = Math.max(Math.sin(aim), lerp(0.55, -1, ramp(30, 80, Math.min(mv, Math.hypot(eyeVX, eyeVY) * 1.2 + 2 * Math.max(0, Math.hypot(lookX, lookY) / sc - 75))))), q = Math.asin(clamp(n, dog ? -0.8 : lerp(-0.6, -0.8, ramp(300, 480, v / sc)), 0.86)); aim = bold < 0 ? Math.PI - q : q; path = aim; }
+    if (moving && !landing) { const n = Math.max(Math.sin(aim), lerp(0.55, -1, ramp(30, 80, Math.min(mv, Math.hypot(eyeVX, eyeVY) * 1.2 + 2 * Math.max(0, Math.hypot(lookX, lookY) / sc - 75))))), q = Math.asin(clamp(n, -0.93, 0.93)); aim = bold < 0 ? Math.PI - q : q; path = aim; }
     if (act === "rest" || act === "sleep" || act === "purr" || act === "load") aim = Math.cos(aim) < 0 ? Math.PI - 0.85 : 0.85;
     if (!dog && (act === "rest" || act === "sleep")) aim = Math.cos(aim) < 0 ? Math.PI - 0.6 : 0.6;
     if (act === "grip" || act === "charge") aim = Math.cos(aim) < 0 ? Math.PI - Math.max(0.3, Math.asin(Math.sin(aim))) : Math.max(0.3, Math.asin(Math.sin(aim)));
@@ -216,7 +220,7 @@ export function createBeast(kind: BeastKind, rand: () => number): Beast {
     if (act === "roar" || act === "wake" || act === "scroll") { const q = act === "scroll" ? (dog ? 0.02 : 0.18) : !dog && act === "wake" ? 0.32 : 0.85; aim = Math.cos(aim) < 0 ? Math.PI - q : q; }
     // đứng yên: thân quay chéo ra ngoài, luôn thấy mặt
     mood?.step(f, dt, v, cat.paws.some((p) => p.strike >= 0));
-    const poised = (act === "idle" || (inPlace && act === "move")) && calmFor > 0.45;
+    const poised = (act === "idle" || (inPlace && act === "move")) && calmFor > calmAt && !facing;
     if (poised) { const q = whim === "stalk" ? clamp(Math.asin(Math.sin(aim)), 0.12, 0.42) : whim === "stretch" || whim === "sniff" ? 0.25 : whim === "groom" ? 0.75 : whim === "nuzzle" ? 0.55 : dog ? 0.82 : 0.72; aim = Math.cos(aim) < 0 ? Math.PI - q : q; }
     if (mood && mood.yaw !== 0 && act === "idle") { const q = mood.yaw > 0 ? mood.yaw : clamp(Math.asin(clamp(Math.sin(Math.atan2((f.gy - f.y) / TILT, f.gx - f.x)), -1, 1)), 0.2, 1.1); aim = Math.cos(aim) < 0 ? Math.PI - q : q; }
     // dỗi thì quay lưng lại phía con trỏ
@@ -324,7 +328,8 @@ export function createBeast(kind: BeastKind, rand: () => number): Beast {
     cat.lick = toward(cat.lick, whim === "groom" && wu > 0.05 && wu < 0.6 ? 1 : 0, 10, dt); cat.wipe = toward(cat.wipe, whim === "groom" && wu >= 0.6 && wu < 0.93 ? 1 : 0, 10, dt); const paddle = 0.5 - 0.5 * Math.cos((whimT - 0.12) * 8.5), lickSide = cat.lickPaw ? 1 : -1;
     const still = act === "sleep" || act === "dizzy" || act === "roar" || act === "purr" || act === "scroll";
     // mặt luôn chếch ra ngoài đủ để thấy cả hai mắt; chỉ khi chạy lên trên mới quay lưng
-    let face = Math.atan2(dy / 0.6, dx); const lowTo = poised || act === "load" || act === "rest" ? 1.1 : Math.sin(aim) > -0.35 ? 0.62 : !dog && v < 420 * sc ? 0.5 : -9;
+    const away = Math.sin(aim) < -0.35 && !poised && !whim && act !== "load" && act !== "rest";
+    let face = away ? aim : Math.atan2(dy / 0.6, dx); const lowTo = poised || act === "load" || act === "rest" ? 1.1 : !away ? 0.62 : -9;
     lowK = toward(lowK, lowTo < 0 ? -1.5 : dog ? lowTo : lowTo > 1 ? (whim === "gaze" ? 0.9 : 1.08) : Math.min(lowTo, 0.6), 7, dt); const low = dog ? lowTo : lowK;
     if (!dog || low > 0) { const q = Math.max(low, Math.asin(clamp(Math.sin(face), -1, 1))); face = Math.cos(face) < 0 ? Math.PI - q : q; }
     const want = still ? (!dog && act === "dizzy" && f.at > 1 ? 0.5 * Math.sign(Math.cos(cat.yaw)) : 0) : clamp(wrap(face - cat.yaw), -1.15, 1.15) * (act === "rest" ? 0.35 : 1) * (1 - cat.lick) * (1 - cat.wipe) + (dog ? 0 : wrap(Math.PI / 2 - cat.yaw) * 0.75 * Math.max(cat.lick, cat.wipe));
@@ -390,7 +395,9 @@ export function createBeast(kind: BeastKind, rand: () => number): Beast {
         if (p.strike >= 1) p.strike = -1; else { const past = v > 150 ? -((p.hx - p.jx) * f.vx + (p.hy - p.jy) * f.vy) / (v * s) : 0; // đã chạy vượt qua điểm bấm thì buông
           const k = Math.max(punch(p.strike), kept[i]! * (1 - ramp(0, 0.11, p.strike))) * (1 - ramp(-4, 16, past) * ramp(150, 400, v)), w = lifted(p.strike);
           // giơ sang bên, ngang má, rồi đập thẳng xuống; hai bàn chân cùng vỗ thì đặt sát nhau, không chồng lên nhau
-          { const side = ramp(0.75, 1, Math.abs(cy)); put(cur.cf + lerp(lerp(9, 1, ramp(-0.4, 0.4, p.side * cy)), 15, side), p.side * lerp(19, 10, side), cur.cu + 7); } const gap = twin ? p.side * 3.4 * s : 0;
+          { const side = ramp(0.75, 1, Math.abs(cy)); put(cur.cf + lerp(lerp(9, 1, ramp(-0.4, 0.4, p.side * cy)), 15, side), p.side * lerp(19, 10, side), cur.cu + 7); }
+          { const q = ramp(0.35, 0.85, -sy); v3.x = lerp(v3.x, cat.chest.x + p.side * 31 * s, q); v3.y = lerp(v3.y, cat.chest.y - 15 * s, q); } // quay lưng: giơ hẳn ra ngoài bóng thân thì mới thấy tay
+          const gap = twin ? p.side * 3.4 * s : 0;
           x = lerp(x, v3.x, w); y = lerp(y, v3.y, w); x = lerp(x, p.hx - gap * sy, k); y = lerp(y, p.hy + gap * cy * tilt, k); fast = 110; }
       }
       // chân đang chống hay đang bước thì đứng đúng chỗ đã đặt; chân đang làm việc khác thì làm mềm so với thân

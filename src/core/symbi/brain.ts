@@ -29,7 +29,7 @@ const CRAWL = 36, ARRIVE = 3;
 /** mặt đất nhìn chếch: đi lên xuống màn hình ngắn hơn đi ngang chừng này */
 const FLAT = 0.5;
 /** mèo và chó đứng sau hướng con trỏ vừa đi, như bị một sợi dây dài chừng này (cỡ 100%) kéo theo. Đứng phía dưới thì phải chếch sang một bên ít nhất `BESIDE.below` để không che chỗ đang trỏ */
-const TETHER = 36, BESIDE = { below: 0.62, above: 0.25 };
+const TETHER = 36, BESIDE = { below: 0.14, above: 0.1 };
 /** chỗ menu chuột phải thường chiếm, tính từ điểm bấm */
 const MENU = { wide: 340, tall: 480 };
 /** bấm chuột phải: tránh menu trong chừng này giây; mèo và chó vỗ xong đã rồi mới lùi ra */

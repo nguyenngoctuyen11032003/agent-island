@@ -34,6 +34,22 @@ describe("chuột tới từ hướng nào cũng vỗ ngay tại chỗ", () => {
   });
 });
 
+describe("đi thẳng lên, đi thẳng xuống", () => {
+  /** đi dọc rồi bấm; trả về mọi khung sau cú bấm */
+  const vertical = (kind: BeastKind, way: 1 | -1, button: "left" | "right", mode: "arrow" | "text" | "hidden", len = 330) => { const h = hand(kind, 6), c = createBeast(kind, seeded(6)), see = (f: SymbiFrame) => c.step(f, 1); h.go(1.2, see); h.b.shape(mode); h.move(0.5, 0, way * len, see); h.go(0.06, see); h.b.button(button, true); h.b.button(button, false);
+    const out: { t: number; dx: number; dy: number; yaw: number; head: number; reach: number; side: number; miss: number }[] = []; let k = 0; h.go(2.4, (f) => { c.step(f, 1); const p = c.paws.find((q) => q.strike >= 0); out.push({ t: ++k / 60, dx: f.x - f.cx, dy: f.y + FEET - f.cy, yaw: Math.sin(c.yaw), head: Math.sin(c.headYaw), reach: p ? Math.abs(p.px - c.chest.x) : 0, side: p ? Math.sign(p.px - c.chest.x) : 0, miss: p ? Math.hypot(p.px - f.cx, p.py - f.cy) : 99 }); }); return out; };
+  it.each(BEASTS)("%s: đứng thẳng ngay sau con trỏ, không lệch hẳn sang bên; vỗ trúng", (kind) => {
+    for (const way of [1, -1] as const) for (const mode of ["arrow", "text", "hidden"] as const) for (const len of [120, 330]) { const r = vertical(kind, way, "left", mode, len), at = `${way > 0 ? "xuống" : "lên"} ${len} ${mode}`; for (const f of r) { expect(Math.abs(f.dx), at).toBeLessThan(len > 200 ? 9 : 18); if (f.t > 0.2) expect(-f.dy * way, at).toBeGreaterThan(5); } expect(Math.min(...r.map((f) => f.miss)), at).toBeLessThan(4); }
+  });
+  it.each(BEASTS)("%s: đi lên thì quay lưng mà vỗ, vỗ xong một lúc mới quay mặt ra; đi xuống thì mặt luôn hướng ra ngoài", (kind) => {
+    const up = vertical(kind, -1, "left", "arrow"); for (const f of up) if (f.t < 0.6) { expect(f.yaw, `${f.t}`).toBeLessThan(-0.6); expect(f.head, `${f.t}`).toBeLessThan(-0.3); } expect(up.at(-1)!.yaw).toBeGreaterThan(0.3);
+    for (const f of vertical(kind, 1, "left", "arrow")) { expect(f.yaw).toBeGreaterThan(0.3); expect(f.head).toBeGreaterThan(0.2); }
+  });
+  it.each(BEASTS)("%s: quay lưng mà vỗ thì tay giơ hẳn ra ngoài thân, chuột trái tay trái, chuột phải tay phải", (kind) => {
+    for (const [button, side] of [["left", -1], ["right", 1]] as const) { const raised = vertical(kind, -1, button, "arrow").filter((f) => f.t < 0.08).reduce((a, b) => (b.reach > a.reach ? b : a)); expect(raised.side, button).toBe(side); expect(raised.reach, button).toBeGreaterThan(14); }
+  });
+});
+
 describe("giữ nguyên cỡ đã chỉnh", () => {
   /** kéo dài xương đùi khi thân nghiêng thì không tính: đo bán kính đầu, thứ không đổi theo dáng */
   const head = (kind: BeastKind, mode: string) => { const h = hand(kind, 4), c = createBeast(kind, seeded(4)); let lo = 99, hi = 0; const see = (f: SymbiFrame) => { c.step(f, 1); lo = Math.min(lo, c.head.r); hi = Math.max(hi, c.head.r); };
