@@ -114,5 +114,37 @@
   "dog/pant-5.wav": {
     "nguon": "cho-tho",
     "sha256": "d0363ffe9a7e8d70496ef6c546ab8311108239dc1f1069bb0685b805ee9ac93a"
+  },
+  "cat/yawn-1.wav": {
+    "nguon": "meo-ngap",
+    "sha256": "507a5f734c26f94e505a776441b9fc3a124bb7a10f96ad0350dae4a70e764eb1"
+  },
+  "dog/sniff-1.wav": {
+    "nguon": "cho-khit",
+    "sha256": "7d2acd7999ae397719c7ca73b5508b35fcc198ade4748b7c1b216b464f296579"
+  },
+  "dog/sniff-2.wav": {
+    "nguon": "cho-khit",
+    "sha256": "ae9f5121d4f68e32b624bcb71ad1d1551fdf6b000146799eef0f53b34f866853"
+  },
+  "dog/sniff-3.wav": {
+    "nguon": "cho-khit",
+    "sha256": "dc825638eba4eec959a08bbdebff6cd1f9e1bb3dc94cfc886ca99b336fcfd0a8"
+  },
+  "cat/purr.wav": {
+    "nguon": "meo-gu",
+    "sha256": "30aa53d8ade148626d5b2caea92c07a9e875ef9e8b448dd3cc39a7e0208f93dd"
+  },
+  "cat/sleep.wav": {
+    "nguon": "meo-gu",
+    "sha256": "68896c4254f50eed05ce0c1992fdae95c204707cb3a5c103fa168bd7a27c2c73"
+  },
+  "dog/pant.wav": {
+    "nguon": "cho-hong-hoc",
+    "sha256": "44093108cd120e9f8f099c8701503e045c856f9a16458579f8eb7ec35ab36885"
+  },
+  "dog/sleep.wav": {
+    "nguon": "tho-mui+cho-pug",
+    "sha256": "076630ff1e270632a45c6abca1163c2227a102d81a05623259af196afa0118bb"
   }
 }

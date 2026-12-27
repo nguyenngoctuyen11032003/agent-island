@@ -1,5 +1,5 @@
 {
-  "ghiChu": "Bản thu gốc của tiếng thú cưng. Chỉ nhận tệp mà trang của chính nó ghi CC0 1.0 kèm liên kết giấy phép; đã mở từng trang ngày 2026-12-26. Tải tay từng tệp vào một thư mục, đặt đúng tên ở mục tep, rồi chạy lay-mau.py.",
+  "ghiChu": "Bản thu gốc của tiếng thú cưng. Chỉ nhận tệp mà trang của chính nó ghi CC0 1.0 kèm liên kết giấy phép; đã mở từng trang ngày 2026-12-26 và 2026-12-27. Trang archive.org gồm nhiều tệp thì mục `trong` ghi đúng tên tệp đã lấy. Tải tay từng tệp vào một thư mục, đặt đúng tên ở mục tep, rồi chạy lay-mau.py.",
   "nguon": {
     "meo-jorge": {
       "trang": "https://archive.org/details/JorgeTheCatMeowing",
@@ -63,7 +63,61 @@
       "giayPhep": "CC0 1.0",
       "lienKet": "https://creativecommons.org/publicdomain/zero/1.0/",
       "tep": "cho-tho.wav",
-      "dung": "thở hồng hộc"
+      "dung": "thở dốc sau khi chạy"
+    },
+    "meo-gu": {
+      "trang": "https://archive.org/details/ronroneo-gato",
+      "tacGia": "Albert Murillo",
+      "giayPhep": "CC0 1.0",
+      "lienKet": "http://creativecommons.org/publicdomain/zero/1.0/",
+      "tep": "meo-gu.wav",
+      "dung": "mèo gừ khi được vuốt, gừ khi ngủ",
+      "trong": "Ronroneo gato.WAV"
+    },
+    "meo-ngap": {
+      "trang": "https://archive.org/details/Designers-Choice-Collection-Animals",
+      "tacGia": "Nicholas A. Judy",
+      "giayPhep": "CC0 1.0",
+      "lienKet": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "tep": "meo-ngap.wav",
+      "dung": "mèo ngáp",
+      "trong": "ANIMALS/CAT DOMESTIC/ANMLCat-Samsung Galaxy Smartphone, CU_Yawn_Nicholas Judy_TDC.wav"
+    },
+    "cho-khit": {
+      "trang": "https://archive.org/details/Designers-Choice-Collection-Animals",
+      "tacGia": "Nicholas A. Judy",
+      "giayPhep": "CC0 1.0",
+      "lienKet": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "tep": "cho-khit.wav",
+      "dung": "chó đánh hơi",
+      "trong": "ANIMALS/DOG/ANMLDog_Mutt, Sniffing, Quickly, Two Long Sniffs_The Designer's Choice_GNRL1.wav"
+    },
+    "cho-hong-hoc": {
+      "trang": "https://archive.org/details/Red_Library_Animals_Dogs",
+      "tacGia": "USC Cinema / Sunset Editorial",
+      "giayPhep": "CC0 1.0",
+      "lienKet": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "tep": "cho-hong-hoc.wav",
+      "dung": "chó thở vui khi được vuốt",
+      "trong": "R24-17-Fast Dog Panting.wav"
+    },
+    "cho-pug": {
+      "trang": "https://archive.org/details/GosCarl",
+      "tacGia": "Albert Murillo",
+      "giayPhep": "CC0 1.0",
+      "lienKet": "http://creativecommons.org/publicdomain/zero/1.0/",
+      "tep": "cho-pug.wav",
+      "dung": "chó ngáy khẽ khi ngủ",
+      "trong": "Gos carlí.wav"
+    },
+    "tho-mui": {
+      "trang": "https://archive.org/details/Designers-Choice-Collection-Human",
+      "tacGia": "Nicholas A. Judy",
+      "giayPhep": "CC0 1.0",
+      "lienKet": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "tep": "tho-mui.wav",
+      "dung": "hơi thở đều khi chó ngủ (người thở mũi, đã lọc tối)",
+      "trong": "HUMAN/SNORE/HMNSnor-Blue Snowball Microphone_Snoring, Breathing, Nose_Nicholas Judy_TDC.wav"
     }
   }
 }

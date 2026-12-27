@@ -30,7 +30,7 @@ Icon giao diện (`src/renderer/icons.tsx` và các `icons.tsx` của từng khu
 
 ## Mẫu âm thanh của thú cưng
 
-Giọng mèo và chó (`src/renderer/symbi/sounds/`) cắt từ các bản thu dưới đây. Trang của từng tệp ghi [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) (đọc ngày 2026-12-26). CC0 không bắt buộc ghi công; bảng này để truy nguồn.
+Giọng mèo và chó (`src/renderer/symbi/sounds/`) cắt từ các bản thu dưới đây. Trang của từng tệp ghi [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) (đọc ngày 2026-12-26 và 2026-12-27). CC0 không bắt buộc ghi công; bảng này để truy nguồn. Trang archive.org gồm nhiều tệp thì tên tệp đã lấy ghi ở mục `trong` của `scripts/symbi/nguon-am-thanh.json`.
 
 | Bản thu | Tác giả | Giấy phép | Trang tệp | Dùng làm |
 |---|---|---|---|---|
@@ -41,9 +41,15 @@ Giọng mèo và chó (`src/renderer/symbi/sounds/`) cắt từ các bản thu d
 | Cat hissing - Zabuhailo.wav | Zabuhailo | CC0 1.0 | https://commons.wikimedia.org/wiki/File:Cat_hissing_-_Zabuhailo.wav | khè |
 | Voice Test Error.wav | Kineticsquid | CC0 1.0 | https://commons.wikimedia.org/wiki/File:Voice_Test_Error.wav | sủa, đáp lời |
 | Puppy at a night.ogg | Knites | CC0 1.0 | https://commons.wikimedia.org/wiki/File:Puppy_at_a_night.ogg | ư ử, đáp lời |
-| perrojugando | Albert Murillo | CC0 1.0 | https://archive.org/details/perrojugando | thở hồng hộc |
+| perrojugando | Albert Murillo | CC0 1.0 | https://archive.org/details/perrojugando | thở dốc sau khi chạy |
+| Ronroneo gato.WAV | Albert Murillo | CC0 1.0 | https://archive.org/details/ronroneo-gato | mèo gừ khi được vuốt, gừ khi ngủ |
+| ANMLCat-Samsung Galaxy Smartphone, CU_Yawn_Nicholas Judy_TDC.wav | Nicholas A. Judy | CC0 1.0 | https://archive.org/details/Designers-Choice-Collection-Animals | mèo ngáp |
+| ANMLDog_Mutt, Sniffing, Quickly, Two Long Sniffs_The Designer's Choice_GNRL1.wav | Nicholas A. Judy | CC0 1.0 | https://archive.org/details/Designers-Choice-Collection-Animals | chó đánh hơi |
+| R24-17-Fast Dog Panting.wav | USC Cinema / Sunset Editorial | CC0 1.0 | https://archive.org/details/Red_Library_Animals_Dogs | chó thở vui khi được vuốt |
+| Gos carlí.wav | Albert Murillo | CC0 1.0 | https://archive.org/details/GosCarl | chó ngáy khẽ khi ngủ |
+| HMNSnor-Blue Snowball Microphone_Snoring, Breathing, Nose_Nicholas Judy_TDC.wav | Nicholas A. Judy | CC0 1.0 | https://archive.org/details/Designers-Choice-Collection-Human | hơi thở đều khi chó ngủ (người thở mũi, đã lọc tối) |
 
-Đã sửa: cắt đoạn, khử ồn, đổi cao độ và tốc độ, cân độ to (`scripts/symbi/lay-mau.py`). Tiếng của Umbra, tiếng gừ của mèo và chó, tiếng chân, tiếng gió và mọi tiếng còn lại do `src/core/symbi/voice.ts` tổng hợp bằng công thức.
+Đã sửa: cắt đoạn, khử ồn, đổi cao độ và tốc độ, giãn nhịp, chỉnh âm sắc, nối thành vòng lặp, cân độ to (`scripts/symbi/lay-mau.py`). Tiếng của Umbra, tiếng vỗ, tiếng chân, tiếng liếm và gãi lông, tiếng lăn, tiếng gió và mọi tiếng còn lại do `src/core/symbi/voice.ts` tổng hợp bằng công thức.
 
 ## Môi trường chạy
 

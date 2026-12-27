@@ -35,7 +35,7 @@ const MENU = { wide: 340, tall: 480 };
 /** Thú cưng làm con trỏ. leash: đứng cách điểm trỏ (so với BRAIN.leash); squash: mặt đất bị ép theo chiều cao; tau: giây để thu hết phần dây bị căng; stretch: dây căng thêm tối đa chừng này px;
  *  dash: vắng mặt (choáng, ngủ, con trỏ nhảy xa) thì chừng này giây là về tới; back, backMax: con trỏ lấn vào người thì lùi ra; settle: con trỏ đứng yên chừng này giây thì tự đi lại chỗ quen;
  *  below: thân không đứng thẳng dưới hay thẳng trên điểm trỏ (sẽ che mất chỗ đang trỏ) mà lệch hẳn sang một bên; jump: một lần dời xa hơn mức này sau khi đứng yên là con trỏ nhảy chỗ */
-export const TETHER = { leash: { venom: 0.8, cat: 0.5, dog: 0.5 }, squash: 0.55, tau: 0.022, stretch: 34, dash: 0.3, back: 0.06, backMax: 200, settle: 0.35, jump: 120, below: 0.4, /** mèo và chó thì đứng thẳng phía sau như lúc đi theo, chỉ chếch một chút */ behind: 0.99, /** áp vào mép, hay qua ranh hai màn hình: trượt chứ không bật */ edge: 0.05 } as const;
+export const TETHER = { leash: { venom: 0.8, cat: 0.5, dog: 0.5 }, squash: 0.55, tau: 0.022, stretch: 34, dash: 0.3, back: 0.06, backMax: 200, settle: 0.35, jump: 120, below: 0.4, /** áp vào mép, hay qua ranh hai màn hình: trượt chứ không bật */ edge: 0.05 } as const;
 /** bấm chuột phải: tránh menu trong chừng này giây; mèo và chó vỗ xong đã rồi mới lùi ra */
 const DODGE = 4, FIRST_TAP = 0.3;
 /** mèo và chó đang ngủ: mở mắt, đứng dậy chừng này giây rồi mới đi */
@@ -261,9 +261,12 @@ export function createSymbiBrain(first: BrainOptions): SymbiBrain {
     on = noticing = false; bend = accX = accY = 0;
     if (rope > R) { haul = Math.max(haul, rope - R); rope = Math.max(R, rope - Math.max(haul / TETHER.dash, 120 * s) * h); } else { rope = R; haul = 0; }
     // hướng từ con trỏ ra thân, trên mặt đất; con trỏ đi xuyên qua người thì thân bị kéo sang phía bên kia
+    // Umbra không đứng thẳng trên hay dưới con trỏ; mèo và chó thì đi hướng nào cũng ở thẳng phía sau
     let ux = far > 0.5 ? (f.x - f.cx) / far : side, uz = far > 0.5 ? (f.y + BRAIN.feet * s - f.cy) / TETHER.squash / far : 0;
-    if (Math.abs(uz) > (beast ? TETHER.behind : TETHER.below) && far < R + 2 * TETHER.stretch * s) { uz += (Math.sign(uz) * (beast ? TETHER.behind : TETHER.below) - uz) * (1 - Math.exp(-(12 + (3 * eye.speed) / R) * h)); ux = (Math.abs(ux) > 0.15 ? Math.sign(ux) : side) * Math.sqrt(1 - uz * uz); }
-    const to = far > rope ? rope + Math.min((far - rope) * Math.exp(-h / TETHER.tau), TETHER.stretch * s) : far < R ? far + Math.min((R - far) * (1 - Math.exp(-h / TETHER.back)), TETHER.backMax * s * h) : far;
+    if (!beast && Math.abs(uz) > TETHER.below && far < R + 2 * TETHER.stretch * s) { uz += (Math.sign(uz) * TETHER.below - uz) * (1 - Math.exp(-(12 + (3 * eye.speed) / R) * h)); ux = (Math.abs(ux) > 0.15 ? Math.sign(ux) : side) * Math.sqrt(1 - uz * uz); }
+    // con trỏ lao về phía người thì để nó đi xuyên qua rồi theo sau, không bị đẩy chạy trước mũi con trỏ
+    const through = beast && halt < 0.05 && eye.speed > 60 && ux * eye.vx + (uz * eye.vy) / TETHER.squash > 0;
+    const to = far > rope ? rope + Math.min((far - rope) * Math.exp(-h / TETHER.tau), TETHER.stretch * s) : far < R && !through ? far + Math.min((R - far) * (1 - Math.exp(-h / TETHER.back)), TETHER.backMax * s * h) : far;
     let nx = f.cx + ux * to, ny = f.cy + uz * to * TETHER.squash - BRAIN.feet * s;
     // sát mép màn hình: không bị kéo ra ngoài; vừa sang màn hình khác thì trượt vào chứ không nhảy
     const k = 1 - Math.exp(-h / TETHER.edge), ix = inside(nx, ny, 0), iy = inside(nx, ny, 1);
