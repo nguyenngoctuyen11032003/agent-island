@@ -16,6 +16,8 @@ const DONE = 0.9, OVER: Partial<Record<Voice, number>> = { call: 1.2, daze: 2.4 
 const CURLED = 1.8, EARLY = 20;
 /** dụi đầu tới mốc này thì tiếng gừ nối theo tiếng chào */
 const RUB_AT = 0.34;
+/** thôi được vuốt chừng này ms thì tiếng gừ mới dứt: chuột xoa qua lại làm dáng ngắt quãng, tiếng thì liền một mạch */
+const LINGER_MS = 1700;
 /** đang lăn thì nhắc tốc độ cho loa mỗi chừng này ms; loa không được nhắc thì tự tắt */
 const ROLL_MS = 100;
 /** bị chạm thì đáp sau chừng này ms: chân chạm xong mới lên tiếng, như phản xạ thật */
@@ -29,12 +31,14 @@ export interface Cues {
   (f: SymbiFrame, level: SymbiSound, now: number): Cue[];
   /** Vừa bấm chuột: tiếng vỗ kêu ngay, không đợi khung kế tiếp cũng không đợi thú cưng chạy tới. Im khi đang gõ chữ, đang choáng, đang tan đi. */
   press(level: SymbiSound, now: number): Cue[];
+  /** Loa vừa bị tắt từ ngoài (đổi con, đổi mức, khung bị khuất): quên các tiếng đang kêu để tiếng nền được mở lại từ đầu */
+  reset(): void;
 }
 
 /** chatty: khung thử trong Cài đặt, bấm trò nào nghe tiếng trò đó, không giữ khoảng lặng */
 export function createCues(chatty = false): Cues {
   let last: SymbiAct = "idle", age = 0, whim: SymbiWhim | null = null, wu = 0, step = 0, quiet = -Infinity, calls = 0, actOn: Voice | null = null, whimOn: Voice | null = null;
-  let bed: Voice | null = null, rubbed = false, rolled = 0;
+  let bed: Voice | null = null, rubbed = false, rolled = 0, stroked = -Infinity;
   let life = 0, reply: Voice | null = null, replyAt = 0, burst = 0, burstAt = 0, ran = 0, muted = false, typed = 0, quietNow = false, fading = false;
   const at = new Map<Voice, number>();
   const press = (level: SymbiSound, now: number): Cue[] => {
@@ -56,6 +60,7 @@ export function createCues(chatty = false): Cues {
       if (level === "off" || typing || menu || (level === "subtle" && VOICE_FULL_ONLY.has(v)) || now - (at.get(v) ?? -Infinity) < (chatty ? Math.min(VOICE_GAP[v], 2500) : VOICE_GAP[v])) return false;
       at.set(v, now); out.push(soft ? `${v}:soft` : v); return true;
     };
+    /** vừa được vuốt thêm một lượt */ const again = f.act === "purr" && (last !== "purr" || f.at < age);
     if (f.act !== last) {
       if (actOn && age < (OVER[actOn] ?? Infinity)) out.push(`${actOn}:stop`);
       actOn = null;
@@ -66,7 +71,7 @@ export function createCues(chatty = false): Cues {
       if (f.act === "purr") reply = null;
       last = f.act;
     }
-    const again = f.act === "purr" && f.at < age; age = f.at;
+    age = f.at; if (f.act === "purr") stroked = now;
     if (f.hits.length) {
       // bấm dồn thì bực; đang quấn chủ mà được chạm nhẹ thì thỉnh thoảng đáp một tiếng
       const v = f.wary > 0.45 ? "huff" : f.bond > 0.6 && f.wary < 0.1 && f.energy > 0.3 && ++calls % 3 === 1 ? "perk" : null;
@@ -92,11 +97,12 @@ export function createCues(chatty = false): Cues {
     const spin = Math.abs(f.spin), want: Voice | null = level === "off" || typing || menu ? null
       : f.act === "purr" ? "content"
       : f.act === "scroll" ? (level === "full" && spin > (bed === "coil" ? 0.3 : 0.5) ? "coil" : null)
+      : bed === "content" && now - stroked < LINGER_MS && CALM.has(f.act) ? "content"
       : f.act === "sleep" ? (bed === "rest" || (f.at >= CURLED && f.at < EARLY) ? "rest" : null)
       : whim === "nuzzle" && rubbed && wu >= RUB_AT ? "content" : null;
     if (want !== bed) { if (bed) out.push(`${bed}:stop`); if (want) { out.push(f.energy < 0.3 && want !== "rest" ? `${want}:soft` : want); rolled = now; } bed = want; }
     else if (bed === "content" && again) out.push("content");
     else if (bed === "coil" && now - rolled >= ROLL_MS) { rolled = now; out.push(rollCue(spin)); }
     return level === "off" ? [] : out;
-  }, { press });
+  }, { press, reset() { actOn = whimOn = reply = bed = null; stroked = -Infinity; } });
 }

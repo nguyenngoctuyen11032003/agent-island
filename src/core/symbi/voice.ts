@@ -277,9 +277,8 @@ function grr(k: Kit, sec: number, a: number, b: number, c: number, rasp = 0.55) 
   };
 }
 /** chó thở hồng hộc: năm hơi thu thật, mỗi biến thể xếp một thứ tự; hơi hít vào khẽ, sáng, tổng hợp xen giữa. null khi chưa có mẫu */
-const PANTS = [[1, 2, 3, 4, 1, 3, 2, 5, 3], [2, 4, 1, 3, 2, 1, 4, 3, 5], [3, 1, 4, 2, 3, 4, 1, 2, 5], [4, 3, 2, 1, 5, 2, 3, 1, 4]] as const;
 function pants(k: Kit, at: readonly number[], loud: (i: number) => number): Line | null {
-  const speed = [1, 1.06, 0.95, 1.02][k.v % 4]!, all = at.map((_, i) => k.take(`pant-${PANTS[k.v % 4]![i % 9]!}`, speed * (1 + 0.03 * k.rnd()))), b = breath(k); if (all.some((x) => !x)) return null;
+  const all = at.map((_, i) => k.take(`pant-${1 + (i % 4)}`, 1 + 0.03 * k.rnd())), b = breath(k); if (all.some((x) => !x)) return null;
   return (t) => { let y = 0, h = 0; for (let i = 0; i < at.length; i++) { const q = t - at[i]!; if (q < 0 || q > 0.3) continue; y += all[i]!(q) * loud(i); h += puff(q, 0.15, 0.11) * loud(i); } return y + b(1250 * k.tune, 2700, 0.8) * h * 0.32; };
 }
 /** chó phóng lên rồi đáp ở giây `land`, có khi kèm một tiếng "rúp" */

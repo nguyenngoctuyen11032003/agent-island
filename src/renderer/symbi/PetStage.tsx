@@ -33,7 +33,7 @@ export function PetStage({ settings, lang }: { settings: SymbiSettings; lang: La
     const el = canvas.current, g = el?.getContext("2d");
     if (!el || !g) return;
     const player = createPlayer(), speed = createSpeed(), cues = createCues(true);
-    let slow = false, pet: Pet | null = null, raf = 0, last = 0, seen = true, w = 0, h = 0, dpr = 1;
+    let slow = false, tuned = "", pet: Pet | null = null, raf = 0, last = 0, seen = true, w = 0, h = 0, dpr = 1;
     const b = createSymbiBrain({ scale, sleepSec: live.current.settings.sleepSec, mode: "follow", calm: live.current.calm, kind: live.current.settings.kind, asCursor: petAsCursor(live.current.settings) });
     brain.current = b;
     // xem chậm thì tắt tiếng: tiếng không chậm theo được nên sẽ lệch hình
@@ -51,9 +51,9 @@ export function PetStage({ settings, lang }: { settings: SymbiSettings; lang: La
       const dt = Math.min(0.05, (t - last) / 1000); last = t;
       const { settings: s, speed: v, bones: x } = live.current, sc = Math.min(MAX_SCALE, petScale(s));
       if (pet?.kind !== s.kind) pet = createPet(s.kind, s.tendrils); else pet.tendrils(s.tendrils);
-      player.warm(s.kind, s.sound);
+      player.warm(s.kind, s.sound); if (tuned !== `${s.kind}:${s.sound}`) { tuned = `${s.kind}:${s.sound}`; cues.reset(); }
       const f = b.step(Math.max(0.001, dt * v));
-      const heard = level(); if (slow !== (v !== 1)) { slow = v !== 1; if (slow) { player.hush(); pet.hear("mute", -1); } }
+      const heard = level(); if (slow !== (v !== 1)) { slow = v !== 1; if (slow) { player.hush(); cues.reset(); pet.hear("mute", -1); } }
       const said = cues(f, heard, t).map((c) => [c, player.play(s.kind, c, heard)] as const);
       player.glide(s.kind, speed(f.cx, f.cy, f.dt), heard);
       pet.step(f, sc);
@@ -61,7 +61,7 @@ export function PetStage({ settings, lang }: { settings: SymbiSettings; lang: La
       pet.draw(g, { energy: s.energy, scale: sc, dpr, bones: x, say: PET_SAYS[s.kind][live.current.lang] });
       for (const [c, variant] of said) pet.hear(c, variant);
     };
-    const run = () => { cancelAnimationFrame(raf); if (seen && !document.hidden) { last = performance.now(); raf = requestAnimationFrame(loop); } };
+    const run = () => { cancelAnimationFrame(raf); if (seen && !document.hidden) { last = performance.now(); raf = requestAnimationFrame(loop); } else { player.hush(); cues.reset(); } }; // khuất rồi thì im
     // lăn chuột chỉ bị giữ lại sau khi đã bấm vào khung; chưa bấm thì trang vẫn cuộn bình thường
     let engaged = false, held = false;
     const letGo = () => { if (held) { held = false; b.button("left", false); } };

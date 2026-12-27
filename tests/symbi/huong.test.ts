@@ -35,6 +35,33 @@ describe.each(WAYS)("%s: chuột tới từ hướng nào cũng vỗ ngay tại 
   });
 });
 
+describe.each(WAYS)("%s: đổi hướng", (_way, asCursor) => {
+  it.each(BEASTS)("%s: vừa tới nơi đã quay đầu, đi ngược qua người: nằm lại phía sau, không chạy trước con trỏ", (kind) => {
+    for (let d = 0; d < 8; d++) for (const rest of [0, 0.2, 0.5]) for (const len of [70, 160]) for (const sec of [0.25, 0.9]) { const h = hand(kind, 5, asCursor), ux = Math.cos((d * Math.PI) / 4), uy = Math.sin((d * Math.PI) / 4); h.go(1.2); h.move(0.4, -ux * 300, -uy * 300); h.go(rest); h.move(sec, ux * len, uy * len); h.click(); h.go(1); const f = h.b.frame; expect((f.x - f.cx) * ux + (f.y + FEET - f.cy) * uy, `${NAMES[d]} nghỉ ${rest} đi ${len}/${sec}`).toBeLessThan(0); }
+  });
+  it.each(BEASTS)("%s: rê rất chậm về phía mình thì để con trỏ đi qua, không bị đẩy lùi suốt đường, không dính trên con trỏ", (kind) => {
+    for (const speed of [20, 40, 70, 110]) for (const way of [1, -1] as const) { const h = hand(kind, 5, asCursor); let front = 0, on = 0, n = 0; h.b.options({ scale: 1, sleepSec: 300, mode: "follow", calm: true, kind, asCursor }); /* đang rình thì cố ý lùi lấy đà trước con mồi bò chậm, nên tắt việc tự làm */ h.go(1.2); h.move(0.45, -way * 300, 0); h.go(1.5); const { cx, cy } = h.b.frame, all = Math.round((200 / speed) * 60); for (let i = 1; i <= all; i++) { h.b.pointer(Math.round(cx + (way * 200 * i) / all), cy, 5000 + i * 16.7); h.go(1 / 60, (f) => { n++; if ((f.x - f.cx) * way > 3) front++; if (Math.hypot(f.x - f.cx, f.y + FEET - f.cy) < 4) on++; }); } expect((front / n) * 200, `${speed}`).toBeLessThan(40); expect(on / 60, `${speed}`).toBeLessThan(0.6); }
+  });
+});
+
+describe("chuyện nhỏ quanh con trỏ", () => {
+  it.each(BEASTS)("%s: hất chuột ngắn chưa qua người thì ở nguyên bên đang đứng", (kind) => {
+    for (const way of [1, -1] as const) for (const len of [10, 18, 22]) for (const sec of [0.08, 0.12]) { const h = hand(kind, 5); h.go(1.2); h.move(0.45, -way * 300, 0); h.go(1.5); h.move(sec, way * len, 0); h.click(); h.go(1.2); expect((h.b.frame.x - h.b.frame.cx) * way, `${len}/${sec}`).toBeGreaterThan(10); }
+  });
+  it.each(BEASTS)("%s: đứng ngay dưới hay ngay trên con trỏ mà chuột nhích ngang vài px thì không quay qua quay lại", (kind) => {
+    for (const way of [1, -1] as const) for (const size of [6, 14]) for (const first of [1, -1]) { const h = hand(kind, 5), c = createBeast(kind, seeded(5)); let side = 0, turns = 0; h.b.options({ scale: 1, sleepSec: 300, mode: "follow", calm: true, kind }); h.go(1.2, (f) => c.step(f, 1)); h.move(0.45, 0, way * 300, (f) => c.step(f, 1)); h.go(1.5, (f) => c.step(f, 1)); const see = (f: SymbiFrame) => { c.step(f, 1); const q = Math.cos(c.yaw); if (Math.abs(q) > 0.4) { if (side && Math.sign(q) !== side) turns++; side = Math.sign(q); } }; for (let i = 0; i < 6; i++) { h.move(0.2, (i % 2 ? -1 : 1) * first * size, 0, see); h.go(0.2, see); } expect(turns, `${way} ${size}`).toBeLessThanOrEqual(1); }
+  });
+  it.each(BEASTS)("%s: con trỏ lướt ngược qua người rồi dừng thì quay lại nhìn ngay, không đứng quay lưng", (kind) => {
+    for (const way of [1, -1] as const) for (const len of [45, 75, 120]) for (const sec of [0.2, 0.5]) { const h = hand(kind, 5), c = createBeast(kind, seeded(5)), see = (f: SymbiFrame) => c.step(f, 1); let away = 0, k = 0; h.go(1.2, see); h.move(0.45, -way * 300, 0, see); h.go(1.5, see); h.move(sec, way * len, 0, see); h.go(1.8, (f) => { see(f); if (++k > 30 && Math.cos(c.yaw) * Math.sign(f.cx - f.x) < -0.3) away++; }); expect(away / 60, `${len}/${sec}`).toBeLessThan(0.4); }
+  });
+  it.each(BEASTS)("%s làm con trỏ, sát mép trên màn hình: đổi hướng ngang vẫn theo sau", (kind) => {
+    for (const y of [2, 15, 40]) for (const way of [1, -1] as const) for (const [len, sec] of [[80, 0.3], [200, 0.8], [500, 1.2]] as const) { const h = hand(kind, 5, true, 1280, y); h.go(1.2); h.move(0.4, -way * 300, 0); h.go(0.5); h.move(sec, way * len, 0); h.go(0.3); expect((h.b.frame.x - h.b.frame.cx) * way, `y=${y} ${len}`).toBeLessThan(3); }
+  });
+  it.each(BEASTS)("%s làm con trỏ: bấm phải xong không bỏ con trỏ quá bốn giây dù menu đã đóng", (kind) => {
+    const h = hand(kind, 5, true); h.go(1.2); h.b.button("right", true); h.b.button("right", false); h.go(0.5); h.move(0.6, 150, 200); for (let i = 0; i < 12; i++) { h.move(0.2, i % 2 ? -3 : 3, 0); h.go(0.2); } expect(Math.hypot(h.b.frame.x - h.b.frame.cx, h.b.frame.y + FEET - h.b.frame.cy)).toBeLessThan(40);
+  });
+});
+
 describe.each(WAYS)("%s: đi thẳng lên, đi thẳng xuống", (_way, asCursor) => {
   /** đi dọc rồi bấm; trả về mọi khung sau cú bấm */
   const vertical = (kind: BeastKind, way: 1 | -1, button: "left" | "right", mode: "arrow" | "text" | "hidden", len = 330) => { const h = hand(kind, 6, asCursor), c = createBeast(kind, seeded(6)), see = (f: SymbiFrame) => c.step(f, 1); h.go(1.2, see); h.b.shape(mode); h.move(0.5, 0, way * len, see); h.go(0.06, see); h.b.button(button, true); h.b.button(button, false);

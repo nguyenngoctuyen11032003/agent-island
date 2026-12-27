@@ -37,7 +37,7 @@ interface Live { voice: Voice; src: AudioBufferSourceNode; gain: GainNode; /** n
 interface Job { key: string; make: () => Generator<void, Float32Array, void>; run: Generator<void, Float32Array, void> | null; then: (() => void) | null; until: number }
 
 export function createPlayer() {
-  let ctx: AudioContext | null = null, out: AudioNode | null = null, sleep: ReturnType<typeof setTimeout> | null = null, armed = 0, wind: Wind | null = null, dead = false, opening = false, warmed = "", jobs: Job[] = [], ticking = false, spare = 0, muted = false, bank: TakeBank | undefined;
+  let ctx: AudioContext | null = null, out: AudioNode | null = null, sleep: ReturnType<typeof setTimeout> | null = null, armed = 0, /** hạn nghỉ đang đặt là hạn ngắn sau khi thú cưng ngủ */ brief = false, wind: Wind | null = null, dead = false, opening = false, warmed = "", jobs: Job[] = [], ticking = false, spare = 0, muted = false, bank: TakeBank | undefined;
   const cache = new Map<string, AudioBuffer>(), spoken = new Map<string, number>();
   let live: Live[] = [];
 
@@ -64,10 +64,10 @@ export function createPlayer() {
     if (!ctx) { open(); return null; }
     if (ctx.state === "suspended") void ctx.resume();
     const now = performance.now();
-    if (now - armed > 2000 || sleep === null) arm(now);
+    if (brief || now - armed > 2000 || sleep === null) arm(now);
     return ctx;
   }
-  function arm(now: number, wait = REST_MS): void { armed = now; if (sleep) clearTimeout(sleep); sleep = setTimeout(() => { sleep = null; if (live.length) arm(performance.now()); else void ctx?.suspend(); }, wait); }
+  function arm(now: number, wait = REST_MS): void { armed = now; brief = wait < REST_MS; if (sleep) clearTimeout(sleep); sleep = setTimeout(() => { sleep = null; if (live.length) arm(performance.now()); else void ctx?.suspend(); }, wait); }
 
   const keep = (key: string, data: Float32Array): void => { const b = new AudioBuffer({ length: data.length, numberOfChannels: 1, sampleRate: VOICE_RATE }); b.getChannelData(0).set(data); cache.set(key, b); };
   /** đang vẽ thì xin phần thừa của từng khung; không vẽ gì thì mỗi lượt xin chỉ được một lần trong 50 ms, nên làm thêm vài lát nối theo rồi xin lại */

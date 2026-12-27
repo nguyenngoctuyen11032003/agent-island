@@ -209,7 +209,9 @@ export function createBeast(kind: BeastKind, rand: () => number): Beast {
     const landing = moving && !whim && held > 0.04 && Math.hypot(lookX, lookY) < 75 * sc;
     // vừa đi lên tới nơi: đứng quay lưng ngay sau con trỏ mà vỗ, xong một lúc mới quay mặt ra
     const facing = !whim && act !== "grip" && Math.sin(path) < -0.35 && Math.abs(wrap(Math.atan2((lookY - 21 * sc) / TILT, lookX) - path)) < 1.1 && (calmFor < calmAt || (Math.sin(yaw) < -0.35 && cat.paws.some((p) => p.strike >= 0)));
-    let aim = landing || (facing && !moving) ? path : moving ? (path = Math.atan2((my < 0 ? my * ramp(20, 70, -my) : my) / TILT, Math.abs(mx) * bold)) : (calmFor < calmAt || (calmFor < 1.2 && Math.hypot(eyeVX, eyeVY) > 10)) && !inPlace && !whim && act !== "grip" ? path : Math.atan2(lookY / TILT, lookX);
+    // con trỏ ở ngay trên hay ngay dưới thì nhích ngang vài px không làm quay người; vừa lướt ngược qua người thì quay lại nhìn ngay, không đứng quay lưng
+    const eyeing = Math.atan2(lookY / TILT, Math.abs(lookX) < 12 * sc ? 12 * sc * (Math.cos(yaw) < 0 ? -1 : 1) : lookX), keep = Math.abs(wrap(Math.atan2(lookY / TILT, lookX) - path)) > 1.9 ? 0.15 : calmAt;
+    let aim = landing || (facing && !moving) ? path : moving ? (path = Math.atan2((my < 0 ? my * ramp(20, 70, -my) : my) / TILT, Math.abs(mx) * bold)) : (calmFor < keep || (keep === calmAt && calmFor < 1.2 && Math.hypot(eyeVX, eyeVY) > 10)) && !inPlace && !whim && act !== "grip" ? path : eyeing;
     // nhích từng bước nhỏ thì vẫn chếch mặt ra ngoài, không quay ngang rồi quay lại sau mỗi bước
     // chạy thẳng lên hay thẳng xuống vẫn chếch người một chút: thấy lưng, đuôi, cả hai mắt chứ không bẹp thành một cột
     if (moving && !landing) { const n = Math.max(Math.sin(aim), lerp(0.55, -1, ramp(30, 80, Math.min(mv, Math.hypot(eyeVX, eyeVY) * 1.2 + 2 * Math.max(0, Math.hypot(lookX, lookY) / sc - 75))))), q = Math.asin(clamp(n, -0.93, 0.93)); aim = bold < 0 ? Math.PI - q : q; path = aim; }
@@ -297,7 +299,7 @@ export function createBeast(kind: BeastKind, rand: () => number): Beast {
       const tall = p.strike >= 0 && act !== "grip";
       let dx = hx - lerp(0, tall ? (twin ? 0 : outer(p.side) * 15) : 0, over) * s - (baseX + p.jx - ox), dy = hy - lerp(0, tall ? (twin ? -21 : -18) : -30, over) * s - (baseY + p.jy - oy + reachUp * rise * s);
       { const l = Math.hypot(dx, dy) || 1, q = Math.max(0, 1 - ((LEG - 1.5) * (1 - over) * s) / l); dx *= q; dy *= q; }
-      const d = Math.hypot(dx, dy) || 1, need = Math.min(d, lerp(act === "grip" ? NUDGE.grip : tall ? NUDGE.slap : NUDGE.pin, NUDGE.over, over) * s) * k; pull = k; wantX = (dx / d) * need; wantY = (dy / d) * need;
+      const d = Math.hypot(dx, dy) || 1, need = Math.min(d, lerp(act === "grip" ? NUDGE.grip : tall ? NUDGE.slap + 8 * ramp(30, 90, v) : NUDGE.pin, NUDGE.over, over) * s) * k; pull = k; wantX = (dx / d) * need; wantY = (dy / d) * need;
       // đang chạy thì không giật ngược lại hướng chạy
       if (p.strike >= 0 && v > 150) { const a = (Math.min(0, wantX * f.vx + wantY * f.vy) / (v * v)) * ramp(150, 400, v); wantX -= a * f.vx; wantY -= a * f.vy; }
     };
