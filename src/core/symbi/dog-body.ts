@@ -22,7 +22,7 @@ export const DOG_BODY: Body = {
     both: pose(-9.4, 20, 2.2, 30, 6, 46, { tl: 0.8, tc: 0.08, hp: 0.1 }),
     sitLift: pose(-6.5, 10, 1.8, 25.4, 4.8, 43.6, { tl: 0, tc: 0.03, hp: 0.05 }),
     sitSlam: pose(-6.7, 10.4, 4.8, 18.6, 8.6, 35, { tl: 0, tc: 0.03, hp: -0.06 }),
-    ball: pose(-4.5, 12, 4, 12, 6, 12.6, { tuck: 1, tl: 1.57, tc: 0.3, ear: 0.6 }),
+    ball: pose(-4, 12, 4, 12, 0.4, 12.3, { tuck: 1, tl: 1.57, tc: 0.3, ear: 0.6 }),
     flop: pose(-9, 10.5, 7, 10.5, 19, 9.5, { tuck: 0.35, roll: 1, tl: 0, tc: 0.03, ear: 0.2 }),
   },
 };
