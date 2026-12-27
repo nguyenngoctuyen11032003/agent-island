@@ -1,8 +1,7 @@
 import { app, powerMonitor, screen, systemPreferences } from "electron";
 import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { petAsCursor, petScale, type Rgb } from "../../core/symbi/types";
-import { themeOf } from "../../core/themes";
+import { petAsCursor, petScale } from "../../core/symbi/types";
 import type { FeatureContext } from "../ipc-registry";
 import { rendererUrl } from "../app/windows";
 import { controlView, onControlChange } from "../cu/control";
@@ -47,7 +46,6 @@ export function register(ctx: FeatureContext): void {
     blocked: () => locked || asleep || hidden(),
     calm: () => { const m = ctx.settings().motion; return m === "reduced" || (m === "system" && systemPreferences.getAnimationSettings().prefersReducedMotion); },
     lang: () => (ctx.settings().language === "en" ? "en" : "vi"),
-    skin: (): Rgb => { const n = parseInt(themeOf(ctx.settings().theme).bg.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; },
     now: () => performance.now(),
     setTimer: (fn, ms) => setTimeout(fn, ms),
     clearTimer: (h) => clearTimeout(h as NodeJS.Timeout),
@@ -107,7 +105,7 @@ export function register(ctx: FeatureContext): void {
   screen.on("display-added", moved); screen.on("display-removed", moved);
   screen.on("display-metrics-changed", () => { moved(); input.reapply(true); });
   onControlChange(() => { controller.refresh(); point(); });
-  ctx.onSettings((next, prev) => { if (fragmentOf(next, symbiFragment) !== fragmentOf(prev, symbiFragment) && JSON.stringify(fragmentOf(next, symbiFragment)) !== JSON.stringify(fragmentOf(prev, symbiFragment))) apply(); else if (next.motion !== prev.motion || next.language !== prev.language || next.theme !== prev.theme) controller.refresh(); });
+  ctx.onSettings((next, prev) => { if (fragmentOf(next, symbiFragment) !== fragmentOf(prev, symbiFragment) && JSON.stringify(fragmentOf(next, symbiFragment)) !== JSON.stringify(fragmentOf(prev, symbiFragment))) apply(); else if (next.motion !== prev.motion || next.language !== prev.language) controller.refresh(); });
 
   if (existsSync(marker) && !dotted() && process.platform === "win32") restore();
   apply();
