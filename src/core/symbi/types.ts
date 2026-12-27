@@ -86,9 +86,9 @@ export interface SymbiFrame {
 export type Rgb = readonly [number, number, number];
 export const SYMBI_INK: Rgb = [6, 7, 10];
 export const SYMBI_SHEEN: Rgb = [58, 64, 80];
-/** Umbra: đen tuyền, vệt bóng, viền tách nền (cùng tông với tua ở đảo thu nhỏ) */
-export const VENOM_BLACK: Rgb = [4, 4, 6];
-export const VENOM_GLOSS: Rgb = [226, 230, 238];
+/** Umbra: màu da khi không biết giao diện đảo (nền đảo cổ điển), vệt bóng trắng như tua ở đảo, viền tách nền */
+export const VENOM_BLACK: Rgb = [0, 0, 0];
+export const VENOM_GLOSS: Rgb = [255, 255, 255];
 export const VENOM_RIM: Rgb = [150, 156, 172];
 /** mèo đen, chó con: màu lông, viền nhãn dán */
 export const STICKER: Rgb = [248, 248, 244];

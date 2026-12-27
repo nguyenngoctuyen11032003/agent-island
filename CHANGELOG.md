@@ -21,6 +21,15 @@ Kiểm bằng test tự động, bảng khung hình và app đã build với v�
 - **Mèo và chó vẽ lại** theo phong cách nhãn dán phẳng quen thuộc: đường viền gọn hơn, chạy, ngủ, vươn vai, choáng dễ nhìn hơn.
 - **Tiếng ngủ, tiếng gừ, tiếng thở dốc thành vòng lặp liền** từ bản thu thật (CC0 1.0, nguồn ghi ở `THIRD_PARTY_NOTICES.md`): vào êm, tỉnh dậy là tắt dần, ngủ chừng một phút thì im hẳn. Tiếng vỗ mềm hơn; mèo ngáp, chó đánh hơi là tiếng thật. Đi và chạy không còn tiếng.
 
+### Umbra lỏng, bóng và sống hơn (2026-12-27)
+
+Kiểm bằng test tự động, bảng khung hình và đo thời gian vẽ khi tắt card đồ hoạ. Chưa thử trên app đã cài, tiếng mới chưa nghe thử bằng tai.
+
+- **Da sơn mài ướt:** cả khối tan liền vào nhau, có vệt đèn và viền bóng; màu theo giao diện đang chọn của đảo.
+- **Nhiều tua nhỏ:** dùng đúng bộ mô phỏng sợi của hiệu ứng Venom trên đảo; giữ kéo càng lâu càng nhiều tua quấn quanh con trỏ.
+- **Đủ hướng:** đi lên thấy lưng và đuôi, đi xuống thấy chính diện; thêm hai tai tròn và đuôi cuộn.
+- **Giọng mới:** giọng bé nhớt, cao và êm, thay giọng gầm trầm.
+
 ### Thú cưng làm con trỏ (2026-12-27)
 
 Kiểm bằng test tự động, bảng khung hình và app đã build với vị trí chuột giả lập; chưa thử bằng tay với chuột thật.
