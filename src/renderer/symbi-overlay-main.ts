@@ -3,11 +3,11 @@ import { createCues } from "../core/symbi/cues";
 import { slices } from "../core/symbi/flow";
 import { createGovernor } from "../core/symbi/governor";
 import { createPulse } from "../core/symbi/pulse";
-import type { SymbiEnergy, SymbiFrame, SymbiKind, SymbiSound } from "../core/symbi/types";
+import type { Rgb, SymbiEnergy, SymbiFrame, SymbiKind, SymbiSound } from "../core/symbi/types";
 import { createPet, type Pet } from "./symbi/pets";
 import { createPlayer, createSpeed } from "./symbi/player";
 
-interface Look { kind: SymbiKind; energy: SymbiEnergy; tendrils: number; sound: SymbiSound; say: string }
+interface Look { kind: SymbiKind; energy: SymbiEnergy; tendrils: number; sound: SymbiSound; say: string; skin?: Rgb }
 type Shot = SymbiFrame & { wx: number; wy: number; side: number; live: boolean; hz: number; scale: number };
 const canvas = document.getElementById("symbi") as HTMLCanvasElement;
 const g = canvas.getContext("2d")!;
@@ -69,7 +69,7 @@ function paint(f: Shot): number {
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.clearRect(0, 0, side, side);
   g.setTransform(dpr, 0, 0, dpr, tx, ty);
-  pet.draw(g, { energy: look.energy, scale: f.scale, say: look.say, dpr, detail: governor.q.detail, res: governor.q.res });
+  pet.draw(g, { energy: look.energy, scale: f.scale, say: look.say, skin: look.skin, dpr, detail: governor.q.detail, res: governor.q.res });
   const cost = performance.now() - from;
   for (const [v, variant] of said) pet.hear(v, variant);
   // cho công cụ đo và kịch bản e2e: khung nào vừa vẽ, gốc tọa độ ở đâu, mức chất lượng nào

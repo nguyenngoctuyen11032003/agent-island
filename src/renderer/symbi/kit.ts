@@ -6,6 +6,7 @@ export type C2 = CanvasRenderingContext2D;
 export const TAU = Math.PI * 2;
 export const css = (c: Rgb, a = 1) => `rgb(${c[0]} ${c[1]} ${c[2]} / ${a})`;
 export interface DrawOptions { energy: SymbiEnergy; scale: number; bones?: boolean; /** lời trong bong bóng khi kêu */ say?: string;
+  /** màu da Umbra: nền đảo của giao diện đang dùng */ skin?: Rgb;
   /** điểm ảnh thật trên một DIP */ dpr?: number;
   /** bộ tự hạ chất lượng: 2 = đủ, 1 = bớt lớp sáng và nửa số hạt, 0 = tối giản */ detail?: 0 | 1 | 2;
   /** hệ số độ phân giải của khối dựng (1 = đủ) */ res?: number }

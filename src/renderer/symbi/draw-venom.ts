@@ -1,15 +1,22 @@
 // Vẽ Venom: khối nhớt đen bóng. Mọi vệt sáng tính từ một nguồn sáng ở trên-trái nên trượt trên da khi tua cuộn hay đầu quay; viền mảnh tách khỏi nền tối.
+// Màu da là màu nền đảo đang dùng (o.skin); co giật, bóng, màng, tơ và tua nhú của tua nằm ở venom-flesh.ts.
 import { Blob } from "../../core/symbi/blob";
 import { SYMBI_ENERGY, SYMBI_MAW, SYMBI_TONGUE, SYMBI_TOOTH, VENOM_BLACK, VENOM_GLOSS, VENOM_RIM, type Rgb } from "../../core/symbi/types";
 import { NODES, type Arm, type V3, type VenomPet } from "../../core/symbi/venom-pet";
-import { css, outline, ribbon, shadow, shakes, TAU, ticks, type C2, type DrawOptions } from "./kit";
+import { css, outline, ribbon, shadow, shakes, taper, TAU, ticks, type C2, type DrawOptions } from "./kit";
+import { VENOM_POINTS } from "../../core/venom-sim";
+import { drawVenom } from "../venom/draw";
+import { fibres, flex, QX, QY, sheen, swell, webs } from "./venom-flesh";
+import { canWet, wet } from "./venom-gloss";
 
 const trunk = new Blob(56), dome = new Blob(50), RAD = Math.PI / 180, N1 = NODES - 1;
 const A: V3 = { x: 0, y: 0, z: 0 }, B: V3 = { ...A }, C: V3 = { ...A }, O: V3 = { ...A };
 /** hướng tới nguồn sáng trên màn hình */
 const LX = -0.55, LY = -0.835;
-/** ánh than chì trên khối đen: cho thấy khối tròn */
-const COAL: Rgb = [52, 58, 74];
+/** màu da lúc này, và các sắc xám trung tính pha từ nó để thấy khối tròn */
+let INK: Rgb = VENOM_BLACK, COAL: Rgb = VENOM_BLACK, DUSK: Rgb = VENOM_BLACK;
+const lift = (c: Rgb, k: number): Rgb => [c[0] + (255 - c[0]) * k, c[1] + (255 - c[1]) * k, c[2] + (255 - c[2]) * k].map(Math.round) as unknown as Rgb;
+function dye(skin: Rgb): void { if (skin === INK && COAL !== INK) return; INK = skin; COAL = lift(skin, 0.2); DUSK = lift(skin, 0.075); }
 /** khối đầu: từ (trước, lên, bán kính) tới (trước, lên, bán kính), độ chảy */
 const SKULL: readonly (readonly [number, number, number, number, number, number, number])[] = [
   [-0.3, 0.2, 0.8, 0.1, 0.08, 0.96, 0.1], [0.2, -0.1, 0.82, 0.62, -0.62, 0.4, 0.2],
@@ -32,31 +39,7 @@ function cone(c: VenomPet): void {
 }
 function girth(W: Float32Array, a: Arm, c: VenomPet, s: number): void {
   const w = a.thick * s * a.w, t = c.time * 2.3 + a.phase, k = c.frame!.calm ? 0.12 : 0.4;
-  for (let i = 0; i < NODES; i++) { const u = i / N1; W[i] = w * CONE[i]! * (1 + k * Math.sin(t - u * 7) * u * (1 - u)); }
-}
-
-const hx = new Float32Array(NODES), hy = new Float32Array(NODES), hw = new Float32Array(NODES), dl = new Float32Array(NODES), nx = new Float32Array(NODES), ny = new Float32Array(NODES), show = new Float32Array(NODES);
-/** Vệt bóng của một tua: chỉ sáng nơi da quay về phía nguồn sáng, lệch và dày mỏng theo góc nên tự trượt khi tua uốn. */
-function gloss(g: C2, a: Arm, W: Float32Array, k: number, c: VenomPet, q: number): void {
-  // bóng chỉ hiện từ chỗ tua rời thân (khoảng 14 px), tua dài hay ngắn cũng vậy
-  const { px, py } = a, from0 = Math.min(0.4, (14 * a.thick) / (6.5 * (N1 * a.l[4]! + 1)));
-  for (let i = 0; i < NODES; i++) { const p = Math.max(0, i - 1), q = Math.min(N1, i + 1), dx = px[q]! - px[p]!, dy = py[q]! - py[p]!, l = Math.hypot(dx, dy) || 1; nx[i] = -dy / l; ny[i] = dx / l; dl[i] = nx[i]! * LX + ny[i]! * LY; show[i] = smooth(from0, from0 + 0.24 + 0.2 * c.stretch, i / N1); }
-  const lay = (from: number, to: number, off: number, wide: number, lo: number, hi: number, ends: number): Path2D => {
-    const p = new Path2D(), n = to - from + 1;
-    for (let j = 0; j < n; j++) {
-      const i = from + j, r = W[i]!, d = dl[i]!, o = r * off * d;
-      hx[j] = px[i]! + nx[i]! * o; hy[j] = py[i]! + ny[i]! * o; hw[j] = r * wide * smooth(lo, hi, Math.abs(d)) * Math.sin(Math.PI * (j / (n - 1)) ** ends) * show[i]! + 0.02;
-    }
-    let bx = 0, by = 0;
-    for (let side = 1; side >= -1; side -= 2) for (let m = 0; m < n; m++) {
-      const j = side > 0 ? m : n - 1 - m, e = Math.max(0, j - 1), q = Math.min(n - 1, j + 1), dx = hx[q]! - hx[e]!, dy = hy[q]! - hy[e]!, l = Math.hypot(dx, dy) || 1, x = hx[j]! - (dy / l) * hw[j]! * side, y = hy[j]! + (dx / l) * hw[j]! * side;
-      if (side > 0 && m === 0) p.moveTo(x, y); else if (m === 0) p.lineTo(x, y); else p.quadraticCurveTo(bx, by, m === n - 1 ? x : (bx + x) / 2, m === n - 1 ? y : (by + y) / 2);
-      bx = x; by = y;
-    }
-    p.closePath(); return p;
-  };
-  if (q > 1) { g.fillStyle = css(COAL, 0.9 * k); g.fill(lay(0, 13, 0.3, 0.5, 0.1, 0.9, 0.75)); }
-  g.fillStyle = css(VENOM_GLOSS, 0.92 * k); g.fill(lay(2, 11, 0.5, 0.15, 0.3, 0.95, 0.7));
+  for (let i = 0; i < NODES; i++) { const u = i / N1; W[i] = w * CONE[i]! * (1 + k * Math.sin(t - u * 7) * u * (1 - u)) * swell(a, u, c.time, c.frame!.calm); }
 }
 
 /** điểm trên mặt theo góc (sang bên, lên); khuất ra sau thì ép về mép đầu cho mắt mỏng dần chứ không cụt */
@@ -109,7 +92,7 @@ function maw(g: C2, c: VenomPet): void {
   p.moveTo(UX[0]!, UY[0]!); for (let i = 1; i <= 12; i++) p.lineTo(UX[i]!, UY[i]!); for (let i = 11; i > 0; i--) p.lineTo(DX[i]!, DY[i]!); p.closePath();
   lower.moveTo(UX[0]!, UY[0]!); for (let i = 1; i < 12; i++) lower.lineTo(DX[i]!, DY[i]!); lower.lineTo(UX[12]!, UY[12]!);
   g.fillStyle = css(SYMBI_MAW); g.fill(p);
-  g.save(); g.clip(p); g.fillStyle = css(VENOM_BLACK, 0.55); g.beginPath(); g.ellipse((UX[6]! + DX[6]!) / 2, UY[6]! + drop * 0.34, c.r * 0.5, drop * 0.34, 0, 0, TAU); g.fill(); g.restore();
+  g.save(); g.clip(p); g.fillStyle = css(INK, 0.55); g.beginPath(); g.ellipse((UX[6]! + DX[6]!) / 2, UY[6]! + drop * 0.34, c.r * 0.5, drop * 0.34, 0, 0, TAU); g.fill(); g.restore();
   // răng: mọc từ hai mép, dài ngắn so le, hai răng nanh dài nhất
   const teeth = new Path2D(), row = (X: Float32Array, Y: Float32Array, Q: Float32Array, W: Float32Array, n: number, grow: number) => {
     for (let i = 0; i < n; i++) {
@@ -120,7 +103,7 @@ function maw(g: C2, c: VenomPet): void {
   };
   // lưỡi mọc từ trong họng, đè lên răng và môi dưới; răng trên trùm gốc lưỡi
   const under = new Path2D(); teethLow(under, s, m); g.fillStyle = css(SYMBI_TOOTH); g.fill(under);
-  g.strokeStyle = css(VENOM_BLACK); g.lineWidth = 1.6 * s; g.stroke(lower);
+  g.strokeStyle = css(INK); g.lineWidth = 1.6 * s; g.stroke(lower);
   if (c.tongue > 0.03) tongue(g, c, s);
   row(UX, UY, DX, DY, 11, 7.2); g.fillStyle = css(SYMBI_TOOTH); g.fill(teeth);
 }
@@ -143,7 +126,7 @@ function tongue(g: C2, c: VenomPet, s: number): void {
 /** Đầu bóng ướt: mảng than chì phía sáng, một vệt loá lớn hình trăng khuyết, vài thớ mảnh chạy ra gáy trượt theo khi đầu quay. */
 function shine(g: C2, c: VenomPet, head: Path2D): void {
   const r = c.r, x = c.hx + LX * r * 0.42, y = c.hy + LY * r * 0.42, m = g.createRadialGradient(x, y, r * 0.08, c.hx, c.hy, r * 1.25);
-  m.addColorStop(0, css(COAL)); m.addColorStop(0.5, css([20, 22, 30])); m.addColorStop(0.95, css(VENOM_BLACK)); g.fillStyle = m; g.fill(head);
+  m.addColorStop(0, css(COAL)); m.addColorStop(0.5, css(DUSK)); m.addColorStop(0.95, css(INK)); g.fillStyle = m; g.fill(head);
   // trăng khuyết trên đỉnh đầu
   const slide = Math.cos(c.yaw) * 0.16, a0 = Math.atan2(LY, LX) + slide, p = new Path2D(), R = r * 0.8;
   for (let i = 0; i <= 14; i++) { const t = i / 14, a = a0 - 0.62 + t * 1.24, w = Math.sin(t * Math.PI) ** 0.8 * r * 0.085; p.lineTo(c.hx + Math.cos(a) * (R + w), c.hy + Math.sin(a) * (R + w) * 0.97); }
@@ -161,7 +144,7 @@ function coil(g: C2, c: VenomPet, s: number): void {
     const R = (9.5 + 14.5 * b ** 0.9) * s * (0.8 + 0.2 * k), y = y0 + (y1 - y0) * b, w = (4.6 + 3.4 * b) * s * k, x = c.x + (c.hx - c.x) * (1 - b) * 0.6 + Math.sin(c.time * 3 - b * 5) * 0.8 * s;
     const arc = (r: number, dy: number, q0: number, q1: number) => { const p = new Path2D(); for (let j = 0; j <= 12; j++) { const q = q0 + ((q1 - q0) * j) / 12, X = x - Math.cos(q) * r, Y = y + dy + Math.sin(q) * r * 0.26 - Math.cos(q) * 2.4 * s; if (j === 0) p.moveTo(X, Y); else p.lineTo(X, Y); } return p; };
     const band = arc(R, 0, 0.1, Math.PI - 0.1);
-    g.strokeStyle = css(VENOM_RIM, 0.5 * k); g.lineWidth = w + 1.5 * Math.sqrt(s); g.stroke(band); g.strokeStyle = css(VENOM_BLACK); g.lineWidth = w; g.stroke(band);
+    g.strokeStyle = css(VENOM_RIM, 0.5 * k); g.lineWidth = w + 1.5 * Math.sqrt(s); g.stroke(band); g.strokeStyle = css(INK); g.lineWidth = w; g.stroke(band);
     g.strokeStyle = css(COAL, 0.8 * k); g.lineWidth = w * 0.42; g.stroke(arc(R, -w * 0.16, 0.3, 2.3)); g.strokeStyle = css(VENOM_GLOSS, 0.85 * k); g.lineWidth = w * 0.15; g.stroke(arc(R, -w * 0.24, 0.45, 1.5));
   }
 }
@@ -171,7 +154,64 @@ function beads(g: C2, c: VenomPet, s: number, light: Rgb): void {
   const k = c.halo; if (k < 0.03) return;
   const x = c.hx, y = c.hy - 37 * s, p = new Path2D(), top = new Path2D(), lead = c.orbit * 1.15;
   for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU - Math.PI / 2, t = (((lead - i / 8) % 1) + 1) % 1, r = (1.1 + 2.1 * (1 - t) ** 1.6) * s * k, X = x + Math.cos(a) * 9.5 * s * k, Y = y + Math.sin(a) * 9.5 * s * k; p.moveTo(X + r, Y); p.arc(X, Y, r, 0, TAU); if (t < 0.5) { const q = r * 0.55 * (1 - 2 * t); top.moveTo(X + q, Y); top.arc(X, Y, q, 0, TAU); } }
-  g.strokeStyle = css(VENOM_RIM, 0.8 * k); g.lineWidth = 1.5 * s; g.stroke(p); g.fillStyle = css(VENOM_BLACK); g.fill(p); g.fillStyle = css(light, k); g.fill(top);
+  g.strokeStyle = css(VENOM_RIM, 0.8 * k); g.lineWidth = 1.5 * s; g.stroke(p); g.fillStyle = css(INK); g.fill(p); g.fillStyle = css(light, k); g.fill(top);
+}
+
+/** đuôi tua cuộn: chĩa ngược hướng mặt nên nhìn là biết đang quay đi đâu */
+const EX = new Float32Array(NODES), EY = new Float32Array(NODES);
+function tail(g: C2, c: VenomPet, s: number, bare = false): void {
+  const k = (1 - c.twist) * (1 - 0.7 * c.melt) * (1 - c.stretch);
+  if (k < 0.1) return;
+  const fx = Math.cos(c.yaw), fy = Math.sin(c.yaw), calm = c.frame!.calm ? 0.2 : 1, dx = -fx - 0.55 * fy * c.side, dy = -0.45 * fy - 0.12, a = Math.atan2(dy, dx), turn = dx >= 0 ? -1 : 1, seg = 2.25 * s * k;
+  let x = c.x - (fx * 8 + fy * c.side * 6) * s, y = c.y + (6 - fy * 3) * s;
+  for (let i = 0; i < NODES; i++) { EX[i] = x; EY[i] = y; const u = i / N1, o = a + turn * 2.3 * u * u + Math.sin(c.time * 3.4 - u * 4) * 0.5 * u * calm; x += Math.cos(o) * seg; y += Math.sin(o) * seg; }
+  const p = taper(EX, EY, 4.6 * s, 2.1 * s);
+  if (!bare) { g.strokeStyle = css(VENOM_RIM, 0.72); g.lineWidth = 1.7 * Math.sqrt(s); g.stroke(p); }
+  g.fillStyle = css(INK); g.fill(p); g.beginPath(); g.arc(EX[0]!, EY[0]!, 4.6 * s, 0, TAU); g.fill();
+  if (bare) return;
+  g.beginPath(); for (let i = 2; i < NODES - 4; i++) g.lineTo(EX[i]! + LX * 2 * s, EY[i]! + LY * 2 * s); g.strokeStyle = css(VENOM_GLOSS, 0.7); g.lineWidth = 1.1 * s; g.stroke();
+}
+
+/** hai "tai" tròn mũm trên đỉnh đầu, xoay theo đầu nên nhìn là biết đang quay hướng nào */
+function ears(blob: Blob, c: VenomPet, s: number): void {
+  const k = 1 - c.stretch;
+  for (const q of [-1, 1]) {
+    c.onHead(-0.05, q * 0.6, 0.66, A); c.onHead(-0.16 - 0.3 * c.spike, q * (0.9 + 0.05 * Math.sin(c.time * 2.3 + q)), 1.12 + 0.06 * Math.sin(c.time * 3.1 + q * 2), B);
+    blob.add(A.x, A.y, 6 * s, A.x + (B.x - A.x) * k, A.y + (B.y - A.y) * k, 4.2 * s, 2.2 * s);
+  }
+}
+
+/** lưới tơ gãy khúc giữa các sợi đang quấn, như mạng nhớt kéo căng; toạ độ của bộ mô phỏng sợi */
+function net(g: C2, c: VenomPet, color: string): void {
+  const held = c.goo.strands.filter((t) => t.on && t.kind === "reach" && t.state !== "recoil");
+  if (held.length < 2) return;
+  g.beginPath();
+  for (let n = 0; n + 1 < held.length; n++) {
+    const a = held[n]!.pts, b = held[n + 1]!.pts;
+    for (const i of [2, 5, 7]) {
+      const j = Math.min(VENOM_POINTS - 1, i + 1 + (n % 2)), ax = a[2 * i]!, ay = a[2 * i + 1]!, bx = b[2 * j]!, by = b[2 * j + 1]!, len = Math.hypot(bx - ax, by - ay);
+      if (len < 4 || len > 60) continue;
+      const jag = Math.sin(n * 5.3 + i * 2.7 + c.time * 1.3) * Math.min(5, len * 0.22), nx = -(by - ay) / len, ny = (bx - ax) / len;
+      g.moveTo(ax, ay); g.lineTo(ax + (bx - ax) * 0.34 + nx * jag, ay + (by - ay) * 0.34 + ny * jag); g.lineTo(ax + (bx - ax) * 0.68 - nx * jag * 0.6, ay + (by - ay) * 0.68 - ny * jag * 0.6); g.lineTo(bx, by);
+    }
+  }
+  g.strokeStyle = color; g.lineWidth = 0.9; g.stroke();
+}
+
+/** khung vừa khít mọi thứ thuộc lớp da (tua, sợi, thân, giọt): phủ sáng càng ít điểm ảnh càng nhẹ */
+const BOX = { x: 0, y: 0, w: 0, h: 0 };
+function bounds(c: VenomPet, s: number, strands: boolean): typeof BOX {
+  let x0 = c.x - 34 * s, x1 = c.x + 34 * s, y0 = c.hy - 30 * s, y1 = c.ground + 6 * s;
+  const add = (x: number, y: number, r: number) => { if (x - r < x0) x0 = x - r; if (x + r > x1) x1 = x + r; if (y - r < y0) y0 = y - r; if (y + r > y1) y1 = y + r; };
+  for (let i = 0; i < c.arms.length; i++) for (let k = 2; k < NODES; k++) add(QX[i]![k]!, QY[i]![k]!, GIRTH[i]![k]! + 3 * s);
+  if (strands) {
+    for (const t of c.goo.strands) if (t.on) { for (let i = 0; i < VENOM_POINTS; i++) add(t.pts[2 * i]! * s, t.pts[2 * i + 1]! * s, 7 * s); for (let i = 0; i < t.coilN; i++) add(t.coil[2 * i]! * s, t.coil[2 * i + 1]! * s, 4 * s); }
+    if (c.goo.knot.r > 0) add(c.goo.knot.x * s, c.goo.knot.y * s, c.goo.knot.r * 1.5 * s);
+    for (const k of c.goo.spikes) if (k.on) add(k.tx * s, k.ty * s, 3 * s);
+  }
+  for (const d of c.drops) if (d.on) add(d.x, d.y, d.r + 2 * s);
+  BOX.x = x0; BOX.y = y0; BOX.w = x1 - x0; BOX.h = y1 - y0;
+  return BOX;
 }
 
 /** Vẽ ở hệ toạ độ màn hình; người gọi đã dịch gốc và xóa khung cũ. */
@@ -179,51 +219,96 @@ export function drawVenomPet(g: C2, c: VenomPet, o: DrawOptions): void {
   const f = c.frame;
   if (!f || f.life <= 0.01) return;
   const s = c.s, q = o.detail ?? 2, { light, deep } = SYMBI_ENERGY[o.energy], melt = c.melt, r = c.r;
+  dye(o.skin ?? VENOM_BLACK);
+  // da sơn mài: chỉ ở mức vẽ đủ, máy đuối thì vẽ phẳng như cũ
+  const gloss = q > 1 && canWet();
   g.save(); g.lineCap = "round"; g.lineJoin = "round";
   shadow(g, c.x + 3 * s, c.ground + 5 * s, 40 * s, 1 + c.stretch * 0.35 + 0.12 * melt, 0.36);
-  for (const o of c.rings) if (o.on) ticks(g, o.x, o.y, o.age / (o.big ? 0.6 : 0.34), s, o.big, VENOM_BLACK, VENOM_GLOSS);
+  for (const o of c.rings) if (o.on) ticks(g, o.x, o.y, o.age / (o.big ? 0.6 : 0.34), s, o.big, INK, VENOM_GLOSS);
 
-  cone(c); c.arms.forEach((a, i) => girth(GIRTH[i]!, a, c, s));
+  cone(c); c.arms.forEach((a, i) => { girth(GIRTH[i]!, a, c, s); flex(c, i, s); });
   const skull = (blob: Blob) => { for (const [f0, u0, r0, f1, u1, r1, m] of SKULL) { c.onHead(f0, 0, u0, A); c.onHead(f1, 0, u1, B); blob.add(A.x, A.y, r0 * r, B.x, B.y, r1 * r, (m + 0.3 * c.stretch) * r); } if (c.jaw > 0.02) { c.onHead(0.2, 0, -0.45, A); c.onHead(0.5 - 0.1 * c.jaw, 0, -0.62 - 0.95 * c.jaw, B); blob.add(A.x, A.y, 0.62 * r, B.x, B.y, (0.4 - 0.06 * c.jaw) * r, 0.2 * r); } };
   // thân + đầu + gốc tua: một khối liền
   const blob = trunk; blob.begin(c.x, c.y - 4 * s, 1.86 * s);
-  const wx = (4 * (1 - c.stretch) + 18 * melt + 7 * Math.max(0, c.squash)) * s, rt = (11.5 - 2.5 * melt - 3.5 * c.stretch) * s * (1 - 0.5 * c.squash), low = c.y + (3 - 3 * c.stretch) * s;
+  const wx = (1.8 * (1 - c.stretch) + 19 * melt + 7 * Math.max(0, c.squash)) * s, rt = (13 - 4 * melt - 5 * c.stretch) * s * (1 - 0.5 * c.squash), low = c.y + (2 - 2 * c.stretch) * s;
   blob.add(c.x - wx, low, rt, c.x + wx, low, rt, 0.1);
-  blob.add(c.x, c.y, 9.5 * s, c.hx, c.hy, r * 0.62, 5 * s);
+  blob.add(c.x, c.y, 10 * s, c.hx, c.hy, r * 0.6, 6 * s);
   if (c.stretch > 0.05) { const k = c.stretch, dx = c.x - c.hx, dy = c.y - c.hy, l = Math.hypot(dx, dy) || 1; blob.add(c.x, c.y, 9 * s, c.x + (dx / l) * 27 * s * k, c.y + (dy / l) * 27 * s * k, 3 * s, 4 * s); }
   if (melt > 0.05) blob.add(c.x - 31 * s * melt, c.ground - 3 * s, 3.4 * s * melt, c.x + 31 * s * melt, c.ground - 3 * s, 3.4 * s * melt, 9 * s);
   if (c.twist > 0.05) blob.add(c.hx, c.hy + 8 * s, 9 * s * c.twist, c.x, c.ground - 12 * s, 15 * s * c.twist, 5 * s);
-  skull(blob);
-  c.arms.forEach((a, i) => { const W = GIRTH[i]!; let k = 0, left = 13 * s, l = 1; while (k < 4 && left > (l = Math.hypot(a.px[k + 1]! - a.px[k]!, a.py[k + 1]! - a.py[k]!) || 1)) { left -= l; k++; } const e = k < 4 ? left / l : 0; blob.add(a.px[0]!, a.py[0]!, W[0]!, a.px[k]! + (a.px[k + 1]! - a.px[k]!) * e, a.py[k]! + (a.py[k + 1]! - a.py[k]!) * e, W[k]! + (W[k + 1]! - W[k]!) * e, 4.5 * s); });
-  const body = outline(blob), limbs = c.arms.map((a, i) => { const W = GIRTH[i]!; return ribbon(a.px, a.py, 0, N1, (u) => W[Math.round(u * N1)]!); }), drops = new Path2D();
+  // khối thịt trườn dưới da: viền thân gồ lên rồi lặn
+  if (q > 0 && !f.calm && c.twist < 0.3 && c.stretch < 0.5) {
+    for (let i = 0; i < 2; i++) {
+      const a = c.time * (0.8 + 0.25 * i) * (i % 2 ? -1 : 1) + i * 3.1, p = 0.5 + 0.5 * Math.sin(c.time * 3.1 + i * 1.7), x = c.x + Math.cos(a) * (wx + rt * 0.6), y = low + Math.sin(a) * rt * 0.6, R = (2.6 + 1.8 * p) * s;
+      blob.add(x, y, R, x, y, R, 4.5 * s);
+    }
+  }
+  skull(blob); ears(blob, c, s);
+  c.arms.forEach((_, i) => { const W = GIRTH[i]!, X = QX[i]!, Y = QY[i]!; let k = 0, left = 13 * s, l = 1; while (k < 4 && left > (l = Math.hypot(X[k + 1]! - X[k]!, Y[k + 1]! - Y[k]!) || 1)) { left -= l; k++; } const e = k < 4 ? left / l : 0; blob.add(X[0]!, Y[0]!, W[0]!, X[k]! + (X[k + 1]! - X[k]!) * e, Y[k]! + (Y[k + 1]! - Y[k]!) * e, W[k]! + (W[k + 1]! - W[k]!) * e, 4.5 * s); });
+  const body = outline(blob), limbs = c.arms.map((_, i) => { const W = GIRTH[i]!; return ribbon(QX[i]!, QY[i]!, 0, N1, (u) => W[Math.round(u * N1)]!); }), drops = new Path2D();
   // máy yếu: bớt nửa số giọt, bỏ lớp bóng phụ
   for (let i = 0; i < c.drops.length; i += q < 2 ? 2 : 1) { const d = c.drops[i]!; if (!d.on) continue; drops.moveTo(d.x + d.r, d.y); drops.arc(d.x, d.y, d.r, 0, TAU); }
 
   // viền sáng mảnh nằm dưới cùng: tách khỏi nền tối, không thấy trên nền sáng
+  const away = smooth(0.05, 0.6, -Math.sin(c.yaw));
   g.strokeStyle = css(VENOM_RIM, 0.72); g.lineWidth = 1.7 * Math.sqrt(s); g.stroke(body); limbs.forEach((p, i) => { g.lineWidth = 1.7 * Math.sqrt(s) * Math.min(1, c.arms[i]!.w * 2.2); g.stroke(p); }); g.lineWidth = 1; g.stroke(drops);
-  g.fillStyle = css(VENOM_BLACK); g.fill(drops);
-  const arm = (i: number) => { const a = c.arms[i]!; g.fillStyle = css(VENOM_BLACK); g.fill(limbs[i]!); if (q > 0 && a.w > 0.12) gloss(g, a, GIRTH[i]!, Math.min(1, a.w * 1.3) * (1 - c.stretch * (i % 2 ? 0.75 : 0.25)), c, q); };
+  g.fillStyle = css(INK); g.fill(drops);
+  /** chùm sợi nhỏ vẽ bằng đúng nét của đảo: cùng màu da, cùng bóng hai lớp, vòng quấn và khối nhớt ôm con trỏ */
+  const strands = () => {
+    g.save(); g.scale(s, s);
+    // viền xám mảnh như tua to: sợi vẫn tách khỏi nền tối
+    g.strokeStyle = css(VENOM_RIM, 0.62);
+    for (const t of c.goo.strands) { if (!t.on) continue; const p = t.pts; g.lineWidth = 2 * t.rad[VENOM_POINTS >> 1]! + 1.5 / Math.sqrt(s); g.beginPath(); g.moveTo(p[0]!, p[1]!); for (let i = 1; i < VENOM_POINTS; i++) g.lineTo(p[2 * i]!, p[2 * i + 1]!); g.stroke(); }
+    drawVenom(g, c.goo, css(INK), q > 0 ? css(VENOM_GLOSS) : ""); net(g, c, css(INK)); g.restore();
+  };
+  // đang phóng sợi quấn thì sợi vẽ riêng ở trên, có bóng của nó; không tô thêm lần nữa vào lớp da
+  const roping = c.goo.strands.some((t) => t.on && t.kind === "reach");
+  if (gloss) {
+    // cả khối một lớp da: thân, tua, sợi nhỏ, màng, giọt tan vào nhau
+    const box = bounds(c, s, !roping);
+    wet(g, box.x, box.y, box.w, box.h, s, (m) => {
+      m.fillStyle = css(INK); m.fill(drops); webs(m, c, GIRTH, s, INK, false);
+      if (away <= 0.4) tail(m, c, s, true);
+      limbs.forEach((p) => { m.fillStyle = css(INK); m.fill(p); }); for (let i = 0; i < limbs.length; i++) fibres(m, c, i, s, INK);
+      if (!roping) { m.save(); m.scale(s, s); drawVenom(m, c.goo, css(INK), ""); m.restore(); }
+      m.fillStyle = css(INK); m.fill(body);
+    });
+    // tua đang quấn, đang quật và sợi quấn: thêm vệt bóng riêng để từng sợi không dính thành một cục
+    c.arms.forEach((a, i) => { const busy = a.strike >= 0 && a.late <= 0 ? 1 : a.hold; if (busy > 0.15) sheen(g, QX[i]!, QY[i]!, GIRTH[i]!, Math.min(1, busy), true); });
+    if (roping) strands();
+  } else {
+  // quay lưng thì đuôi ở phía người xem, còn lại nấp sau thân
+  if (away <= 0.4) tail(g, c, s);
+  if (q > 0) webs(g, c, GIRTH, s, INK);
+  const arm = (i: number) => { const a = c.arms[i]!; g.fillStyle = css(INK); g.fill(limbs[i]!); if (q > 0 && a.w > 0.12) sheen(g, QX[i]!, QY[i]!, GIRTH[i]!, Math.min(1, a.w * 1.3) * (1 - c.stretch * (i % 2 ? 0.75 : 0.25)), q > 1); if (q > 1) fibres(g, c, i, s, INK); };
   const front = c.stretch > 0.5; if (!front) for (let i = 0; i < limbs.length; i++) arm(i);
-  { const m = g.createRadialGradient(c.x - 7 * s, c.y - 5 * s, s, c.x, c.y + 2 * s, 24 * s); const q = 1 - smooth(0, 0.6, c.stretch); m.addColorStop(0, css([4 + 26 * q, 4 + 29 * q, 6 + 37 * q])); m.addColorStop(0.7, css([4 + 5 * q, 4 + 6 * q, 6 + 8 * q])); m.addColorStop(1, css(VENOM_BLACK)); g.fillStyle = m; g.fill(body); }
-  // vệt ướt trên vai và sườn, trượt nhẹ khi xoay người
-  if (q > 0 && c.twist < 0.6 && c.stretch < 0.8) {
-    const k = (1 - c.twist) * (1 - c.stretch), wide = wx + rt, x = c.x - c.side * 2 * s, y = low; 
-    for (const [a0, a1, R, w] of [[2.9, 4.5, 0.86, 1.9], [3.1, 4.05, 0.92, 0.5]] as const) { const p = new Path2D();  for (let j = 0; j <= 20; j++) { const t = j <= 10 ? j / 10 : (20 - j) / 10, a = a0 + (a1 - a0) * t, e = Math.sin(t * Math.PI) * w * s * (j <= 10 ? 1 : -1), X = x + Math.cos(a) * (wide * R + e), Y = y + Math.sin(a) * (rt * R + e); if (j === 0) p.moveTo(X, Y); else p.lineTo(X, Y); } p.closePath(); g.fillStyle = w > 1 ? css(COAL, 0.6 * k) : css(VENOM_GLOSS, 0.6 * k); g.fill(p); }
-  }
+  strands();
+  { const m = g.createRadialGradient(c.x - 7 * s, c.y - 5 * s, s, c.x, c.y + 2 * s, 24 * s); const q = 1 - smooth(0, 0.6, c.stretch); m.addColorStop(0, css(lift(INK, 0.12 * q))); m.addColorStop(0.7, css(lift(INK, 0.022 * q))); m.addColorStop(1, css(INK)); g.fillStyle = m; g.fill(body); }
+  // một đốm bóng tròn trên bụng, không vẽ cung dài để khỏi trông như thêm mắt
+  if (c.stretch < 0.6) { const k = (1 - c.twist) * (1 - c.stretch); g.fillStyle = css(VENOM_GLOSS, 0.5 * k); g.beginPath(); g.ellipse(c.x - 7.5 * s, c.y + 1.5 * s, 3.4 * s, 1.7 * s, -0.85, 0, TAU); g.fill(); g.beginPath(); g.arc(c.x - 9.2 * s, c.y + 6.4 * s, 0.9 * s, 0, TAU); g.fill(); }
   if (front) for (let i = 0; i < limbs.length; i++) arm(i);
+  }
   coil(g, c, s);
   beads(g, c, s, light);
 
   // đầu nằm trên các tua
-  dome.begin(c.hx, c.hy + 5 * s, 1.52 * s); skull(dome);
+  dome.begin(c.hx, c.hy + 5 * s, 1.52 * s); skull(dome); ears(dome, c, s);
   const head = outline(dome);
-  shine(g, c, head);
+  if (gloss) {
+    // đầu là một lớp da riêng nằm trên, viền sáng của nó tách đầu khỏi thân; thêm đốm loá cho mắt nhìn
+    const R = c.r * 1.9;
+    wet(g, c.hx - R, c.hy - R, 2 * R, 2 * R, s, (m) => { m.fillStyle = css(INK); m.fill(head); });
+    // vệt đèn hộp cong trên trán (quầng mờ rồi vạch sáng) và một đốm loá
+    g.strokeStyle = css(VENOM_GLOSS); g.beginPath(); g.arc(c.hx, c.hy + r * 0.04, r * 0.76, 3.55, 4.55); g.globalAlpha = 0.2; g.lineWidth = r * 0.2; g.stroke(); g.globalAlpha = 0.85; g.lineWidth = r * 0.065; g.stroke(); g.globalAlpha = 1;
+    g.fillStyle = css(VENOM_GLOSS, 0.95); g.beginPath(); g.ellipse(c.hx + r * 0.1, c.hy - r * 0.79, r * 0.085, r * 0.055, 0.15, 0, TAU); g.fill();
+  } else shine(g, c, head);
   { g.save(); g.clip(head); eyes(g, c, light, deep, q); g.restore(); maw(g, c); }
-  if (c.happy > 0.05 && f.act === "purr") shakes(g, c.x, c.y - 8 * s, 56 * s, s, c.time, c.happy, VENOM_BLACK, VENOM_GLOSS);
+  if (away > 0.4) { if (gloss) { const R = 42 * s; wet(g, c.x - R, c.y - R, 2 * R, 2 * R, s, (m) => tail(m, c, s, true)); } else tail(g, c, s); }
+  if (c.happy > 0.05 && f.act === "purr") shakes(g, c.x, c.y - 8 * s, 56 * s, s, c.time, c.happy, INK, VENOM_GLOSS);
   if (c.jaw > 0.1 && f.act === "roar") { // sóng âm phía trước miệng
     const d = Math.PI / 2 - c.side * (Math.PI / 2 - 0.3), p = new Path2D();
     for (let i = 0; i < 2; i++) { const R = (52 + i * 7 + ((f.at * 26) % 7)) * s, h = 0.34 - i * 0.03; p.moveTo(c.hx + Math.cos(d - h) * R, c.hy + Math.sin(d - h) * R); p.arc(c.hx, c.hy, R, d - h, d + h); }
-    g.strokeStyle = css(VENOM_GLOSS, 0.7 * c.jaw); g.lineWidth = 4 * s; g.stroke(p); g.strokeStyle = css(VENOM_BLACK, c.jaw); g.lineWidth = 2 * s; g.stroke(p);
+    g.strokeStyle = css(VENOM_GLOSS, 0.7 * c.jaw); g.lineWidth = 4 * s; g.stroke(p); g.strokeStyle = css(INK, c.jaw); g.lineWidth = 2 * s; g.stroke(p);
   }
   g.restore();
   if (o.bones) bones(g, c, light, deep);

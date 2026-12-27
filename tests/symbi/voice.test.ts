@@ -69,7 +69,7 @@ describe("chất lượng tiếng", () => {
   it("tiếng hay lặp có ít nhất 4 biến thể và không biến thể nào trùng nhau", () => {
     for (const v of ["tap", "call", "huff", "perk", "grip"] as const) { expect(VOICE_VARIANTS[v], v).toBeGreaterThanOrEqual(4); for (const k of SYMBI_KINDS) { const all = Array.from({ length: VOICE_VARIANTS[v] }, (_, i) => steps(renderVoice(k, v, i, BANKS[k]), 10).map((x) => x.toFixed(4)).join()); expect(new Set(all).size, `${k} ${v}`).toBe(all.length); } }
   }, 60_000);
-  it("Umbra trầm và không chói: phần trên 4 kHz rất ít ở mọi giọng", () => {
+  it("Umbra êm, không chói: phần trên 4 kHz rất ít ở mọi giọng", () => {
     for (const v of ["call", "content", "rest", "perk", "nuzzle", "huff"] as const) for (let i = 0; i < VOICE_VARIANTS[v]; i++) {
       const a = renderVoice("venom", v, i), k = 1 - Math.exp((-2 * Math.PI * 4000) / VOICE_RATE); let l1 = 0, l2 = 0, hi = 0, all = 0; for (const x of a) { l1 += k * (x - l1); l2 += k * (l1 - l2); hi += (x - l2) ** 2; all += x * x; }
       expect(hi / all, `${v} ${i}`).toBeLessThan(0.12);
