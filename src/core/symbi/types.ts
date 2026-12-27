@@ -12,7 +12,7 @@ export type SymbiMode = (typeof SYMBI_MODES)[number];
 export interface SymbiSettings {
   /** hiện thú cưng trên màn hình */
   pet: boolean;
-  /** con trỏ Windows thu còn một phần ba (tên khóa giữ từ bản trước, khi công tắc này còn giấu hẳn con trỏ) */
+  /** thú cưng làm con trỏ: con trỏ Windows thành bóng nhỏ mờ, thú cưng bám sát điểm trỏ (tên khóa giữ từ bản đầu, khi công tắc này giấu hẳn con trỏ) */
   hideCursor: boolean;
   /** nhân vật */
   kind: SymbiKind;
@@ -118,6 +118,9 @@ export const SYMBI_ENERGY: Record<SymbiEnergy, { light: Rgb; deep: Rgb }> = {
 const num = (v: unknown, lo: number, hi: number, fb: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : fb);
 const one = <T extends string>(v: unknown, all: readonly T[], fb: T): T => (all.includes(v as T) ? (v as T) : fb);
 const flag = (v: unknown, fb: boolean) => (typeof v === "boolean" ? v : fb);
+
+/** thú cưng đang làm con trỏ: phải bật và đi theo chuột; nằm góc màn hình thì con trỏ Windows giữ nguyên */
+export const petAsCursor = (s: SymbiSettings): boolean => s.pet && s.hideCursor && s.mode === "follow";
 
 /** Dữ liệu chưa tin cậy (tệp cài đặt, renderer) thành cài đặt hợp lệ. */
 export function normalizeSymbi(raw: unknown, fb: SymbiSettings = DEFAULT_SYMBI): SymbiSettings {

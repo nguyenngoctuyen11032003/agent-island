@@ -2,12 +2,12 @@
  * Tiến trình PowerShell nền của thú cưng (C# qua Add-Type, cùng cách với key-tap.ts; không thêm phụ thuộc native).
  *  - Nút và con lăn chuột: Raw Input ở chế độ nền. KHÔNG dùng hook chuột, nên không bao giờ làm trễ hay kẹt con trỏ thật.
  *  - Hình con trỏ hiện tại (mũi tên / nhập chữ / đang chờ / đang ẩn) và âm lượng: hỏi thưa.
- *  - Thu nhỏ con trỏ: lấy đúng bộ con trỏ người dùng đang chọn, thu hình còn một phần ba quanh điểm bấm rồi đặt bằng SetSystemCursor.
+ *  - Thú cưng làm con trỏ: thay cả bộ con trỏ bằng bóng nhỏ xám mờ, tâm đúng điểm bấm, đặt bằng SetSystemCursor.
  *    Windows tự vẽ nên không trễ. Chỉ trong phiên đăng nhập này, không ghi registry. Tự trả con trỏ gốc khi thoát hoặc khi app chết (stdin đóng).
  *  - Menu Start, Tìm kiếm, bảng thông báo nằm ở lớp cao hơn mọi cửa sổ thường: lớp phủ không vẽ đè được nên báo khi con trỏ
  *    tới gần đó để thú cưng né đi.
  * Không đọc bàn phím, không đọc nội dung cửa sổ, không gửi thao tác nào ra ngoài.
- * In ra: "R" sẵn sàng; "L1/L0 R1/R0 M1/M0"; "W <nấc>"; "C a|t|w|h"; "V"; "K 1|0" (đã thu nhỏ con trỏ / đã trả lại); "A 1|0" (con trỏ ở gần cửa sổ lớp cao);
+ * In ra: "R" sẵn sàng; "L1/L0 R1/R0 M1/M0"; "W <nấc>"; "C a|t|w|h"; "V"; "K 1|0" (con trỏ đã thành bóng / đã trả lại); "A 1|0" (con trỏ ở gần cửa sổ lớp cao);
  * "E <mã>".
  */
 export const INPUT_SCRIPT = String.raw`
@@ -38,12 +38,7 @@ public static class AiSymbi {
   [DllImport("user32.dll")] static extern uint GetRawInputData(IntPtr raw, uint cmd, byte[] data, ref uint size, uint header);
   [DllImport("user32.dll")] static extern bool GetCursorInfo(ref CurInfo c);
   [DllImport("user32.dll")] static extern IntPtr LoadCursor(IntPtr inst, IntPtr id);
-  [DllImport("user32.dll", SetLastError = true)] static extern IntPtr CreateIconFromResourceEx(byte[] bits, uint n, bool icon, uint ver, int cx, int cy, uint flags);
-  [StructLayout(LayoutKind.Sequential)] struct IconInfo { public int icon; public int hx; public int hy; public IntPtr mask; public IntPtr color; }
-  [StructLayout(LayoutKind.Sequential)] struct Bmp { public int type; public int w; public int h; public int stride; public ushort planes; public ushort bpp; public IntPtr bits; }
-  [DllImport("user32.dll")] static extern bool GetIconInfo(IntPtr h, out IconInfo i);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr LoadCursorFromFile(string path);
-  [DllImport("user32.dll")] static extern IntPtr CopyImage(IntPtr h, uint type, int cx, int cy, uint flags);
   [DllImport("user32.dll")] static extern bool DrawIconEx(IntPtr dc, int x, int y, IntPtr h, int cx, int cy, uint step, IntPtr brush, uint flags);
   [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h);
   [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr h, IntPtr dc);
@@ -52,7 +47,6 @@ public static class AiSymbi {
   [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleBitmap(IntPtr dc, int w, int h);
   [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr dc, IntPtr o);
   [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr o);
-  [DllImport("gdi32.dll")] static extern int GetObject(IntPtr o, int n, out Bmp b);
   [DllImport("gdi32.dll")] static extern int GetDIBits(IntPtr dc, IntPtr bmp, uint from, uint lines, byte[] bits, byte[] info, uint usage);
   [DllImport("user32.dll")] static extern bool DestroyCursor(IntPtr h);
   [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(long p);
@@ -84,12 +78,12 @@ public static class AiSymbi {
   static WndProc proc; static IntPtr win; static bool watching, cursorsOn; static volatile bool gone;
   static char shape = 'a'; static int tick; static IVol vol; static float lastVol = -1; static bool lastMute;
   static IntPtr hWait, hBusy, hText;
-  // tên trong registry, cùng thứ tự với Ids
+  // tên tệp tạm, cùng thứ tự với Ids
   static readonly string[] Names = { "Arrow", "Hand", "IBeam", "Wait", "AppStarting", "Crosshair", "SizeAll", "SizeNS", "SizeWE", "SizeNWSE", "SizeNESW", "No", "Help", "UpArrow" };
   static readonly string dir = Path.Combine(Path.GetTempPath(), "agent-island-cursors");
   /** dấu vân tay của mũi tên đã đặt: khác đi là Windows vừa tự nạp lại bộ gốc */
-  static uint worn; static bool fresh;
-  /** đã thay ít nhất một hình; khóa gate để lúc thoát không có hình nhỏ nào đặt sau khi đã trả */
+  static uint worn;
+  /** đã thay ít nhất một hình; khóa gate để lúc thoát không có hình nào đặt sau khi đã trả */
   static bool touched; static readonly object gate = new object();
   // con trỏ đang ở gần cửa sổ lớp cao
   static bool above, noBand; static int away;
@@ -123,7 +117,7 @@ public static class AiSymbi {
     Above(c.x, c.y);
     // âm lượng hỏi dày hơn thì tiếng kêu đáp lại mới kịp; đổi giao diện Windows, đổi cỡ con trỏ thì bộ gốc hiện lại: đặt lại
     if (++tick % 2 == 0) Volume();
-    if (cursorsOn && tick % 30 == 0 && Print() != worn) Small();
+    if (cursorsOn && tick % 30 == 0 && Print() != worn) Dress();
   }
   static void Volume() {
     try {
@@ -160,8 +154,6 @@ public static class AiSymbi {
     away = on ? 0 : away + 1;
     if (on != above && (on || away >= 3)) { above = on; Say(on ? "A 1" : "A 0"); }
   }
-  static int Int(byte[] b, int o) { return BitConverter.ToInt32(b, o); }
-  static int Word(byte[] b, int o) { return BitConverter.ToUInt16(b, o); }
   static void Put(byte[] b, int o, int v) { BitConverter.GetBytes(v).CopyTo(b, o); }
   /** vẽ mũi tên hiện hành ra ô 32 rồi băm: chỉ để biết nó có đổi không */
   static uint Print() {
@@ -175,128 +167,56 @@ public static class AiSymbi {
     var head = new byte[40 + 1024]; Put(head, 0, 40); Put(head, 4, w); Put(head, 8, -h); head[12] = 1; head[14] = 32;
     var px = new byte[w * h * 4]; GetDIBits(dc, bmp, 0, (uint)h, px, head, 0); return px;
   }
-  /** Một ảnh con trỏ thu còn một phần ba quanh điểm bấm, khung giữ nguyên cỡ: Windows phóng nó y như ảnh gốc, điểm bấm không lệch.
-   *  Trả về ảnh 32 bit theo kiểu của tệp .cur; w là cạnh khung. */
-  static byte[] Third(IntPtr cur, int hx, int hy, out int w, out int h) {
-    IconInfo info; if (!GetIconInfo(cur, out info)) throw new Exception("icon");
-    IntPtr dc = GetDC(IntPtr.Zero); byte[] mask, color = null; Bmp b;
-    try {
-      GetObject(info.mask, Marshal.SizeOf(typeof(Bmp)), out b); w = b.w; h = info.color == IntPtr.Zero ? b.h / 2 : b.h;
-      mask = Bits(dc, info.mask, b.w, b.h); if (info.color != IntPtr.Zero) color = Bits(dc, info.color, w, h);
-    } finally { ReleaseDC(IntPtr.Zero, dc); DeleteObject(info.mask); if (info.color != IntPtr.Zero) DeleteObject(info.color); }
-    bool soft = false; if (color != null) for (int i = 3; i < color.Length; i += 4) if (color[i] != 0) { soft = true; break; }
-    int n = w * h, row = (w + 31) / 32 * 4; var outp = new byte[40 + n * 4 + row * h]; var flip = new bool[n]; bool flips = false;
-    Put(outp, 0, 40); Put(outp, 4, w); Put(outp, 8, h * 2); outp[12] = 1; outp[14] = 32;
-    var a = new double[n]; var rgb = new double[n * 3];
-    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
-      int at = y * w + x, inverse = 0;
-      for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
-        int sx = hx + (x - hx) * 3 + i, sy = hy + (y - hy) * 3 + j; if (sx < 0 || sy < 0 || sx >= w || sy >= h) continue;
-        int o = (sy * w + sx) * 4; double k; byte[] from = color; int p = o;
-        if (soft) k = color[o + 3] / 255.0;
-        else {
-          bool clear = mask[o] != 0; if (color == null) { from = mask; p = o + n * 4; }
-          if (clear) { if (from[p] + from[p + 1] + from[p + 2] > 0) inverse++; continue; }
-          k = 1;
-        }
-        a[at] += k / 9; for (int c = 0; c < 3; c++) rgb[at * 3 + c] += from[p + c] * k / 9;
-      }
-      // nét dày một điểm chỉ phủ một phần ba ô: vẫn phải giữ
-      if (inverse >= 3) flip[at] = flips = true;
-    }
-    // Con trỏ đảo màu nền (vạch nhập chữ cổ điển) không đi cùng độ mờ được: cả ảnh dùng mặt nạ
-    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
-      int at = y * w + x, o = 40 + ((h - 1 - y) * w + x) * 4, m = 40 + n * 4 + (h - 1 - y) * row + x / 8; bool solid = flips ? a[at] >= 0.5 : a[at] > 0.002;
-      if (!solid || flip[at]) outp[m] |= (byte)(128 >> (x % 8));
-      if (flip[at]) { outp[o] = outp[o + 1] = outp[o + 2] = 255; continue; }
-      if (!solid) continue;
-      for (int c = 0; c < 3; c++) outp[o + c] = (byte)Math.Min(255, Math.Round(rgb[at * 3 + c] / a[at]));
-      if (!flips) outp[o + 3] = (byte)Math.Round(a[at] * 255);
-    }
-    return outp;
+  /** Nửa dài và hướng của bóng: mũi tên và phần lớn các hình là bóng tròn; nhập chữ và kéo mép thì bóng dài ra theo hướng, để còn biết đang ở đâu. */
+  static void Lean(uint id, out double thick, out double ax, out double ay) {
+    thick = 1; ax = ay = 0; double d = 3.6;
+    if (id == 32513) { thick = 0.5; ay = 6.5; }
+    else if (id == 32645) { thick = 0.72; ay = 5; } else if (id == 32644) { thick = 0.72; ax = 5; }
+    else if (id == 32642) { thick = 0.72; ax = ay = d; } else if (id == 32643) { thick = 0.72; ax = d; ay = -d; }
   }
-  /** ghép các ảnh thành một tệp .cur; hot: điểm bấm x, y của từng ảnh */
-  static byte[] Pack(List<byte[]> images, List<int> hot) {
-    int n = images.Count, at = 6 + 16 * n; var m = new MemoryStream(); var o = new BinaryWriter(m);
-    o.Write((ushort)0); o.Write((ushort)2); o.Write((ushort)n);
-    for (int i = 0; i < n; i++) {
-      byte side = (byte)Int(images[i], 4), tall = (byte)(Int(images[i], 8) / 2);
-      o.Write(side); o.Write(tall); o.Write((ushort)0); o.Write((ushort)hot[i * 2]); o.Write((ushort)hot[i * 2 + 1]); o.Write(images[i].Length); o.Write(at); at += images[i].Length;
+  // ba lớp mờ chồng nhau (bán kính ở cỡ 32, độ đậm), rồi một vành sáng rất nhạt cho nền tối
+  static readonly double[] R3 = { 7.5, 6, 4.5 }, A3 = { 0.10, 0.18, 0.32 };
+  /** Bóng nhỏ xám mờ, tâm đúng điểm bấm: ảnh 32 bit theo kiểu của tệp .cur, cạnh n. */
+  static byte[] Ball(uint id, int n) {
+    double thick, ax, ay, k = n / 32.0, mid = n / 2 + 0.5; Lean(id, out thick, out ax, out ay); ax *= k; ay *= k;
+    int row = (n + 31) / 32 * 4; var o = new byte[40 + n * n * 4 + row * n]; Put(o, 0, 40); Put(o, 4, n); Put(o, 8, n * 2); o[12] = 1; o[14] = 32;
+    double long2 = 4 * (ax * ax + ay * ay);
+    for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) {
+      double px = x + 0.5 - mid, py = y + 0.5 - mid, u = long2 > 0 ? Math.Max(-1, Math.Min(1, (px * ax + py * ay) * 4 / long2)) : 0, d = Math.Sqrt((px - u * ax) * (px - u * ax) + (py - u * ay) * (py - u * ay)), left = 1;
+      for (int i = 0; i < 3; i++) left *= 1 - A3[i] * Edge(R3[i] * thick * k - d);
+      double grey = 1 - left, rim = 0.18 * Edge(R3[0] * thick * k + 1.1 * k - d) * (1 - Edge(R3[0] * thick * k - 0.2 * k - d)), a = grey + rim * left; int at = 40 + ((n - 1 - y) * n + x) * 4;
+      if (a < 0.004) { o[40 + n * n * 4 + (n - 1 - y) * row + x / 8] |= (byte)(128 >> (x % 8)); continue; }
+      for (int c = 0; c < 3; c++) o[at + c] = (byte)Math.Round(((c == 0 ? 58 : 60) * grey + 255 * rim * left) / a); o[at + 3] = (byte)Math.Round(a * 255);
     }
-    foreach (var d in images) o.Write(d);
-    return m.ToArray();
+    return o;
   }
-  static int frames;
-  static int Big(byte[] b, int o) { return b[o] << 24 | b[o + 1] << 16 | b[o + 2] << 8 | b[o + 3]; }
-  /** thu nhỏ một tệp .cur (mọi cỡ ảnh bên trong) hoặc .ani (mọi khung hình, giữ nguyên nhịp) */
-  static byte[] Shrink(byte[] f, int from, int size) {
-    if (size > 12 && Int(f, from) == 0x46464952) {
-      var m = new MemoryStream(); var o = new BinaryWriter(m); o.Write(0x46464952); o.Write(0); o.Write(Int(f, from + 8));
-      // độ dài ghi trong tệp có khi sai mà Windows vẫn nạp được: khi đó đọc tới hết tệp
-      int len = Int(f, from + 4), end = len <= 4 || len > size - 8 ? from + size : from + 8 + len; frames = 0; Chunks(f, from + 12, end, o); if (frames == 0) throw new Exception("ani");
-      o.Flush(); byte[] all = m.ToArray(); Put(all, 4, all.Length - 8); return all;
-    }
-    bool dot = from == 0 || Word(f, from + 2) == 2; int n = Word(f, from + 4); if (n < 1 || n > 64) throw new Exception("cur");
-    var images = new List<byte[]>(); var hot = new List<int>();
-    for (int i = 0; i < n; i++) {
-      int e = from + 6 + 16 * i, len = Int(f, e + 8), at = from + Int(f, e + 12);
-      // cỡ ghi ở bảng đầu tệp có khi sai: tin cỡ của chính ảnh
-      bool png = Int(f, at) == 0x474E5089; int w = png ? Big(f, at + 16) : Int(f, at + 4), h = png ? Big(f, at + 20) : Math.Abs(Int(f, at + 8)) / 2; if (w < 1 || h < 1 || w > 256 || h > 256) throw new Exception("size");
-      int hx = dot ? Word(f, e + 4) : w / 2, hy = dot ? Word(f, e + 6) : h / 2;
-      var res = new byte[len + 4]; res[0] = (byte)hx; res[1] = (byte)(hx >> 8); res[2] = (byte)hy; res[3] = (byte)(hy >> 8); Array.Copy(f, at, res, 4, len);
-      IntPtr c = CreateIconFromResourceEx(res, (uint)res.Length, false, 0x30000, w, h, 0); if (c == IntPtr.Zero) throw new Exception("image");
-      try { images.Add(Third(c, hx, hy, out w, out h)); hot.Add(hx); hot.Add(hy); } finally { DestroyCursor(c); }
-    }
-    return Pack(images, hot);
+  static double Edge(double d) { return Math.Max(0, Math.Min(1, d + 0.5)); }
+  /** các cỡ ảnh ghép thành một tệp .cur: Windows tự chọn cỡ theo tỉ lệ màn hình và cỡ con trỏ người dùng đặt */
+  static byte[] Make(uint id) {
+    var sizes = new[] { 32, 48, 64, 96, 128 }; int n = sizes.Length, at = 6 + 16 * n; var m = new MemoryStream(); var o = new BinaryWriter(m);
+    o.Write((ushort)0); o.Write((ushort)2); o.Write((ushort)n); var images = new List<byte[]>(); foreach (int s in sizes) images.Add(Ball(id, s));
+    for (int i = 0; i < n; i++) { o.Write((byte)sizes[i]); o.Write((byte)sizes[i]); o.Write((ushort)0); o.Write((ushort)(sizes[i] / 2)); o.Write((ushort)(sizes[i] / 2)); o.Write(images[i].Length); o.Write(at); at += images[i].Length; }
+    foreach (var d in images) o.Write(d); o.Flush(); return m.ToArray();
   }
-  static void Chunks(byte[] f, int at, int end, BinaryWriter o) {
-    while (at + 8 <= end) {
-      int id = Int(f, at), len = Int(f, at + 4), body = at + 8; if (len < 0 || body + len > end) throw new Exception("ani"); byte[] d;
-      if (id == 0x5453494C && len >= 4 && Int(f, body) == 0x6D617266) { var m = new MemoryStream(); var q = new BinaryWriter(m); q.Write(0x6D617266); Chunks(f, body + 4, body + len, q); q.Flush(); d = m.ToArray(); }
-      else if (id == 0x6E6F6369) { d = Shrink(f, body, len); frames++; }
-      else { d = new byte[len]; Array.Copy(f, body, d, 0, len); }
-      o.Write(id); o.Write(d.Length); o.Write(d); if ((d.Length & 1) != 0) o.Write((byte)0);
-      at = body + len + (len & 1);
-    }
-  }
-  /** con trỏ có sẵn trong Windows (registry để trống): lấy ở vài cỡ thường gặp, từ bộ đang dùng nên phải nạp lại bộ gốc trước */
-  static byte[] Builtin(uint id) {
-    if (!fresh) { fresh = true; SystemParametersInfo(0x57, 0, IntPtr.Zero, 0); }
-    var images = new List<byte[]>(); var hot = new List<int>();
-    foreach (int n in new[] { 32, 48, 64, 96, 128 }) {
-      IntPtr c = CopyImage(LoadCursor(IntPtr.Zero, (IntPtr)id), 2, n, n, 0x4000); if (c == IntPtr.Zero) continue;
-      try { IconInfo i; if (!GetIconInfo(c, out i)) continue; DeleteObject(i.mask); if (i.color != IntPtr.Zero) DeleteObject(i.color); int w, h; images.Add(Third(c, i.hx, i.hy, out w, out h)); hot.Add(i.hx); hot.Add(i.hy); } finally { DestroyCursor(c); }
-    }
-    if (images.Count == 0) throw new Exception("builtin"); return Pack(images, hot);
-  }
-  static readonly Dictionary<string, byte[]> kept = new Dictionary<string, byte[]>();
-  static byte[] Make(int i) {
-    try { var path = Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Control Panel\Cursors", Names[i], "") as string; if (!string.IsNullOrEmpty(path) && File.Exists(path)) {
-      // đặt lại sau khi mở khóa, đổi màn hình: tệp không đổi thì khỏi tính lại
-      string key = path + File.GetLastWriteTimeUtc(path).Ticks; byte[] f; if (kept.TryGetValue(key, out f)) return f;
-      f = File.ReadAllBytes(path); return kept[key] = Shrink(f, 0, f.Length);
-    } } catch { }
-    try { return Builtin(Ids[i]); } catch { return null; }
-  }
-  static bool Wear(int i, byte[] made) {
-    if (made == null) return false;
+  static byte[][] made;
+  static bool Wear(int i) {
     lock (gate) try {
       if (gone) return false;
-      string to = Path.Combine(dir, Names[i] + (Int(made, 0) == 0x46464952 ? ".ani" : ".cur")); File.WriteAllBytes(to, made);
+      string to = Path.Combine(dir, Names[i] + ".cur"); File.WriteAllBytes(to, made[i]);
       IntPtr h = LoadCursorFromFile(to); if (h == IntPtr.Zero) return false;
       if (SetSystemCursor(h, Ids[i])) return true; DestroyCursor(h);
     } catch { }
     return false;
   }
-  static void Small() {
+  static void Dress() {
     if (cursorsOn && Print() == worn) { Say("K 1"); return; }
     // hỏng một hai hình thì các hình khác vẫn đổi; hỏng hết thì thôi, đợi lần đặt lại sau chứ không thử mỗi giây
-    // con trỏ nhỏ có thể còn sót từ lần chạy trước: từ đây mà thoát thì luôn trả
+    // bóng có thể còn sót từ lần chạy trước: từ đây mà thoát thì luôn trả
     lock (gate) { if (gone) return; touched = true; }
-    int ok = 0; fresh = false; try { Directory.CreateDirectory(dir); } catch { }
-    var made = new byte[Ids.Length][]; for (int i = 0; i < Ids.Length; i++) made[i] = Make(i);
+    int ok = 0; try { Directory.CreateDirectory(dir); } catch { }
+    if (made == null) { var all = new byte[Ids.Length][]; for (int i = 0; i < Ids.Length; i++) all[i] = Make(Ids[i]); made = all; }
     // lấy dấu ngay sau mũi tên: Windows nạp lại bộ gốc trong lúc đang đặt nốt thì vẫn nhận ra mà đặt lại
-    for (int i = 0; i < Ids.Length; i++) { if (Wear(i, made[i])) ok++; if (i == 0) worn = Print(); }
+    for (int i = 0; i < Ids.Length; i++) { if (Wear(i)) ok++; if (i == 0) worn = Print(); }
     if (gone) return;
     if (ok > 0) { cursorsOn = true; Say("K 1"); } else { cursorsOn = false; Say("E 9"); }
   }
@@ -305,7 +225,7 @@ public static class AiSymbi {
     else if (c == "watch 0") Watch(false);
     else if (c == "cur 0") { touched = true; Restore(); Say("K 0"); }
     else if (c.StartsWith("pad ")) { int n; if (int.TryParse(c.Substring(4), out n)) pad = Math.Max(80, Math.Min(200, n)); }
-    else if (c == "cur 1") Small();
+    else if (c == "cur 1") Dress();
   }
   static IntPtr OnMsg(IntPtr h, uint m, IntPtr w, IntPtr l) {
     if (m == 0xFF) Raw(l);
