@@ -68,6 +68,21 @@ Chủ dự án thấy bản nặn khối 3D của mèo và chó xấu và đáng
 - **Nghiệm thu lượt này:** 14.860 test đạt, 21 bỏ qua, không đỏ; các cổng kiểm và build đạt; s14 44/44, s15 3/3. Độ bám p95 trên app: mèo 78 px khi đi, 190 khi chạy; chó 78 và 180; Umbra 59 và 112. Chưa nghe trên loa, chưa xem trên màn hình 60 và 120 Hz thật.
 - **Test đổi vì hành vi đổi có chủ ý:** mèo không còn ngó rồi mới đi, không ngồi ì nhìn, không đi vòng cung; chó không cố ý chạy lố; Umbra vẫn nhanh nhất nhưng khoảng cách ngắn lại (ít nhất 5% thay vì 15%) vì mèo và chó nay cũng chạy hết sức. Việc rình vồ là ngẫu nhiên nên tách khỏi bài thử ngẫu nhiên, thay bằng bài đếm trong năm phút.
 
+## Umbra dáng mới (2026-12-27)
+
+Chủ dự án gửi ảnh mẫu (đầu to, bốn chân, tua lưng có màng thủng), dặn giữ dáng lúc di chuyển và lấy màu theo tua ở đảo thu nhỏ. Quyết định 13 vì thế chỉ còn đúng với dáng chạy.
+
+- **Cách chọn:** dựng ba phương án độc lập, hai lượt chấm (nét vẽ, chuyển động). Lấy phương án sạch nét nhất làm nền, ghép tua dày của phương án thứ hai và chỏm đầu, dáng ngủ của phương án thứ ba, rồi soi hai vòng.
+- **Tua có dáng vẽ sẵn** (`venom-pose.ts`): mỗi tua là một dãy góc khóa trong hệ trục của thân, chiếu ra màn hình với gốc và ngọn trễ khác nhau. Nhờ vậy xoay người thì tua ngắn lại và lật qua chứ không duỗi thành gai. Chuỗi lò xo cũ chỉ còn dùng cho dải lúc chạy, cú quật và cú giữ.
+- **Dáng chạy chỉ bật khi thân đi đúng hướng mặt,** có khoảng trễ hai đầu. Trước đó rê chuột qua lại nhanh thì chân bay vòng quanh đầu.
+- **Chân thu hẳn vào thân rồi mới đổi dáng,** xong mới chảy ra lại, nên số đo bước nhảy lúc dừng gấp và quay đầu vẫn cao dù mắt không thấy: khớp nhảy trong lúc bị thân che.
+- **Bước nhảy lớn nhất (px mỗi khung 60 Hz), cũ → mới:** đứng yên 9,1 → 3,5; bấm giữa 22,3 → 6,5; lắc mạnh 12,2 → 4,5; rình vồ 12,0 → 7,2. Cao hơn bản cũ: dừng gấp 20,9 → 28,3; nước kiệu 16,0 → 22,6; quay cọ má 13,2 → 15,6; chạy lên trái 1,0 → 6,4 (chỉ khung đầu).
+- **Trên app thật** (`perf.mjs`, xen kẽ với `main`, ba lượt, trung vị): đi 71,9 → 72,0 khung/giây, CPU 50,6 → 57,7% một lõi; chạy 72,0 → 72,0, CPU 56,3 → 57,1%; đứng yên CPU 32,7 → 34,9%. Lệch p95 0,6 px ở cả hai bản.
+- **Tầm vươn** xa nhất 121 px ở cỡ 100%, sát mép cửa sổ phủ. Vươn thêm là bị cắt.
+- **Nghiệm thu:** 14.871 test đạt, 21 bỏ qua, không đỏ; kiểm kiểu, cổng lõi, quét bí mật, đóng gói, build đạt; s14 44/44, s15 3/3.
+- **Chưa làm:** dáng leo, bám mép cửa sổ trong ảnh mẫu, vì thú cưng chưa biết trên màn hình có gì để bám.
+- **Chưa kiểm:** xem trực tiếp bằng mắt trên màn hình, màn hình 60 và 120 Hz thật.
+
 ## Nghiệm thu
 
 - Kiểm kiểu, build, cổng lõi thuần, quét bí mật, đóng gói, giấy phép: đạt.
