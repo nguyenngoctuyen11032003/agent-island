@@ -10,6 +10,7 @@
 
 Kiểm bằng test tự động và số đo tiếng; chưa nghe trên loa trong app.
 
+- Hết lỗi Umbra thỉnh thoảng nhòe, vỡ hình thành hai ba bóng chồng nhau (thấy ở cỡ 115% khi lăn chuột, đứng yên): lớp da sơn mài xóa trượt canvas phụ. Lớp ấy đã gỡ, và có bài thử bắt mọi lệnh xóa trượt của cả ba thú cưng.
 - Giọng cao và tròn hơn, tiếng gọi thành hai ba âm tiết ríu rít, bấm chuột ra "bụp-pi" theo năm nốt, được vuốt thì gừ khẽ và ngân nga, vồ xong reo một tiếng.
 - Hình Umbra quay về trước hai thay đổi da sơn mài (#169) và bớt lắc giật (#170): đen mờ, chùm tua, mắt trắng to.
 
