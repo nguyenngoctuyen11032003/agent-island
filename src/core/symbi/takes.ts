@@ -41,8 +41,10 @@ function table(): Float32Array {
   for (let p = 0; p <= PHASES; p++) { let sum = 0; for (let k = 0; k < TAPS; k++) { const x = k - TAPS / 2 + 1 - p / PHASES, w = 0.42 + 0.5 * Math.cos((Math.PI * x) / (TAPS / 2)) + 0.08 * Math.cos((2 * Math.PI * x) / (TAPS / 2)), y = (Math.abs(x) >= TAPS / 2 ? 0 : w) * (x === 0 ? 1 : Math.sin(Math.PI * x) / (Math.PI * x)); s[p * TAPS + k] = y; sum += y; } for (let k = 0; k < TAPS; k++) s[p * TAPS + k] = s[p * TAPS + k]! / sum; }
   return (sinc = s);
 }
-/** Đọc mẫu theo giây, tính tới đâu dùng tới đó. speed > 1: nhanh và cao hơn. Độ to quy về cùng một mức để trộn được với tiếng tổng hợp. */
-export function playTake(t: Take, speed = 1): (sec: number) => number {
+/** Đọc mẫu theo giây, tính tới đâu dùng tới đó. speed > 1: nhanh và cao hơn. Độ to quy về cùng một mức để trộn được với tiếng tổng hợp.
+ *  loop: mẫu là một vòng kín, hết thì đọc tiếp từ đầu, chỗ nối cũng nội suy qua hai bên nên không có gờ. */
+export function playTake(t: Take, speed = 1, loop = false): (sec: number) => number {
   const s = table(), d = t.data, n = d.length, step = t.rate * speed; let q = 0; for (let i = 0; i < n; i++) q += d[i]! * d[i]!; const g = 0.5 / Math.sqrt(q / n || 1);
+  if (loop) return (sec) => { const pos = sec * step, j = Math.floor(pos), o = Math.round((pos - j) * PHASES) * TAPS, from = j - TAPS / 2 + 1; let y = 0; for (let k = 0; k < TAPS; k++) y += d[(((from + k) % n) + n) % n]! * s[o + k]!; return y * g; };
   return (sec) => { const pos = sec * step, j = Math.floor(pos); if (j < 0 || j >= n) return 0; const o = Math.round((pos - j) * PHASES) * TAPS, from = j - TAPS / 2 + 1; let y = 0; for (let k = 0; k < TAPS; k++) { const i = from + k; if (i >= 0 && i < n) y += d[i]! * s[o + k]!; } return y * g; };
 }
