@@ -69,7 +69,9 @@ Chủ dự án thấy bản nặn khối 3D của mèo và chó xấu và đáng
 - **Nghiệm thu lượt này:** 14.860 test đạt, 21 bỏ qua, không đỏ; các cổng kiểm và build đạt; s14 44/44, s15 3/3. Độ bám p95 trên app: mèo 78 px khi đi, 190 khi chạy; chó 78 và 180; Umbra 59 và 112. Chưa nghe trên loa, chưa xem trên màn hình 60 và 120 Hz thật.
 - **Test đổi vì hành vi đổi có chủ ý:** mèo không còn ngó rồi mới đi, không ngồi ì nhìn, không đi vòng cung; chó không cố ý chạy lố; Umbra vẫn nhanh nhất nhưng khoảng cách ngắn lại (ít nhất 5% thay vì 15%) vì mèo và chó nay cũng chạy hết sức. Việc rình vồ là ngẫu nhiên nên tách khỏi bài thử ngẫu nhiên, thay bằng bài đếm trong năm phút.
 
-## Umbra dáng mới (2026-12-27)
+## Umbra dáng mới (2026-12-27, đã bỏ)
+
+**Đã bỏ cùng ngày:** xem bản này xong, chủ dự án muốn Umbra giữ ngoại hình cũ. Mã của Umbra lấy lại nguyên văn từ `59f83eed`; quyết định 13 lại đúng cho cả con. `venom-pose.ts`, `ink.ts` và ca kiểm đi kèm không còn trong cây mã, cần xem lại thì lấy ở `0bd577c5`. Phần dưới giữ lại để biết đã thử gì.
 
 Chủ dự án gửi ảnh mẫu (đầu to, bốn chân, tua lưng có màng thủng), dặn giữ dáng lúc di chuyển và lấy màu theo tua ở đảo thu nhỏ. Quyết định 13 vì thế chỉ còn đúng với dáng chạy.
 
