@@ -1,6 +1,7 @@
 // Cơ thể Venom: một khối nhớt có đầu to, quạt tua sau gáy và các tua chân bám đất. Mỗi tua là chuỗi đốt giữ nguyên chiều dài, trạng thái là
 // góc gốc và độ cong từng đốt: đổi dáng là cuộn hay duỗi cơ, nên không gãy, không rời thân; gốc đi trước, ngọn theo sau.
 // Thuần: ngẫu nhiên nhận từ ngoài, step() không cấp phát.
+import { createVenom, type VenomSim, type VenomStep } from "../venom-sim";
 import { POUNCE_AT, type SymbiButton, type SymbiFrame } from "./types";
 
 export const NODES = 16;
@@ -11,6 +12,8 @@ export const REACH = 124;
 const TAU = Math.PI * 2, PI = Math.PI, N1 = NODES - 1, RAD = PI / 180;
 /** đường dài nhất của một tua: cộng chỗ mọc vẫn không quá REACH */
 const LONGEST = 106;
+/** giữ kéo bao lâu (giây) thì tua hạng `rank` nhào vào quấn: hai tua đầu ngay lập tức, các tua sau lần lượt */
+export const clingAt = (rank: number): number => (rank < 2 ? 0 : 0.45 + (rank - 2) * 0.4);
 
 export interface Arm {
   /** tua gáy (xoè sau đầu) hay tua chân (bám đất) */
@@ -30,6 +33,8 @@ export interface Arm {
   strike: number; hx: number; hy: number; late: number; coil: boolean;
   /** 0..1: đang vươn tới con trỏ, đang quấn quanh nó, đang ngủ buông mình */
   reach: number; hold: number; lazy: number;
+  /** hai chân ngoài cùng luôn chống đất; hạng vào cuộc khi bị giữ lâu (99 = không); lần quật gần nhất */
+  readonly prop: boolean; rank: number; used: number;
 }
 export interface Drop { on: boolean; x: number; y: number; vx: number; vy: number; r: number; age: number }
 export interface Ring { on: boolean; x: number; y: number; age: number; big: boolean; dir?: number }
@@ -48,6 +53,9 @@ export interface VenomPet {
   melt: number; twist: number; halo: number; squash: number; ripple: number; spike: number;
   orbit: number; tongue: number; tongueA: number;
   /** 0..1: độ mở miệng theo tiếng đang kêu */ say: number;
+  /** giây đã giữ kéo liền một mạch; thả ra thì tụt nhanh về 0 */ cling: number;
+  /** chùm sợi nhỏ, chính là bộ mô phỏng của đảo thu nhỏ; toạ độ là px màn hình chia cho cỡ `s` */
+  readonly goo: VenomSim;
   frame: SymbiFrame | null;
   step(f: SymbiFrame, scale: number): void;
   /** đổi số tua */
@@ -77,13 +85,17 @@ export function createVenomPet(count: number, rand: () => number): VenomPet {
       return {
         up, base: up ? -PI / 2 + q * span : PI / 2 - q * span, len: up ? 62 + odd * 5 - Math.abs(q) * 6 : 46, thick: up ? 7.2 - Math.abs(q) * 1.6 + odd * 0.5 : 6.4 - Math.abs(Math.abs(q) - 0.5) * 1.6, phase: (up ? 0 : 2) + j * 0.75,
         px: new Float32Array(NODES), py: new Float32Array(NODES), h: 0, vh: 0, k: new Float32Array(N1), vk: new Float32Array(N1), l: new Float32Array(N1),
-        w: 1, sd: 1, strike: -1, hx: 0, hy: 0, late: 0, coil: false, way: 1, reach: 0, hold: 0, lazy: 0,
+        w: 1, sd: 1, strike: -1, hx: 0, hy: 0, late: 0, coil: false, way: 1, reach: 0, hold: 0, lazy: 0, prop: !up && (j === 0 || j === m - 1), rank: 99, used: -99,
       };
     });
   };
   // dáng đang muốn có của tua hiện xét: góc gốc, độ cong, chiều dài đốt; và đường điểm tạm
   let H0 = 0, REF = 0; const K = new Float32Array(N1), L = new Float32Array(N1), tx = new Float32Array(NODES), ty = new Float32Array(NODES);
   let ready = false, last = "", blinkIn = 2, blinkAt = 0, dripIn = 1, turned = 1, bob = 0, bobV = 0, pvx = 0, pvy = 0, runK = 0, chargeK = 0, roarK = 0, whirl = 0, swayK = 0, sideV = 0, pullK = 0, gait = 0, walkK = 0, gx0 = 1, gy0 = 0, lean = 0, spinW = 0, lowK = 0;
+  let faceA = PI / 2, stillFor = 9;
+  let probeIn = 2, probeT = -1, probeAt = 0, sproutIn = 0.3;
+  // thân Umbra với bộ mô phỏng sợi là một hình tròn bán kính 20; mọi đối tượng dùng lại mỗi khung
+  const hide = { x: 0, y: 0, w: 46, h: 46, r: 23 }, point = { x: 0, y: 0 }, room = { x: 0, y: 0, w: 236, h: 236 }, goo: VenomStep = { dt: 0, t: 0, body: hide, cursor: null, live: true, room, grab: false, most: 0 };
   let lookX = 1, lookY = 0, seeX = 1, seeY = 0, seeVX = 0, seeVY = 0, holdIn = 0, slowX = 1, slowY = 0, stalkK = 0, flexK = 0, clenchK = 0, groomK = 0, lashed = false, limpK = 0, dragX = 0, dragY = 0, snapK = 0, droopK = 0, beat = 0;
 
   const c: VenomPet = {
@@ -91,8 +103,8 @@ export function createVenomPet(count: number, rand: () => number): VenomPet {
     drops: Array.from({ length: 18 }, () => ({ on: false, x: 0, y: 0, vx: 0, vy: 0, r: 0, age: 0 })),
     rings: Array.from({ length: 4 }, () => ({ on: false, x: 0, y: 0, age: 0, big: false })),
     x: 0, y: 0, hx: 0, hy: 0, r: 17, s: 1, yaw: 1, pitch: 0, roll: 0, side: 1, jaw: 0, open: 1, happy: 0, dizzy: 0, angry: 0, glow: 0.5, stretch: 0, time: 0, ground: 0,
-    melt: 0, twist: 0, halo: 0, squash: 0, ripple: -1, spike: 0, orbit: 0, tongue: 0, tongueA: 0, say: 0, frame: null,
-    count(n) { if (n !== c.arms.length) { c.arms.splice(0, c.arms.length, ...build(n)); ready = false; } },
+    melt: 0, twist: 0, halo: 0, squash: 0, ripple: -1, spike: 0, orbit: 0, tongue: 0, tongueA: 0, say: 0, cling: 0, frame: null, goo: createVenom(rand),
+    count(n) { if (n !== c.arms.length) { c.arms.splice(0, c.arms.length, ...build(n)); ready = false; c.cling = 0; } },
     step, onHead,
   };
 
@@ -115,12 +127,23 @@ export function createVenomPet(count: number, rand: () => number): VenomPet {
     let g = c.rings[0]!; for (const q of c.rings) if (!q.on) { g = q; break; }
     g.on = true; g.x = x; g.y = y; g.age = 0; g.big = big;
   }
-  /** tua thuận hướng (dx, dy) nhất còn rảnh, bỏ qua `skip` tua đầu */
-  function nearest(dx: number, dy: number, skip: number): Arm | null {
+  /** xếp hạng ai nhào vào trước khi bắt đầu giữ: hai tua thuận tay nhất, rồi tới các tua gáy, rồi chân trong */
+  function enlist(dx: number, dy: number): void {
+    const to = Math.atan2(dy, dx); for (const a of c.arms) a.rank = 99;
+    const one = nearest(dx, dy, 0), two = nearest(dx, dy, 1); if (one) one.rank = 0; if (two && two !== one) two.rank = 1;
+    for (let r = 2; r < c.arms.length; r++) {
+      let best: Arm | null = null, low = 99;
+      for (const a of c.arms) { if (a.rank < 99 || a.prop) continue; const d = Math.abs(wrap(a.base - to)) + (a.up ? 0 : 1.2); if (d < low) { low = d; best = a; } }
+      if (!best) break;
+      best.rank = r;
+    }
+  }
+  /** tua thuận hướng (dx, dy) nhất còn rảnh, bỏ qua `skip` tua đầu; `turns`: né tua vừa quật để các tua thay phiên nhau */
+  function nearest(dx: number, dy: number, skip: number, turns = false): Arm | null {
     const to = Math.atan2(dy, dx); let a0 = -9, best: Arm | null = null;
     for (let n = 0; n <= skip; n++) {
       let low = 99; best = null;
-      for (const a of c.arms) { const d = 0.6 * Math.abs(wrap(a.base - to)) + 0.4 * Math.abs(wrap(a.h - to)) + (a.up ? 0 : 0.32) - 0.4 * Math.max(a.hold, a.reach) + (a.strike >= 0 && a.strike < 0.5 ? 9 : 0); if (d > a0 && d < low) { low = d; best = a; } }
+      for (const a of c.arms) { const d = 0.6 * Math.abs(wrap(a.base - to)) + 0.4 * Math.abs(wrap(a.h - to)) + (a.up ? 0 : 0.32) - 0.4 * Math.max(a.hold, a.reach) + (a.strike >= 0 && a.strike < 0.5 ? 9 : 0) + (turns ? 0.75 * Math.max(0, 1 - (c.time - a.used) / 2.5) : 0); if (d > a0 && d < low) { low = d; best = a; } }
       a0 = low;
     }
     return best;
@@ -128,8 +151,8 @@ export function createVenomPet(count: number, rand: () => number): VenomPet {
   /** bấm trái: một tua quật; phải: tua kế bên; giữa: hai tua cùng quấn */
   function hit(b: SymbiButton, f: SymbiFrame, s: number): void {
     const dx = f.cx - c.x, dy = f.cy - c.y, d = Math.hypot(dx, dy) || 1, k = Math.min(1, (LONGEST * s) / d);
-    const one = nearest(dx, dy, b === "right" ? 1 : 0), two = b === "middle" ? nearest(dx, dy, 1) : null;
-    for (const a of [one, two]) if (a) { a.strike = 0; a.late = a === two ? 0.04 : 0; a.coil = b === "middle"; a.hx = c.x + dx * k; a.hy = c.y + dy * k; }
+    const one = nearest(dx, dy, b === "right" ? 1 : 0, true), two = b === "middle" ? nearest(dx, dy, 1, true) : null;
+    for (const a of [one, two]) if (a) { a.used = c.time; a.strike = 0; a.late = a === two ? 0.04 : 0; a.coil = b === "middle"; a.hx = c.x + dx * k; a.hy = c.y + dy * k; }
     bobV -= 46 * s; snapK = 1;
   }
 
@@ -225,10 +248,10 @@ export function createVenomPet(count: number, rand: () => number): VenomPet {
     // --- thân: nhún theo gia tốc, thở, lùi ra sau khi kéo, xẹp xuống khi rình hay ngủ
     const ax = (f.vx - pvx) / Math.max(dt, 0.004), ay = (f.vy - pvy) / Math.max(dt, 0.004); pvx = f.vx; pvy = f.vy;
     dragX = toward(dragX, clamp(-f.vx / 420 - ax / 9000, -1, 1), 14, dt); dragY = toward(dragY, clamp(-f.vy / 420 - ay / 9000, -1, 1), 14, dt);
-    { const n = Math.max(1, Math.ceil(dt / 0.01)), h = dt / n, push = clamp((Math.abs(ax) + Math.abs(ay)) * 0.007, 0, 220) * s; for (let i = 0; i < n; i++) { bobV += (-bob * 240 - bobV * 15 + push) * h; bob = clamp(bob + bobV * h, -9 * s, 8 * s); } }
+    { const n = Math.max(1, Math.ceil(dt / 0.01)), h = dt / n, push = clamp((Math.abs(ax) + Math.abs(ay)) * 0.007, 0, 220) * s; for (let i = 0; i < n; i++) { bobV += (-bob * 205 - bobV * 10.5 + push) * h; bob = clamp(bob + bobV * h, -9 * s, 8 * s); } }
     const slow = act === "sleep" || act === "rest", breath = Math.sin(T * (slow ? 1.5 : 2.3)), melt = c.melt, low = clamp(lowK, -0.3, 1), stand = 1 - melt;
-    c.r = 16.6 * s * (1 + 0.012 * breath + 0.1 * roarK - 0.06 * runK);
-    pullK = toward(pullK, act === "grip" ? 9 : act === "charge" ? 6 * f.charge : 0, 12, dt); const pull = pullK * s, quiver = act === "charge" ? Math.sin(T * 38) * 0.7 * s * f.charge : stalkK * Math.sin(T * 41) * 0.45 * s;
+    c.r = 17.8 * s * (1 + 0.012 * breath + 0.1 * roarK - 0.06 * runK);
+    pullK = toward(pullK, act === "grip" ? 9 + 13 * ramp(0.2, 1.8, c.cling) : act === "charge" ? 6 * f.charge : 0, 12, dt); const pull = pullK * s, quiver = act === "charge" ? Math.sin(T * 38) * 0.7 * s * f.charge : stalkK * Math.sin(T * 41) * 0.45 * s;
     if (v > 20) { gx0 = toward(gx0, f.vx / v, 10, dt); gy0 = toward(gy0, f.vy / v, 10, dt); lean += wrap(Math.atan2(f.vy, f.vx) - lean) * (1 - Math.exp(-(30 - 12 * runK) * dt)); } // xoay hướng kéo tua lúc còn chậm, tua không quét vòng dưới bụng
     const dirX0 = Math.cos(lean), dirY0 = Math.sin(lean);
     walkK = toward(walkK, act === "move" || act === "run" ? ramp(14, 70, v) * (1 - runK) : 0, 9, dt);
@@ -244,7 +267,14 @@ export function createVenomPet(count: number, rand: () => number): VenomPet {
     const face = v > 120 ? f.vx : seeX; if (Math.abs(face) > 12 * s) turned = face > 0 ? 1 : -1;
     const aimSide = turned * lerp(0.42 + 0.58 * ramp(4 * s, 40 * s, Math.abs(seeX)), 1, Math.max(runK, walkK * 0.7));
     { const n = Math.max(1, Math.ceil(dt / 0.01)), h = dt / n; for (let i = 0; i < n; i++) { sideV += ((aimSide - c.side) * 210 - sideV * 24) * h; c.side += sideV * h; } }
-    c.yaw = PI / 2 - (PI / 2 - (1.17 - 0.5 * runK - 0.1 * roarK)) * c.side + spinW;
+    // đi đâu quay mặt về đó: xuống là thấy chính diện, lên là thấy lưng, ngang và chéo thì nghiêng. Đứng yên một lúc, hay đang làm việc khác, thì quay ra nhìn
+    const tilt = 1.17 - 0.5 * runK - 0.1 * roarK, going = v > 45 && (act === "idle" || act === "move" || act === "run");
+    stillFor = going ? 0 : stillFor + dt;
+    let want = PI / 2 - (PI / 2 - tilt) * c.side;
+    if (going) { const th = Math.atan2(f.vy, f.vx), up = Math.max(0, -Math.sin(th)); want = Math.atan2(Math.sin(th) + Math.tan(tilt) * (1 - ramp(0.15, 0.85, up)), Math.cos(th)); }
+    else if (stillFor < 0.6 && (act === "idle" || act === "move")) want = faceA;
+    faceA = wrap(faceA + wrap(want - faceA) * (1 - Math.exp(-(going ? 14 : 8) * dt)));
+    c.yaw = faceA + spinW;
     const rise = v > 160 ? Math.atan2(-f.vy, Math.abs(f.vx) + 90) : Math.atan2(-seeY, Math.abs(seeX) + 38 * s);
     c.pitch = toward(c.pitch, act === "sleep" ? -0.16 : clamp(0.24 + rise * (rise < 0 ? 0.6 : 0.75), -0.12, 0.62) * (1 - 0.6 * melt) + 0.22 * roarK + 0.14 * runK + 0.3 * flexK + 0.28 * c.halo - 0.12 * stalkK, whim === "gaze" ? 24 : 13, dt);
     c.roll = toward(c.roll, swayK * Math.sin(T * 4.4 - 0.5) * 0.2 + limpK * Math.sin(T * 3.1 - 0.6) * 0.24 + groomK * Math.sin(wu * TAU * 2) * 0.16 * c.side + (whim === "nuzzle" ? 0.22 * arch(wu) * c.side : 0) + 0.1 * walkK * c.side, 11, dt);
@@ -258,7 +288,13 @@ export function createVenomPet(count: number, rand: () => number): VenomPet {
 
     // --- tua
     const back = Math.atan2(-dirY0, -dirX0), n = c.arms.length, sleepSide = c.side >= 0 ? -1 : 1;
-    const lead = nearest(toX, toY, 0), aide = nearest(toX, toY, 1), shoulder = lerp(c.hy + 4 * s, c.y - 4 * s, 0.45);
+    const gripping = act === "grip" || act === "charge", held = c.cling;
+    if (gripping && held <= 0) enlist(toX, toY);
+    c.cling = gripping ? held + f.dt : Math.max(0, held - f.dt * 12);
+    // lúc rảnh lâu lâu một tua gáy tò mò thò về phía con trỏ rồi rụt lại
+    if (probeT >= 0) { probeT += dt / 1.5; if (probeT >= 1 || act !== "idle" || whim) probeT = -1; }
+    else if (act === "idle" && !calm && !whim && (probeIn -= dt) <= 0) { probeIn = 1.8 + rand() * 2.6; probeT = 0; probeAt = (rand() * n) | 0; }
+    const lead = nearest(toX, toY, 0), aide = nearest(toX, toY, 1), third = nearest(toX, toY, 2), shoulder = lerp(c.hy + 4 * s, c.y - 4 * s, 0.45);
     // thu xếp dây cho con trỏ: nằm trong tầm vươn
     const inReach = Math.min(1, ((LONGEST - 4) * s) / ld), px1 = f.x + toX * inReach, py1 = f.y + toY * inReach;
     const slowA = Math.atan2(slowY, slowX), toA = Math.atan2(toY, toX);
@@ -303,8 +339,8 @@ export function createVenomPet(count: number, rand: () => number): VenomPet {
         const root = a.base; rx = c.x + Math.cos(root) * 7 * s * (1 + melt); ry = c.y + (Math.sin(root) * 4 + 4) * s;
         // chân: chống đất; đi thì lần lượt nhấc lên, quăng tới trước, bám rồi co kéo thân theo
         const j = i - (n - (n < 6 ? 2 + (n % 2) : n < 7 ? 3 : n < 10 ? 4 : 5)), p = (gait + [0, 0.2, 0.5, 0.72, 0.86][j % 5]!) % 1, hold = 0.56, A = Math.min(5 + 13 * Math.abs(cs), (v * hold) / hz / 2 / s) * walkK, z = clamp((p - hold) / (1 - hold), 0, 1), m0 = (-2 * (1 - hold)) / hold, fore = p < hold ? 1 - (2 * p) / hold : (2 * z * z * z - 3 * z * z + 1) * -1 + (z * z * z - 2 * z * z + z) * m0 + (3 * z * z - 2 * z * z * z) + (z * z * z - z * z) * m0, lift = Math.sin(z * PI) ** 2 * 9 * walkK;
-        const home = out * (10 + 27 * Math.abs(cs)) * (1 - (whim === "nuzzle" && lead && a !== lead && out * toX > 0 ? 0.45 * lead.hold : 0)) * (1 + 0.16 * melt + 0.14 * Math.max(0, low) + 0.3 * flexK - 0.25 * clenchK) + 2 * sd, depth = 7 - 8 * Math.abs(cs);
-        const fx1 = c.x - quiver + (home + gx0 * fore * A) * s, fy1 = c.ground + (depth + gy0 * fore * A * 0.6 - lift) * s, stretchOut = (10 + 1.5 * Math.sin(T * 1.2 + ph) * alive - 2 * melt) * s;
+        const home = out * (8 + 21 * Math.abs(cs)) * (1 - (whim === "nuzzle" && lead && a !== lead && out * toX > 0 ? 0.45 * lead.hold : 0)) * (1 + 0.16 * melt + 0.14 * Math.max(0, low) + 0.3 * flexK - 0.25 * clenchK) + 2 * sd, depth = 7 - 8 * Math.abs(cs);
+        const fx1 = c.x - quiver + (home + gx0 * fore * A) * s, fy1 = c.ground + (depth + gy0 * fore * A * 0.6 - lift) * s, stretchOut = (7.5 + 1.5 * Math.sin(T * 1.2 + ph) * alive - 2 * melt) * s;
         standOn(1, rx, ry, fx1, fy1, out, stretchOut, (2 + lift * 0.7 + 5 * flexK) * s);
         const free = (1 - runK) * (1 - whirl) * Math.max(0, 1 - 2 * c.twist) * born; pin = 0.85 * free; quick = 8 + 16 * walkK;
         pinX = tx[N1]!; pinY = ty[N1]!;
@@ -332,13 +368,18 @@ export function createVenomPet(count: number, rand: () => number): VenomPet {
       // với tới con trỏ khi đi, quấn lấy nó khi kéo, khi giữ, khi âu yếm
       const first = a === lead, second = a === aide, cuddle = whim === "nuzzle" && first ? arch(wu) ** 0.5 : 0;
       if (a.hold < 0.12) a.way = Math.sin(a.base - toA) >= 0 ? -1 : 1;
-      a.hold = toward(a.hold, (act === "grip" || act === "charge") && (first || second) ? 1 : cuddle, act === "grip" ? 18 : act === "charge" ? 12 : 6, dt);
-      const tow = act === "move" && a.up && (first || second) ? ramp(20, 100, v) * (1 - runK) * Math.max(0, Math.sin(gait * PI * 2 + (first ? 0 : PI))) ** 0.5 : 0;
-      a.reach = toward(a.reach, tow * 0.9, 9, dt);
+      const rank = a.rank, joinAt = clingAt(rank), joined = gripping && rank < n && c.cling >= joinAt, extra = joined && rank > 1;
+      if (extra && held < joinAt) { splash(px1, py1, 2, 75 * s, s * 0.7); bobV -= 16 * s; } // móc vào: bắn vài giọt, thân giật theo
+      a.hold = toward(a.hold, joined ? 1 : cuddle, act === "grip" ? 18 : act === "charge" ? 12 : 6, dt);
+      const tow = act === "move" && a.up && (first || second || a === third) ? ramp(20, 100, v) * (1 - runK) * Math.max(0, Math.sin(gait * PI * 2 + (first ? 0 : second ? PI : PI / 2))) ** 0.5 : 0;
+      const probe = probeT >= 0 && a.up && i === probeAt && a.hold < 0.1 ? arch(probeT) * 0.6 : 0;
+      a.reach = toward(a.reach, Math.max(tow * 0.9, probe), 9, dt);
       if (a.reach > 0.01) { const o = (Math.sin(a.base - toA) >= 0 ? 1 : -1) * (first ? 9 : 24) * s; reachTo(a.reach, rx, ry, lerp(rx, px1, 0.86) - Math.sin(toA) * o, lerp(ry, py1, 0.86) + Math.cos(toA) * o, -9 * s * sd, 0, 1); quick = Math.max(quick, 12 * a.reach); pin *= 1 - a.reach; }
       if (a.hold > 0.01) {
-        const rad = whim === "nuzzle" ? 11 : act === "charge" ? 14 - 6 * f.charge : first ? 8.5 : 10.5, way = a.way;
-        reachTo(a.hold, rx, ry, px1, py1, way * -7 * s, rad * s, way); quick = Math.max(quick, (whim === "nuzzle" ? 4 : 22) * a.hold); pin = lerp(pin, 0.9, a.hold); pinX = lerp(pinX, tx[N1]!, a.hold); pinY = lerp(pinY, ty[N1]!, a.hold); wide *= 1 - 0.35 * a.hold * (whim === "nuzzle" ? 1 : 0.3);
+        const layer = rank > 1 && rank < n ? rank : 0, squeeze = 1 - 0.16 * ramp(1, 4, c.cling) + (calm ? 0 : 0.07 * Math.sin(T * 5 + rank));
+        const rad = (whim === "nuzzle" ? 11 : act === "charge" ? 14 - 6 * f.charge : first ? 8.5 : 10.5) + (layer ? 1.5 + (layer % 3) * 3 : 0), way = a.way;
+        // tua vào sau quấn lệch tâm và vồng khác nhau nên các vòng chồng lên chứ không đè khít
+        reachTo(a.hold, rx, ry, px1 + (layer ? Math.cos(layer * 2.4) * 4.5 * s : 0), py1 + (layer ? Math.sin(layer * 2.4) * 4 * s : 0), way * (layer ? (layer % 2 ? 1 : -1) * (9 + (layer % 3) * 9) : -7) * s, rad * squeeze * s, way); wide *= 1 - (layer ? 0.5 : 0.22) * a.hold; quick = Math.max(quick, (whim === "nuzzle" ? 4 : 22) * a.hold); pin = lerp(pin, 0.9, a.hold); pinX = lerp(pinX, tx[N1]!, a.hold); pinY = lerp(pinY, ty[N1]!, a.hold); wide *= 1 - 0.35 * a.hold * (whim === "nuzzle" ? 1 : 0.3);
       }
       let sure = 0;
       if (a.strike >= 0) {
@@ -360,11 +401,20 @@ export function createVenomPet(count: number, rand: () => number): VenomPet {
       follow(a, rx, ry, dt, s, quick, pin, pinX, pinY, a.up ? 1 - Math.max(a.hold, a.reach, sure, melt) : (1 - pin) * 0.6);
     }
 
+    // --- chùm sợi nhỏ: rảnh thì nhú ra, trôi rồi lặn liên tục, con trỏ ở gần thì thò về phía nó; bị giữ thì phóng sợi quấn, giữ càng lâu càng nhiều
+    hide.x = c.x / s - 23; hide.y = c.y / s - 32; room.x = c.x / s - 118; room.y = c.y / s - 118; point.x = f.cx / s; point.y = f.cy / s;
+    const awake = melt < 0.45 && runK < 0.5 && c.twist < 0.3;
+    goo.dt = f.dt; goo.t = T; goo.live = awake; goo.grab = gripping; goo.most = 2 + Math.floor(c.cling / 0.45);
+    goo.cursor = gripping || (act === "idle" && !calm) ? point : null;
+    if (gripping && held <= 0 && !calm) c.goo.bristle(hide);
+    if (awake && !calm && (sproutIn -= dt) <= 0) { sproutIn = 0.2 + rand() * 0.3; c.goo.probe(hide); }
+    c.goo.step(goo);
+
     // --- giọt nhớt: văng ra rồi bị hút về; lúc rảnh lâu lâu nhỏ một giọt từ ngọn tua
     dripIn -= dt;
     if (dripIn <= 0) {
       const a = c.arms[(rand() * n) | 0]!;
-      if (runK > 0.5) { dripIn = 0.11; splash(a.px[N1 - 2]!, a.py[N1 - 2]!, 1, 26 * s, s * 0.85); } else { dripIn = 3 + rand() * 4; if (act === "idle" && !calm && a.up) splash(a.px[N1]!, a.py[N1]!, 1, 8 * s, s * 0.95); }
+      if (runK > 0.5) { dripIn = 0.11; splash(a.px[N1 - 2]!, a.py[N1 - 2]!, 1, 26 * s, s * 0.85); } else { dripIn = 1.3 + rand() * 2.2; if (act === "idle" && !calm) splash(a.px[N1]!, a.py[N1]!, 1, 8 * s, s * 0.95); }
     }
     for (const d of c.drops) {
       if (!d.on) continue;
@@ -401,14 +451,14 @@ export function createVenomPet(count: number, rand: () => number): VenomPet {
     const n = Math.max(1, Math.ceil(dt / 0.009)), h = dt / n, ahead = clamp(a.vh * 0.09, -1.2, 1.2), goal = a.h + ahead + wrap(H0 - a.h - ahead), lk = 1 - Math.exp(-(13 + quick) * dt);
     // đang vung chiều nào thì đi tiếp chiều đó, không đảo giữa chừng khi đích ở ngay sau lưng
     // vung cả tua thì có giới hạn tốc độ, trừ lúc quật
-    { const w = 24 + quick, most = 13 + Math.max(0, quick - 24) * 0.8; let x = a.h, v = a.vh; for (let i = 0; i < n; i++) { v = clamp(v + ((goal - x) * w * w - v * 1.7 * w) * h, -most, most); x += v * h; } a.h = x; a.vh = v; }
+    { const w = 24 + quick, most = 13 + Math.max(0, quick - 24) * 0.8; let x = a.h, v = a.vh; for (let i = 0; i < n; i++) { v = clamp(v + ((goal - x) * w * w - v * 1.45 * w) * h, -most, most); x += v * h; } a.h = x; a.vh = v; }
     let ang = a.h, x = rx, y = ry; px[0] = rx; py[0] = ry; let total = 0;
     for (let k = 0; k < N1; k++) {
       const u = k / (N1 - 1);
       if (k > 0) {
-        const cs = Math.cos(ang), sn = Math.sin(ang), w = lerp(24, 13, u) + quick, bend = (cs * dragY - sn * dragX) * 0.17 * drag * (0.4 + 0.6 * u);
+        const cs = Math.cos(ang), sn = Math.sin(ang), w = lerp(21, 9.5, u) + quick, bend = (cs * dragY - sn * dragX) * 0.17 * drag * (0.4 + 0.6 * u);
         const to = clamp(K[k]! + bend, -0.95, 0.95); let q = K1[k]!, v = vk[k]!;
-        for (let i = 0; i < n; i++) { v += ((to - q) * w * w - v * 1.7 * w) * h; q += v * h; }
+        for (let i = 0; i < n; i++) { v += ((to - q) * w * w - v * 1.3 * w) * h; q += v * h; }
         K1[k] = q; vk[k] = v; ang += q;
       }
       l[k] = l[k]! + (L[k]! - l[k]!) * lk; total += l[k]!;

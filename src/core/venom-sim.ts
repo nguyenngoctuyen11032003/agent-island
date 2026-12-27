@@ -43,7 +43,8 @@ export interface VenomRipple { on: boolean; age: number; s: number; height: numb
 export interface VenomSpike { on: boolean; age: number; life: number; s: number; lean: number; max: number; half: number; x: number; y: number; bx: number; by: number; tx: number; ty: number }
 /** khối nhớt bọc đuôi mũi tên; r = 0 là không có */
 export interface VenomKnot { x: number; y: number; r: number; wob: number }
-export interface VenomStep { dt: number; t: number; body: VenomBody; cursor: VenomPoint | null; live: boolean; room: VenomRect }
+/** `grab: false`: chỉ thò tua nhỏ về phía con trỏ chứ không phóng sợi quấn; `most`: số sợi quấn tối đa lúc này. Đảo không đặt hai mục này. */
+export interface VenomStep { dt: number; t: number; body: VenomBody; cursor: VenomPoint | null; live: boolean; room: VenomRect; grab?: boolean; most?: number }
 export interface VenomSim {
   readonly phase: VenomPhase;
   readonly strands: readonly VenomStrand[];
@@ -61,6 +62,8 @@ export interface VenomSim {
   atRest(): boolean;
   /** Nhú 2–3 tua ở một chỗ ngẫu nhiên, trôi dọc mép rồi lặn. */
   probe(body: VenomBody): void;
+  /** dựng một vòng gai quanh thân */
+  bristle(body: VenomBody): void;
   step(i: VenomStep): void;
 }
 
@@ -472,6 +475,10 @@ export function createVenom(rand: () => number): VenomSim {
     get urgent() { return pool.some(rushing); },
     atRest,
     probe,
+    bristle(body) {
+      const round = perimeter(body), turn = rand();
+      for (let i = 0; i < 9; i++) addSpike(((i + turn + between(-0.2, 0.2)) / 9) * round, between(6, 11), between(-0.45, 0.45));
+    },
     bounds() {
       let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
       const add = (x: number, y: number) => { if (x < x0) x0 = x; if (y < y0) y0 = y; if (x > x1) x1 = x; if (y > y1) y1 = y; };
@@ -490,7 +497,7 @@ export function createVenom(rand: () => number): VenomSim {
       return box;
     },
     step(i) {
-      const { body, cursor, live, room } = i;
+      const { body, cursor, live, room } = i, grab = i.grab !== false;
       const dt = clamp(i.dt, 1 / 240, 1 / 14);
       const n = cursor ? nearest(body, cursor) : null;
       const d = n ? n.dist : Infinity;
@@ -498,8 +505,9 @@ export function createVenom(rand: () => number): VenomSim {
       if (!live || !cursor || d < -4) {
         for (const s of pool) if (s.on && s.state !== "recoil" && (s.kind === "reach" || s.kind === "micro")) release(s);
       } else if (n) {
-        if (d < VENOM.reach) {
-          const want = Math.round(2 + (VENOM_REACH - 2) * ease(VENOM.reach, VENOM.reach * 0.4, d));
+        if (!grab) for (const s of pool) if (s.on && s.state !== "recoil" && s.kind === "reach") release(s);
+        if (d < VENOM.reach && grab) {
+          const want = Math.min(i.most ?? VENOM_REACH, Math.round(2 + (VENOM_REACH - 2) * ease(VENOM.reach, VENOM.reach * 0.4, d)));
           if (count("reach") < want && clock - lastSpawn >= between(0.03, 0.06) && (lastSnap < 0 || clock - lastSnap > 0.15)) { spawnReach(body, n.s); lastSpawn = clock; }
         } else if (d < VENOM.sense && count("reach") === 0 && count("micro") < Math.ceil(MICRO_MAX * ease(VENOM.sense, VENOM.reach, d)) && clock - lastMicro > between(0.04, 0.08)) {
           const lat = between(-40, 40), st = spawn("micro", body, n.s + lat);

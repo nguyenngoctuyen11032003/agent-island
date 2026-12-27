@@ -3,10 +3,10 @@
 import { createSymbiBrain, type Box, type SymbiBrain } from "../../core/symbi/brain";
 import { createShade } from "../../core/symbi/shade";
 import { PET_SAYS, petAsCursor, petScale } from "../../core/symbi/types";
-import type { SymbiEnergy, SymbiFrame, SymbiKind, SymbiSettings, SymbiSound } from "../../core/symbi/types";
+import type { Rgb, SymbiEnergy, SymbiFrame, SymbiKind, SymbiSettings, SymbiSound } from "../../core/symbi/types";
 import type { SymbiSignal } from "./input";
 
-export interface SymbiLook { kind: SymbiKind; energy: SymbiEnergy; tendrils: number; sound: SymbiSound; /** lời trong bong bóng khi kêu */ say: string }
+export interface SymbiLook { kind: SymbiKind; energy: SymbiEnergy; tendrils: number; sound: SymbiSound; /** lời trong bong bóng khi kêu */ say: string; /** màu da Umbra */ skin?: Rgb }
 /** khung gửi cho lớp phủ: thêm góc trên trái của cửa sổ; live: đang chạy đủ nhịp, lớp phủ gọi beat() mỗi khung màn hình;
  *  hz: tần số quét của màn hình đang đứng */
 export type SymbiShot = SymbiFrame & { wx: number; wy: number; /** cạnh cửa sổ (DIP): lúc đổi cỡ thì rộng hơn thân, canvas phải theo cạnh này chứ không theo cỡ thân */ side: number; live: boolean; hz: number; /** cỡ thân lúc này (1 = 100%), trượt êm khi đổi cỡ */ scale: number };
@@ -22,6 +22,8 @@ export interface SymbiEnv {
   blocked(): boolean;
   calm(): boolean;
   lang(): "vi" | "en";
+  /** màu nền đảo của giao diện đang dùng */
+  skin?(): Rgb;
   now(): number;
   setTimer(fn: () => void, ms: number): unknown;
   clearTimer(h: unknown): void;
@@ -52,7 +54,7 @@ export function createSymbiController(env: SymbiEnv): SymbiController {
   let scale = 1, grow: { from: number; to: number; t: number } | null = null;
 
   const options = (s: SymbiSettings) => ({ scale, sleepSec: s.sleepSec, mode: s.mode, calm: env.calm(), kind: s.kind, asCursor: petAsCursor(s) });
-  const look = (s: SymbiSettings): SymbiLook => ({ kind: s.kind, energy: s.energy, tendrils: s.tendrils, sound: s.sound, say: PET_SAYS[s.kind][env.lang()] });
+  const look = (s: SymbiSettings): SymbiLook => ({ kind: s.kind, energy: s.energy, tendrils: s.tendrils, sound: s.sound, say: PET_SAYS[s.kind][env.lang()], skin: env.skin?.() });
   const stop = () => { if (timer !== null) env.clearTimer(timer); timer = null; };
   const arm = (ms: number) => { stop(); timer = env.setTimer(() => tick(), ms); };
 
