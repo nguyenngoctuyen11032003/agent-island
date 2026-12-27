@@ -55,21 +55,23 @@ function build(c: Beast, s: number, fine: boolean): Path2D {
   blob.add(c.hip.x, c.hip.y, c.hip.r, c.chest.x, c.chest.y, c.chest.r, 1);
   // sống lưng thẳng một mạch từ gáy tới gốc đuôi, mông không gồ lên
   blob.add(c.tail.x[0]!, c.tail.y[0]!, 3.7 * s, c.chest.x, c.chest.y, c.chest.r * 0.98, 2 * s);
-  // cổ thon chảy vào ngực
-  blob.add(c.chest.x, c.chest.y, c.chest.r * 0.86, c.head.x, c.head.y, r * 0.5, 6 * s);
+  // cổ liền, đầy, chảy vào ngực
+  blob.add(c.chest.x, c.chest.y, c.chest.r * 0.92, c.head.x, c.head.y, r * 0.64, 6 * s);
   // ngồi: lưng chảy một mạch từ gáy xuống hông, thành hình quả lê mà vẫn còn cổ
-  const tall = ramp(3, 9, (c.hip.y - c.chest.y) / s) * (1 - c.ball); if (tall > 0.01) blob.add(c.hip.x, c.hip.y, c.hip.r * 0.9 * tall, lerp(c.chest.x, c.head.x, 0.35) - Math.cos(c.yaw) * 2 * s, lerp(c.chest.y, c.head.y, 0.35), r * 0.48 * tall, 5 * s);
+  const tall = ramp(3, 9, (c.hip.y - c.chest.y) / s) * (1 - c.ball); if (tall > 0.01) blob.add(c.hip.x, c.hip.y, c.hip.r * 0.9 * tall, lerp(c.chest.x, c.head.x, 0.35) - Math.cos(c.yaw) * 2 * s, lerp(c.chest.y, c.head.y, 0.35), r * 0.6 * tall, 5 * s);
   for (const p of c.paws) { // đùi thuôn xuống cổ chân, bàn chân tròn gọn nhô ra trước
-    blob.add(p.jx, p.jy, (p.front ? 4.8 : 6.2) * s, p.kx, p.ky, 3.6 * s, 3.6 * s);
-    blob.add(p.kx, p.ky, 3.6 * s, p.px, p.py - 3.6 * s, 3.3 * s, 1.5 * s);
-    blob.add(p.px, p.py - 3.5 * s, 3.6 * s, p.px + fx * 2 * s, p.py + (fy * 2 - 3.4) * s, 3.7 * s, 1.2 * s);
+    blob.add(p.jx, p.jy, (p.front ? 5.2 : 6.6) * s, p.kx, p.ky, 3.4 * s, 2 * s);
+    blob.add(p.kx, p.ky, 3.4 * s, p.px, p.py - 3.5 * s, 3.1 * s, 0.8 * s);
+    blob.add(p.px, p.py - 3.5 * s, 3.5 * s, p.px + fx * 1.8 * s, p.py + (fy * 1.8 - 3.4) * s, 3.6 * s, 0.7 * s);
   }
   for (let i = 0; i < 2; i++) blob.add(c.tail.x[i]!, c.tail.y[i]!, (3.7 - i * 0.4) * s, c.tail.x[i + 1]!, c.tail.y[i + 1]!, (3.3 - i * 0.4) * s, (i ? 2 : 5) * s);
   // đầu: sọ tròn cao, má đầy nhẹ, mõm ngắn hơi nhô
   c.onHead(0, 1.57, 0.29, A); c.onHead(0, -1.57, 0.08, B); blob.add(A.x, A.y, r * 0.8, B.x, B.y, r * 0.86, 4 * s);
-  c.onHead(-1.57, -0.42, 0.3, A); c.onHead(1.57, -0.42, 0.3, B); blob.add(A.x, A.y, r * 0.66, B.x, B.y, r * 0.66, 2 * s);
+  c.onHead(-1.57, -0.42, 0.4, A); c.onHead(1.57, -0.42, 0.4, B); blob.add(A.x, A.y, r * 0.68, B.x, B.y, r * 0.68, 2 * s);
   c.onHead(rollFace(c), -0.42, 0.46, A); blob.dot(A.x, A.y, r * 0.5, 3 * s);
   for (const e of EARS) blob.add(e.ax, e.ay, r * EAR, e.bx, e.by, r * 0.06, 4 * s); // cả tai nằm trong bóng chung nên chỗ nối chảy mềm vào sọ; ngọn sắc do earTips vẽ
+  // nhìn ngang: rãnh mỏng dưới bụng lấp đầy, không thành móc câu; khe đứng giữa các chân giữ nguyên
+  blob.close(1, (c.hip.y + c.chest.y) / 2, ramp(0.35, 0.8, Math.abs(fx)));
   return solid(s);
 }
 

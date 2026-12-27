@@ -12,8 +12,8 @@ export const TAIL = 10;
 /** hệ số chiếu của chiều cao */
 export const RISE = 0.87;
 const TAU = Math.PI * 2;
-/** chân duỗi hết cỡ (cỡ 100%): chân thú là xương, không giãn; lúc đứng dài chừng 16 (mèo), 19 (chó) */
-export const LEGS = { cat: 21.5, dog: 24.5 } as const;
+/** chân duỗi hết cỡ (cỡ 100%): chân thú là xương, không giãn; lúc đứng dài chừng 16 (mèo), 18 (chó) */
+export const LEGS = { cat: 24, dog: 24.5 } as const;
 /** cỡ vẽ của mèo và chó so với cỡ đặt */
 export const BODY = 1.12;
 /** cú đập: lấy đà tới đây thì chạm */
@@ -72,11 +72,13 @@ const lifted = (u: number) => (u < RAISED ? ease(u / RAISED) : u < SLAP.hit ? 1 
 const thrust = (u: number) => (u < SLAP.hit ? ease(u / SLAP.hit) : u < HELD ? 1 : 1 - ease(Math.min(1, (u - HELD) / 0.4)));
 /** thân chỉ được nhích chừng này khi vỗ, khi bám vật kéo, khi vồ (đơn vị thân): quá tầm thì chân đập ngay trước ngực, không kéo dài cả người */
 const SWING = 280, NUDGE = { slap: 9, grip: 12, pin: 20, over: 80 } as const;
+/** hai cặp chân (trái, phải) và bề ngang một bàn chân (đơn vị thân) */
+const LANES = [[0, 1], [3, 2]] as const, PAD = 7.5;
 
 export function createBeast(kind: BeastKind, rand: () => number): Beast {
   const own = kind === "dog" ? DOG_BODY : CAT_BODY, POSES = own.poses, dog = kind === "dog";
   const mood = dog ? createDogMood(rand) : null;
-  const walk = createGait({ reach: dog ? 19 : 21, slow: 1.1, more: 4.2, raise: dog ? [5, 6.5, 8] : [4.4, 5.6, 7] }), homes = new Float32Array(8), free = [false, false, false, false], stick = [1, 1, 1, 1];
+  const walk = createGait({ reach: dog ? 21 : 23, slow: 1.35, more: 4.2, top: 2.5, run: 3.4, raise: dog ? [3.4, 5, 6.5] : [3, 4.6, 5.5] }), homes = new Float32Array(8), free = [false, false, false, false], stick = [1, 1, 1, 1];
   const LEG = LEGS[kind];
   const cur: Pose = { ...POSES.sit }, via: Pose = { ...POSES.sit };
   let whimT = 0, yaw = 1.1, yawV = 0, spun = 0, lastAt = 0, last = "", gait = 0, flip = 0, blinkIn = 2, hop = -1, moteWait = 0, ready = false, scale = 1, hv = 0, hvV = 0, pv = 0, calmFor = 9, mx = 0, my = 0, stride = 0, dirX = 1, dirY = 0, moving = false, nod = 0, headVX = 0, headVY = 0, headX = 0, headY = 0, tox = 0, toy = 0, turnTo = 0, neck = 0, sitK = 1, footF = 2, trotK = 0, lay = 0, wasX = 0, wasY = 0;
@@ -136,7 +138,7 @@ export function createBeast(kind: BeastKind, rand: () => number): Beast {
   /** đuôi mèo: dựng cong khi đứng, nằm dài trên sàn khi ngồi, ôm sát thân khi nằm, cuốn theo khi lăn bóng; các dạng trộn vào nhau */
   function catTail(dt: number, s: number, behind: number, lash: number, rate: number): void {
     tailPh = (tailPh + dt * rate) % (TAU * 60);
-    const L0 = own.tail * (1 - 0.2 * cur.wrap * (1 - cur.hug)), hipR = 8.6 + cur.gh, mf = (cur.pf + cur.cf) / 2, half = (cur.cf - cur.pf) / 2 + hipR, limp = cat.ball;
+    const L0 = own.tail * (1 - 0.2 * cur.wrap * (1 - cur.hug)), hipR = 10.5 + cur.gh, mf = (cur.pf + cur.cf) / 2, half = (cur.cf - cur.pf) / 2 + hipR, limp = cat.ball;
     let F = cur.pf - 6.5, R = 0, U = cur.pu + 3.5 * (1 - cur.wrap); put(F, 0, U); cat.tailNear = v3.z > 3;
     // mặt quay ra trước thì gốc đuôi nằm ngay sau đầu: đuôi ngả sang bên hông đang lộ; đang đổi bên thì hạ rạp ra sau, khuất sau đầu, không mọc lên giữa hai tai
     const front = ramp(0.6, 0.93, sy) * (1 - cur.wrap) * (1 - limp), cross = front * Math.max(1 - tailSide * tailSide, ramp(2, 6, Math.abs(yawV)));
@@ -288,8 +290,8 @@ export function createBeast(kind: BeastKind, rand: () => number): Beast {
     stride = toward(stride, ramp(8, 90, v) + 0.35 * clamp(Math.abs(yawV) / 6, 0, 1) * (1 - ramp(8, 90, v)), 12, dt);
     // phi: gập người khi bốn chân thu dưới bụng, duỗi dài khi hai chân sau vừa đạp
     const tuck = dog ? 0 : gallop * Math.min(1, 1.6 * Math.max(0, Math.cos(gait - 0.74 * TAU))), lope = -Math.sin(gait) * gallop, bunch = Math.cos(gait - 0.83 * TAU) * gallop * (dog ? 3 : 3.4);
-    up = jump + fly * (dog ? 6 : 7) + (dog ? 0 : gallop * 1.6) + Math.sin(gait * 2) * 0.55 * stride * (1 - gallop) + Math.abs(hv) * 0.2 + (act === "dizzy" && f.at < 1 ? 2 : 0);
-    if (mood) { up += mood.up + (0.5 + 0.5 * Math.sin(gait * 2)) * 1.5 * stride * (1 - gallop) + fly * 2; if (leapt > 1 && mood.jump <= 1) { hvV -= 70; for (let i = 0; i < 4; i++) mote("dust", f.x + (rand() - 0.5) * 24 * s, f.y + 20 * s, (rand() - 0.5) * 80 * s, -16 * s, 0.45, 3.4 * s); } leapt = mood.jump; if (mood.scratch < 0.05) near1 = Math.cos(yaw) >= 0 ? 1 : -1; mood.near = near1; if (act === "dizzy" && f.at > 0.5) yaw = toward(yaw, Math.cos(yaw) >= 0 ? 0.25 : Math.PI - 0.25, 4, dt); }
+    up = jump + fly * (dog ? 6 : 7) + (dog ? 0 : gallop * 1.6) + Math.sin(gait * 2) * (dog ? 0.55 : 0.9) * stride * (1 - gallop) + Math.abs(hv) * 0.2 + (act === "dizzy" && f.at < 1 ? 2 : 0);
+    if (mood) { up += mood.up + (0.5 + 0.5 * Math.sin(gait * 2)) * 1.1 * stride * (1 - gallop) + fly * 2; if (leapt > 1 && mood.jump <= 1) { hvV -= 70; for (let i = 0; i < 4; i++) mote("dust", f.x + (rand() - 0.5) * 24 * s, f.y + 20 * s, (rand() - 0.5) * 80 * s, -16 * s, 0.45, 3.4 * s); } leapt = mood.jump; if (mood.scratch < 0.05) near1 = Math.cos(yaw) >= 0 ? 1 : -1; mood.near = near1; if (act === "dizzy" && f.at > 0.5) yaw = toward(yaw, Math.cos(yaw) >= 0 ? 0.25 : Math.PI - 0.25, 4, dt); }
     const pitch = -flip + lope * 0.14 + (dog ? (hop >= 0 ? Math.sin(hop * TAU) * 0.36 : 0) : hop >= 0 || spring >= 0 ? -Math.sin(Math.max(hop, spring) * TAU) * 0.38 : 0), roll = cur.roll * Math.PI * 0.94;
     cy = Math.cos(cat.yaw); sy = Math.sin(cat.yaw); cp = Math.cos(pitch); sp = Math.sin(pitch); cr = Math.cos(roll); sr = Math.sin(roll);
     mid = lerp((cur.pu + cur.cu) / 2, 10, cur.roll);
@@ -318,8 +320,8 @@ export function createBeast(kind: BeastKind, rand: () => number): Beast {
     breathPh += dt * (act === "sleep" ? 1.7 : lerp(2.5, 9.5, tired)); wigPh += dt * (9 + 17 * ramp(0.2, POUNCE_AT, wu));
     const breath = dog ? Math.sin(T * (act === "sleep" ? 1.6 : 2.6)) * (act === "sleep" ? 0.7 : 0.35) : Math.sin(breathPh) * (act === "sleep" ? 0.85 : lerp(0.4, 0.95, tired)), wig = creep ? Math.sin(wigPh) * 3.2 * w.stalk * ramp(0.25, 0.5, wu) : act === "charge" ? Math.sin(T * 17) * 2.6 * Math.min(1, f.at * 1.5) : act === "purr" ? Math.sin(T * 6) * 1.2 : v > 14 ? Math.sin(gait) * 1.2 * stride * (1 - gallop) : 0;
     const arch = act === "purr" ? 0 : -hv * 0.5, shift = dog || !sitting ? 0 : Math.sin(T * 0.47) * 0.7;
-    put(cur.pf + bunch, wig + (mood ? mood.hip : shift), cur.pu + breath * 0.5 + arch); cat.hip.x = v3.x; cat.hip.y = v3.y; cat.hip.r = ((dog ? 8.5 : 9.7) + breath * 0.3 + (dog ? 1.9 * sitK : cur.gh)) * s;
-    put(cur.cf - bunch, -wig * 0.35 - shift * 0.4, cur.cu + (mood ? mood.cu : tuck) + breath - arch * 0.5); cat.chest.x = v3.x; cat.chest.y = v3.y; cat.chest.r = ((dog ? 10.4 : 9.2 + cur.gc) + breath * 0.35) * s;
+    put(cur.pf + bunch, wig + (mood ? mood.hip : shift), cur.pu + breath * 0.5 + arch); cat.hip.x = v3.x; cat.hip.y = v3.y; cat.hip.r = ((dog ? 9.6 : 11.4) + breath * 0.3 + (dog ? 1.9 * sitK : cur.gh)) * s;
+    put(cur.cf - bunch, -wig * 0.35 - shift * 0.4, cur.cu + (mood ? mood.cu : tuck) + breath - arch * 0.5); cat.chest.x = v3.x; cat.chest.y = v3.y; cat.chest.r = ((dog ? 10.6 : 10.9 + cur.gc) + breath * 0.35) * s;
     // cuộn tròn ngủ: đầu gối sang một bên
     const curled = dog ? (curlK = toward(curlK, act === "sleep" ? ramp(0.8, 1.6, f.at) * 0.45 : 0, 9, dt)) : act === "sleep" ? ramp(0.8, 1.8, f.at) * 0.45 : 0;
     const df = dog ? 0 : w.sniff * Math.sin(T * 2.3) * 1.6 + w.nuzzle * 2, dr = dog ? 0 : w.nuzzle * Math.sin(T * 3.3) * 3.4 - shift * 0.8, du = dog ? 0 : w.sniff * Math.sin((whimT - 0.15) * 20) * 0.5;
@@ -354,14 +356,16 @@ export function createBeast(kind: BeastKind, rand: () => number): Beast {
     const air = clamp(Math.max(cur.tuck, cur.roll * 1.4, dog ? (tuckK = toward(tuckK, act === "scroll" ? 1 : 0, 22, dt)) : cat.ball, ramp(0, 5, jump)), 0, 1), leap = mood ? ramp(0, 6, mood.jump) : ramp(0, 9, jump), hopping = ramp(0, dog ? 5 : 9, jump);
     for (let i = 0; i < 4; i++) {
       // chỗ đứng chuẩn của từng chân, tính theo hướng thân, trên mặt đất chưa ép phối cảnh
-      const p = cat.paws[i]!, hf = p.front ? cur.cf + footF : cur.pf + lerp(-1, dog ? 5 : 6, sitK), hr = p.side * (dog ? (p.front ? 5.2 : lerp(5.2, 9.6, sitK)) : lerp(p.front ? 3.4 : 3.6, p.front ? 5.4 : 5.8, Math.abs(sy))), k = p.front ? (act === "grip" ? 1 : 0.5) : 0.12;
+      // bàn chân đứng trước khớp một chút, khi bước thì tâm sải dời thêm ra trước; đi thì hai cặp trước sau đứng xa nhau hơn, bàn chân không chồng nhau thành hình số 8;
+      // hai làn trái phải tách rộng khi nhìn trước, sau
+      const p = cat.paws[i]!, stepping = ramp(8, 90, v) * (1 - gallop), side = Math.abs(sy), hf = p.front ? cur.cf + footF + (1 - sitK) * ((dog ? 2 : 2.5) + (dog ? 1.5 : 1) * (1 - gallop) + 1.5 * stepping) * (1 - 0.7 * side * side) : cur.pf + lerp((dog ? 0 : 0.5) - 2 * (1 - gallop), dog ? 5 : 6, sitK), lane = lerp(dog ? 5 : 4.4, dog ? 7.6 : 7.4, side), hr = p.side * (p.front ? lerp(lane, dog ? 5.2 : 4.8, sitK) : lerp(lane, dog ? 9.6 : 5.6, sitK)), k = p.front ? (act === "grip" ? 1 : 0.5) : 0.12;
       homes[i * 2] = baseX + leanX * k + (hf * cy - hr * sy) * s; homes[i * 2 + 1] = (baseY + leanY * k) / tilt + (hf * sy + hr * cy) * s;
     }
     const whirl = act === "dizzy" && f.at < 1.05; if (!ready) walk.reset(homes);
     walk.step(dt, s, f.vx, f.vy / tilt, homes, trotK, gallop, Math.max(ramp(1.5, 4, Math.abs(yawV)), act === "purr" || circling || slap >= 0 || rising > 0 ? 1 : 0), free);
     for (let i = 0; i < 4; i++) {
-      const p = cat.paws[i]!, jf = p.front ? cur.cf + 1.5 : cur.pf + lerp(-1, 2, sitK), jr = p.side * (dog ? (p.front ? 5 : 6) : p.front ? 3.6 : lerp(4, 5.5, sitK));
-      put(jf, jr, (p.front ? cur.cu + (mood ? mood.cu * 0.8 : 0) : cur.pu) - (dog ? 4.5 : 3.5)); p.jx = v3.x; p.jy = v3.y; p.z = v3.z;
+      const p = cat.paws[i]!, jf = p.front ? cur.cf + 1.5 : cur.pf + lerp(-1, 2, sitK), jr = p.side * lerp(lerp(dog ? 4.6 : 3.8, dog ? 6.6 : 6.2, Math.abs(sy)), dog ? (p.front ? 5 : 6) : p.front ? 3.6 : 5.5, sitK);
+      put(jf, jr, (p.front ? cur.cu + (mood ? mood.cu * 0.8 : 0) : cur.pu) - (dog ? 4.5 : 5)); p.jx = v3.x; p.jy = v3.y; p.z = v3.z;
       const foot = walk.feet[i]!, hy = homes[i * 2 + 1]! * tilt; let x = foot.x, y = foot.z * tilt - foot.h - (fly * (dog ? 6 : 7) * 0.55 + (whirl ? 2 : 0)) * s * Math.min(1, foot.h / (3 * s));
       // phi, nhịp thu chân: hai chân trước chừa ra trước, hai chân sau chừa ra sau, bàn chân ló dưới bụng chứ không nhập thành cái túi
       if (tuck > 0.01) { const q = tuck * Math.min(1, foot.h / (1.5 * s)) * s, d = p.front ? 8 : -6; x += cy * d * q; y += (sy * d * tilt + (p.front ? 7 * Math.abs(sy) : 0)) * q; }
@@ -411,6 +415,20 @@ export function createBeast(kind: BeastKind, rand: () => number): Beast {
       // chân đang chống hay đang bước thì đứng đúng chỗ đã đặt; chân đang làm việc khác thì làm mềm so với thân
       free[i] = ov > 0.35 || (free[i]! && ov > 0.04); p.down = foot.down && ov < 0.02; stick[i] = toward(stick[i]!, ov > 0.02 ? 0 : 1, ov > 0.02 ? 60 : 10, dt); fast += 1500 * stick[i]! ** 3;
       p.rx = ready ? toward(p.rx, x - ox, fast, dt) : x - ox; p.ry = ready ? toward(p.ry, y - oy, fast, dt) : y - oy; p.px = ox + p.rx; p.py = oy + p.ry;
+    }
+    // hai bàn chân một cặp giữ hai làn cách nhau đủ một bàn, kể cả chân đang nhấc lúc quay người (chân đang làm việc khác thì thôi).
+    // Chỉ nắn chân đang nhấc, hoặc cả hai khi đang quay người: chân đang chống lúc đi thẳng không bị xê. Đo ngang thân trên mặt đất; nhìn gần trước, sau thì xét thêm trên màn hình
+    for (const [a, b] of LANES) {
+      const l = cat.paws[a]!, r = cat.paws[b]!, hl = walk.feet[a]!.h, hr = walk.feet[b]!.h, turn = ramp(0.4, 1.2, Math.abs(yawV)), ql = Math.max(turn, ramp(0, 1.5 * s, hl)), qr = Math.max(turn, ramp(0, 1.5 * s, hr));
+      const q = Math.max(ql, qr) * Math.min(stick[a]!, stick[b]!); if (q < 0.01) continue;
+      const wl = ql / (ql + qr), wr = 1 - wl, out = Math.max(0, PAD * s + (r.px - l.px) * sy - ((r.py + hr - l.py - hl) / tilt) * cy) * q;
+      l.px += sy * out * wl; l.py -= cy * tilt * out * wl; r.px -= sy * out * wr; r.py += cy * tilt * out * wr;
+      const dir = sy > 0 ? -1 : 1, short = Math.max(0, PAD * s - (r.px - l.px) * dir) * q * ramp(0.55, 0.85, Math.abs(sy));
+      l.px -= short * dir * wl; r.px += short * dir * wr;
+      l.rx = l.px - ox; l.ry = l.py - oy; r.rx = r.px - ox; r.ry = r.py - oy;
+    }
+    for (let i = 0; i < 4; i++) {
+      const p = cat.paws[i]!;
       { const far = Math.hypot(p.px - p.jx, p.py - p.jy), most = LEG * s, slack = most * 0.9; // càng gần duỗi hết càng ghì lại, không khựng ở đầu tầm
         if (far > slack) { const to = slack + (most - slack) * Math.tanh((far - slack) / (most - slack)); p.px = p.jx + ((p.px - p.jx) / far) * to; p.py = p.jy + ((p.py - p.jy) / far) * to; p.rx = p.px - ox; p.ry = p.py - oy; } }
       // gối: gập ra trước với chân trước, ra sau với chân sau; duỗi thẳng khi vươn
@@ -484,7 +502,7 @@ export function createBeast(kind: BeastKind, rand: () => number): Beast {
         const q = cat.flaps[i]!, side = i ? 1 : -1;
         const ear = mood ? mood.back : 0, perk = mood ? mood.perk : 0; onHead(side * (1.56 + 0.12 * ear), 0.6 + 0.12 * perk - 0.12 * ear, 1.03, v3); const rx = v3.x - cat.head.x, ry = v3.y - cat.head.y, out = clamp(rx / (cat.head.r || 1), -1, 1);
         // hướng thõng: xuống dưới, hơi xòe; khi nằm ngửa thì đổ theo đầu
-        const flat = Math.max(ear, cur.ear), wx2 = (out * (4.6 + 3 * perk + 3.6 * Math.max(0, Math.sin(cat.headYaw))) - clamp(f.vx * 0.012, -10, 10) - Math.cos(cat.headYaw) * 7 * ear) * s, wy2 = (16 - 4 * perk - 4 * flat - Math.min(6, v * 0.007)) * s * (cur.roll > 0.5 ? 0.35 : 1);
+        const flat = Math.max(ear, cur.ear), wx2 = (out * (3 + 3 * perk + 3.6 * Math.max(0, Math.sin(cat.headYaw))) - clamp(f.vx * 0.012, -10, 10) - Math.cos(cat.headYaw) * 7 * ear) * s, wy2 = (14.5 - 4 * perk - 4 * flat - Math.min(6, v * 0.007)) * s * (cur.roll > 0.5 ? 0.35 : 1);
         if (!ready) { q.x = wx2; q.y = wy2; q.vx = q.vy = 0; }
         q.vx -= jx * 0.55; q.vy -= jy * 0.4;
         const n = Math.max(1, Math.ceil(dt / 0.008)), h = dt / n;
@@ -492,7 +510,7 @@ export function createBeast(kind: BeastKind, rand: () => number): Beast {
         // tai có độ dài: không co rúm, không dãn
         // tai tựa vào má: nghiêng đầu hay quay thẳng ra thì tai trượt theo mép đầu, không đổ che mắt
         onHead(side * 1.5, -0.55, 1.12, v3); { const lx = v3.x - cat.head.x - rx, ly = v3.y - cat.head.y - ry, ll = Math.hypot(lx, ly) || 1, nx = ly / ll, ny = -lx / ll, inn = q.x * nx + q.y * ny, sg = nx * rx + ny * ry > 0 ? 1 : -1, rest = ramp(0.35, 0.8, Math.abs(out)) * (1 - cur.roll) * cheek; const cut = Math.max(0, -inn * sg) * rest; q.x += nx * sg * cut; q.y += ny * sg * cut; }
-        const l = Math.hypot(q.x, q.y) || 1, m = clamp(l, 13 * s, 17.5 * s); q.x *= m / l; q.y *= m / l; q.rx = cat.head.x + rx; q.ry = cat.head.y + ry;
+        const l = Math.hypot(q.x, q.y) || 1, m = clamp(l, 12 * s, 16.5 * s); q.x *= m / l; q.y *= m / l; q.rx = cat.head.x + rx; q.ry = cat.head.y + ry;
       }
     }
 

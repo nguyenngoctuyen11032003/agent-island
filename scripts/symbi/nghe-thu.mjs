@@ -41,7 +41,7 @@ const loud = (a) => { const w = R * 0.05, k = 1 - Math.exp((-2 * Math.PI * 500) 
 const rms = (a) => 20 * Math.log10(Math.sqrt(a.reduce((s, x) => s + x * x, 0) / a.length) + 1e-9);
 /** 15 giây tiếng nền như trong app: dâng lên, lặp, rồi tan đi */
 const long = (a, up, down) => Float32Array.from({ length: R * 15 }, (_, i) => a[i % a.length] * Math.min(1, i / R / up) * Math.min(1, (15 - i / R) / down));
-const UP = { rest: [1.3, 0.7], content: [0.3, 1], coil: [0.08, 0.3] };
+const UP = { rest: [0.95, 0.7], content: [0.3, 1], coil: [0.08, 0.3] };
 const mean = (a) => a.reduce((s, x) => s + x, 0) / a.length;
 
 mkdirSync(join(out, "tieng"), { recursive: true });

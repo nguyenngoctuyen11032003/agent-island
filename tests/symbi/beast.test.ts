@@ -27,6 +27,45 @@ describe("bộ xương thú bốn chân", () => {
       glide(kind, path, 60, 4, (c, f, t) => { vm = Math.max(vm * 0.97, Math.hypot(f.vx, f.vy) / 60); turn = Math.max(turn * 0.9, Math.abs(((c.yaw - face + Math.PI * 3) % (Math.PI * 2)) - Math.PI)); face = c.yaw; const now = [c.hip, c.chest, c.head].flatMap((s) => [s.x, s.y]).concat(c.paws.flatMap((p) => [p.kx, p.ky, p.px, p.py]), [c.tail.x[9]!, c.tail.y[9]!]); if (was && t > 0.8) for (let i = 0; i < now.length; i += 2) { const j = Math.hypot(now[i]! - was[i]!, now[i + 1]! - was[i + 1]!) - vm * 2.1 - turn * 24; if (j > worst) { worst = j; who = JOINTS[i / 2]!; } } was = now; });
       expect(worst, `${name}: ${who}`).toBeLessThan(5.5); }
   });
+  // chủ dự án: hai chân trái, phải ở hai làn riêng, không bắt chéo hay rối vào nhau ở mọi hướng, kể cả lúc đang quay
+  it.each(KINDS)("%s: chân trái và chân phải không đổi bên, không chéo nhau khi đi, chạy, quay mọi hướng", (kind) => {
+    const tilt = kind === "dog" ? 0.5 : 0.42, paths: [string, (t: number) => [number, number]][] = [["vòng", (t) => [Math.cos(t * 2.4) * 130, Math.sin(t * 2.4) * 70]], ["quay đầu", (t) => [Math.sin(t * 2) * 150, 0]], ["lên xuống", (t) => [0, Math.sin(t * 2) * 150]]];
+    for (const v of [60, 110, 180, 900]) for (let d = 0; d < 8; d++) paths.push([`${v} px/s hướng ${d}`, (t) => [Math.cos((d * Math.PI) / 4) * v * t, Math.sin((d * Math.PI) / 4) * v * t]]);
+    for (const [name, path] of paths) { let ground = 99, seen = 99, lifted = 99;
+      glide(kind, path, 60, 4, (c, _f, t) => { if (t < 0.8) return; const cy = Math.cos(c.yaw), sy = Math.sin(c.yaw);
+        for (const [l, r] of [[0, 1], [3, 2]] as const) { const a = c.paws[l]!, b = c.paws[r]!, dx = b.px - a.px;
+          // nhìn gần trước hay sau: trên màn hình chân nào cũng ở đúng bên của nó, kể cả chân đang nhấc
+          if (Math.abs(sy) > 0.92) seen = Math.min(seen, dx * -Math.sign(sy));
+          // đang nhấc mà nhìn chếch trước, sau cũng không được vắt sang bên kia
+          if (Math.abs(sy) > 0.7 && !(a.down && b.down)) lifted = Math.min(lifted, dx * -Math.sign(sy));
+          // hai chân cùng chống: khoảng cách ngang thân trên mặt đất
+          if (a.down && b.down) ground = Math.min(ground, -dx * sy + ((b.py - a.py) / tilt) * cy); } });
+      expect(seen, `${kind} ${name}: trên màn hình`).toBeGreaterThan(5); expect(lifted, `${kind} ${name}: chân đang nhấc`).toBeGreaterThan(-1); expect(ground, `${kind} ${name}: trên mặt đất`).toBeGreaterThan(2);
+    }
+  });
+  // nhịp bốn chân: đi thẳng hướng nào bốn chân cũng nhấc lần lượt, đều nhau, không hai chân nhấc chụm như đi một bên
+  it.each(KINDS)("%s: đi thẳng thì bốn chân nhấc lần lượt đều nhau, nhịp không dồn dập", (kind) => {
+    for (const v of [60, 110]) for (let d = 0; d < 8; d++) {
+      const a = (d * Math.PI) / 4, lifts: [number, number][] = [], was = [true, true, true, true];
+      glide(kind, (t) => [500 + Math.cos(a) * v * t, 500 + Math.sin(a) * v * t], 60, 6, (c, _f, t) => c.paws.forEach((p, i) => { if (t > 3 && was[i] && !p.down) lifts.push([t, i]); was[i] = p.down; }));
+      const hz = lifts.length / 4 / 3, gap = 1 / (hz * 4); expect(hz, `${v} px/s hướng ${d}: nhịp`).toBeLessThan(2.8);
+      for (let k = 1; k < lifts.length; k++) expect(Math.abs(lifts[k]![0] - lifts[k - 1]![0] - gap), `${v} px/s hướng ${d}: chân ${lifts[k]![1]}`).toBeLessThan(gap * 0.5);
+    }
+  });
+  it.each(KINDS)("%s: đi ngang thì bàn chân trước và sau hiếm khi chồng nhau thành hình số 8", (kind) => {
+    for (const v of [60, 110]) for (const dir of [1, -1]) {
+      let n = 0, hit = 0;
+      glide(kind, (t) => [1000 + dir * v * t, 500], 60, 6, (c, _f, t) => { if (t < 3) return; n++; if (c.paws.some((a) => a.front && c.paws.some((b) => !b.front && Math.hypot(a.px - b.px, a.py - b.py) < 7.5))) hit++; });
+      expect(hit / n, `${v} px/s hướng ${dir}`).toBeLessThan(0.2);
+    }
+  });
+  // tỉ lệ mèo con: đầu vừa thân, thân đầy, chân ngắn mập
+  it.each(KINDS)("%s: đứng và đi ngang thì chân ngắn, đầu không to hơn thân quá, thân dài vừa", (kind) => {
+    glide(kind, (t) => [t * 60, 0], 60, 3, (c, _f, t) => { if (t < 1.5) return; const s = BODY, top = c.ground - c.head.y + c.head.r * 1.6, belly = c.ground - Math.max(c.hip.y + c.hip.r, c.chest.y + c.chest.r), long = Math.abs(c.chest.x - c.hip.x), thick = c.hip.r + c.chest.r;
+      expect(belly / top, "chân lộ dưới bụng").toBeLessThan(0.24); expect(belly / s, "vẫn thấy chân").toBeGreaterThan(5);
+      expect(c.head.r / c.chest.r, "đầu so với thân").toBeLessThan(1.5); expect(c.head.r / c.chest.r).toBeGreaterThan(1.1);
+      expect(long / thick, "thân dài so với dày").toBeGreaterThan(0.75); expect(long / thick).toBeLessThan(1.25); });
+  });
   it.each(KINDS)("%s: mọi hành động và việc tự làm, chân không dài quá xương", (kind) => {
     const b = createSymbiBrain({ scale: 1, sleepSec: 30, mode: "follow", calm: false, kind, rand: seeded() }), c = createBeast(kind, seeded()); b.room({ x: 0, y: 0, width: 1920, height: 1080 }); b.pointer(900, 500, 0);
     const look = () => { for (const p of c.paws) expect(Math.hypot(p.px - p.jx, p.py - p.jy)).toBeLessThan((LEGS[kind] + 1.5) * BODY * 1.01); };

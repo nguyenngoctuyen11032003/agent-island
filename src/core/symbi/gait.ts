@@ -7,11 +7,16 @@ export interface Foot {
 }
 export interface GaitSpec {
   /** quãng thân đi được trong lúc một chân chống, tối đa (đơn vị thân) */ reach: number;
-  /** nhịp (vòng mỗi giây) lúc chậm nhất và phần thêm khi nhanh */ slow: number; more: number;
+  /** nhịp (vòng mỗi giây) lúc chậm nhất và phần thêm khi kiệu */ slow: number; more: number;
+  /** nhịp đi nhanh nhất và nhịp phi */ top: number; run: number;
   /** độ nhấc chân: đi, kiệu, phi */ raise: readonly [number, number, number];
 }
-/** pha từng chân: trước trái, trước phải, sau phải, sau trái. Đi bốn nhịp; kiệu chéo chân; phi thì hai chân sau rồi hai chân trước */
-const WALK = [0.25, 0.75, 0.5, 0] as const, TROT = [0.5, 1, 0.5, 0] as const, GALLOP = [0.5, 0.62, 0.1, 0] as const;
+/** pha từng chân: trước trái, trước phải, sau phải, sau trái. Đi bốn nhịp; kiệu chéo chân; phi chụm: hai chân sau gần như cùng lúc rồi hai chân trước */
+const WALK = [0.25, 0.75, 0.5, 0] as const, TROT = [0.5, 1, 0.5, 0] as const, GALLOP = [0.42, 0.5, 0.08, 0] as const;
+/** đi: phần của một vòng mà bàn chân chống (lúc nào cũng gần đủ ba chân chạm đất) */
+const DUTY = 0.7;
+/** hai chân của một cặp (trái, phải); mỗi chân không được lấn vào trong quá phần này của nửa khoảng cách hai chỗ đứng (đang nhấc: LANE; đang chống: HELD, nới hơn để khỏi xê chân đã đặt) */
+const PAIRS = [[0, 1], [3, 2]] as const, LANE = 0.6, HELD = 0.25, CRAB = 0.7, DEEP = 0.3;
 const frac = (v: number) => v - Math.floor(v), lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 
 export interface Gait {
@@ -33,8 +38,14 @@ export function createGait(spec: GaitSpec): Gait {
     if (!ready) reset(homes);
     g.landed = 0; const n = Math.max(1, Math.ceil(dt / 0.0085)), h = dt / n, v = Math.hypot(vx, vz) / s, dx = v > 1 ? vx / v / s : 0, dz = v > 1 ? vz / v / s : 0;
     const start = !g.moving && v > 16; g.moving = v > (g.moving ? 9 : 16);
-    g.rate = spec.slow + spec.more * (1 - Math.exp(-v / 310));
-    const L = v / g.rate, most = lerp(lerp(0.68, 0.5, trot), 0.42, gallop), E = Math.min(spec.reach, most * L); g.duty = L > 0.01 ? Math.min(most, E / L) : most;
+    // đi: nhịp tăng theo tốc độ cho kịp giữ ba chân chạm đất, tới trần thì sải ngắn lại phần chống
+    // thân đi chếch so với hướng nhìn (đi ngang như cua): sải thu ngắn để chân không lấn sang làn bên kia
+    // đi vào sâu hay ra phía người xem: sải ngắn lại (DEEP), không thì một chân thò dài thành cột còn chân kia thụt mất vào thân
+    const ax = homes[2]! - homes[0]! + homes[4]! - homes[6]!, az = homes[3]! - homes[1]! + homes[5]! - homes[7]!, across = v > 1 ? Math.abs(vx * ax + vz * az) / (Math.hypot(ax, az) * v * s || 1) : 0;
+    const deep = v > 1 ? (vz * vz) / (vx * vx + vz * vz) : 0, reach = Math.min(spec.reach * (1 - DEEP * deep), (CRAB * Math.hypot(ax, az)) / 2 / s / Math.max(across, 1e-3));
+    const stroll = Math.min(spec.top, Math.max(spec.slow, (v * DUTY) / reach));
+    g.rate = lerp(lerp(stroll, spec.slow + spec.more * (1 - Math.exp(-v / 310)), trot), spec.run, gallop);
+    const L = v / g.rate, most = lerp(lerp(DUTY, 0.5, trot), 0.36, gallop), E = Math.min(reach, most * L); g.duty = L > 0.01 ? Math.min(most, E / L) : most;
     const raise = lerp(lerp(spec.raise[0], spec.raise[1], trot), spec.raise[2], gallop) * s * Math.min(1, 0.45 + v / 90);
     const off = (i: number) => lerp(lerp(WALK[i]!, TROT[i]!, trot), GALLOP[i]!, gallop);
     if (start) { // bước đầu tiên là của chân đang tụt lại sau nhất
@@ -53,7 +64,7 @@ export function createGait(spec: GaitSpec): Gait {
           const ex = f.x - hx, ez = f.z - hz, err = Math.hypot(ex, ez) / s; f.rx = ex; f.rz = ez; f.h = 0;
           if (g.moving) {
             const p = frac(g.phase - off(i)), behind = -(ex * dx + ez * dz) / s;
-            if ((p >= g.duty && p < g.duty + (1 - g.duty) * 0.55 && behind > -E * 0.2) || behind > E / 2 + 5 || err > spec.reach * 0.8) lift(f, i, p >= g.duty ? (1 - p) / g.rate : 0.4 * (1 - g.duty) / g.rate + 0.05, raise, dx * E / 2 * s, dz * E / 2 * s, (230 + v * 0.8) * s, lerp(0.1, 0.075, Math.min(1, v / 420)));
+            if ((p >= g.duty && p < g.duty + (1 - g.duty) * 0.55 && behind > -E * 0.4) || behind > E / 2 + 5 || err > spec.reach * 0.8) lift(f, i, p >= g.duty ? (1 - p) / g.rate : 0.4 * (1 - g.duty) / g.rate + 0.05, raise * (i < 2 ? 1 : 0.7), dx * E / 2 * s, dz * E / 2 * s, (230 + v * 0.8) * s, lerp(0.1, 0.075, Math.min(1, v / 420)));
           } else if (err > (swinging ? 5 : 2.6) && err > by) { by = err; worst = i; }
         }
         if (!f.down) {
@@ -62,6 +73,16 @@ export function createGait(spec: GaitSpec): Gait {
           const ex = dx * (g.moving ? E / 2 : 0) * s, ez = dz * (g.moving ? E / 2 : 0) * s, m = -Math.min(v * f.long, 11) * s, h1 = 2 * q3 - 3 * q2 + 1, h2 = q3 - 2 * q2 + q, h3 = -2 * q3 + 3 * q2, h4 = q3 - q2;
           f.rx = f.ax * h1 + dx * m * h2 + ex * h3 + dx * m * h4; f.rz = f.az * h1 + dz * m * h2 + ez * h3 + dz * m * h4; f.x = hx + f.rx; f.z = hz + f.rz; f.h = f.raise * Math.sin(Math.PI * Math.pow(q, 0.82));
           if (f.left <= 1e-6) { f.down = true; f.h = 0; g.landed |= 1 << i; }
+        }
+      }
+      // hai chân trái, phải ở hai làn riêng: lúc xoay người chân bị kéo theo làn của nó, không bao giờ bắt chéo
+      for (const [a, b] of PAIRS) {
+        const mx = (now[a * 2]! + now[b * 2]!) / 2, mz = (now[a * 2 + 1]! + now[b * 2 + 1]!) / 2, ux = now[b * 2]! - now[a * 2]!, uz = now[b * 2 + 1]! - now[a * 2 + 1]!, w = Math.hypot(ux, uz);
+        if (w < 1e-6) continue;
+        for (const i of [a, b]) {
+          if (free[i]) continue;
+          const f = feet[i]!, side = i === a ? -1 : 1, lat = ((f.x - mx) * ux + (f.z - mz) * uz) / w, short = ((f.down ? HELD : LANE) * w) / 2 - lat * side; if (short <= 0) continue;
+          const px = (side * short * ux) / w, pz = (side * short * uz) / w; f.x += px; f.z += pz; f.rx += px; f.rz += pz;
         }
       }
       if (worst >= 0 && swinging < (quick > 0.4 ? 2 : 1)) lift(feet[worst]!, worst, lerp(0.2, 0.125, quick), lerp(2.4, 3.4, quick) * s, 0, 0, 230 * s);

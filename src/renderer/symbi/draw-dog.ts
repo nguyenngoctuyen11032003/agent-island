@@ -15,12 +15,12 @@ const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 const mix = (a: Rgb, b: Rgb, k: number) => css([Math.round(lerp(a[0], b[0], k)), Math.round(lerp(a[1], b[1], k)), Math.round(lerp(a[2], b[2], k))]);
 
 /** khe hở nhỏ giữa các chân: khép dần theo diện tích, khỏi thành đốm nhấp nháy */
-const gaps: { p: Path2D; k: number; w: number }[] = [];
+const gaps: { p: Path2D; k: number }[] = [];
 /** đường viền của bóng */
-function outline(small: number): Path2D {
+function outline(small: number, solid = false): Path2D {
   gaps.length = 0;
   const all = new Path2D(); let p = new Path2D(), x0 = 0, y0 = 0, area = 0;
-  blob.trace((x, y) => { p = new Path2D(); p.moveTo(x, y); x0 = x; y0 = y; area = 0; }, (cx, cy, x, y) => { p.quadraticCurveTo(cx, cy, x, y); area += x0 * y - x * y0; x0 = x; y0 = y; }, () => { p.closePath(); all.addPath(p); if (area < 0 && area > -9 * small) gaps.push({ p, k: 1 - ramp(2 * small, 5.5 * small, -area), w: 1 - ramp(6 * small, 9 * small, -area) }); });
+  blob.trace((x, y) => { p = new Path2D(); p.moveTo(x, y); x0 = x; y0 = y; area = 0; }, (cx, cy, x, y) => { p.quadraticCurveTo(cx, cy, x, y); area += x0 * y - x * y0; x0 = x; y0 = y; }, () => { p.closePath(); if (area >= 0 || !solid) all.addPath(p); if (area < 0 && area > -5.5 * small) gaps.push({ p, k: 1 - ramp(2 * small, 5.5 * small, -area) }); });
   return all;
 }
 
@@ -67,8 +67,8 @@ let hipR = 0, chestR = 0, sit = 0, lean = 0;
 /** quay lưng về phía người xem 0..1: thân, và đầu */
 let behind = 0, nape = 0;
 function measure(c: Beast, s: number): void {
-  sit = ramp(8.7, 10.2, c.hip.r / s); lean = sit * ramp(1, 5, (c.hip.y - c.chest.y) / s);
-  hipR = (lerp(8.3, 10.6, sit) + 1.6 * c.ball) * s; chestR = (8.9 + 1.4 * c.ball) * s;
+  sit = ramp(9.8, 11.2, c.hip.r / s); lean = sit * ramp(1, 5, (c.hip.y - c.chest.y) / s);
+  hipR = (lerp(9.5, 11, sit) + 1.6 * c.ball) * s; chestR = (10.1 + 1 * c.ball) * s;
   behind = ramp(0.35, 0.75, -c.mood!.fore.z) * (1 - c.ball) * (1 - ramp(0, 0.5, c.mood!.top.y)); nape = ramp(0.5, 0.88, -Math.sin(c.headYaw)) * (1 - c.ball);
 }
 
@@ -127,7 +127,8 @@ function tongue(c: Beast, s: number, m: DogMood): void {
 /** tất kem của chân phía xa */
 const FAR_SOCK: Rgb = [228, 188, 144];
 /** cổ chân, bàn chân (đơn vị thân) */
-const SHIN = 3.3, PAW = 3.9;
+const SHIN = 3.4, PAW = 3.9, SEAL = 2.4;
+let hem: Path2D;
 function build(c: Beast, s: number): Path2D {
   blob.begin((c.hip.x + c.head.x) / 2, (c.hip.y + c.chest.y) / 2 - 6 * s, 1.25 * s);
   blob.add(c.hip.x, c.hip.y, hipR, c.chest.x, c.chest.y, chestR, 1);
@@ -142,7 +143,11 @@ function build(c: Beast, s: number): Path2D {
   skullParts(c, put); muzzleParts(c, put, gapeOf(c));
   const tip = noseAt(c); if (tip > 0.1) blob.dot(A.x, A.y, 2.2 * s * tip, 1.4 * s);
   if (lick.on > 0.2) blob.add(lick.x0, lick.y0, 1.9 * s, lick.x1, lick.y1, 2 * s, 0.8 * s);
-  return outline(80 * s * s);
+  const body = outline(80 * s * s);
+  // vành ngà chỉ đi quanh ngoài, theo hình đã lấp khe hẹp giữa các chân, để không tự khép thành vòng, thành móc giữa bụng; trong khe là màu chân khuất
+  blob.seal(SEAL * s, (c.hip.y + c.chest.y) / 2);
+  hem = outline(80 * s * s, true);
+  return body;
 }
 
 /** đuôi: lưỡi kiếm thuôn, gốc và chót đều tròn; edge là đường mép bỏ phần gốc, để vẽ nét tách khi đuôi nằm trước thân */
@@ -186,7 +191,7 @@ function nearOf(p: PawT, m: DogMood, seen: number): number {
 function limb(g: C2, c: Beast, p: PawT, s: number, near: number): void {
   const ex = p.px, ey = p.py - 3.4 * s, w = (2 * SHIN + 1.6) * s, x = Math.cos(c.yaw) * 0.6 * s;
   g.strokeStyle = g.fillStyle = mix(DOG_FAR, DOG_COAT, Math.max(near, behind, Math.min(1, 1.6 * c.ball))); g.lineWidth = w; g.beginPath(); g.moveTo(p.jx, p.jy); g.quadraticCurveTo(p.kx, p.ky, ex, ey); g.stroke();
-  g.beginPath(); g.ellipse(ex + x, p.py - 2.5 * s, 5.8 * s, 4.6 * s, 0, 0, TAU); if (!p.front && near >= 0.5) { const hx = lerp(p.jx, p.kx, 0.3), hy = lerp(p.jy, p.ky, 0.3); g.moveTo(hx + 6 * s, hy); g.arc(hx, hy, 6 * s, 0, TAU); } g.fill();
+  g.beginPath(); g.ellipse(ex + x, p.py - 2.5 * s, 4.8 * s, 4.2 * s, 0, 0, TAU); if (!p.front && near >= 0.5) { const hx = lerp(p.jx, p.kx, 0.3), hy = lerp(p.jy, p.ky, 0.3); g.moveTo(hx + 6 * s, hy); g.arc(hx, hy, 6 * s, 0, TAU); } g.fill();
   // nhìn gần chính diện: đùi cùng màu thân, chỉ cẳng chân là tối
   const f = p.front ? 0 : ramp(0.45, 0.75, c.mood!.fore.z) * (1 - sit); if (f > 0.01) { const hx = lerp(p.jx, p.kx, 0.3), hy = lerp(p.jy, p.ky, 0.3); g.fillStyle = css(DOG_COAT); g.beginPath(); g.arc(hx, hy, 7 * f * s, 0, TAU); g.fill(); }
 }
@@ -194,10 +199,10 @@ function limb(g: C2, c: Beast, p: PawT, s: number, near: number): void {
 function sock(g: C2, c: Beast, p: PawT, q: number, near: number): void {
   const on = 1 - ramp(0, 0.4, c.ball), k = near * on, s = q * (p.front ? 1 : 1 - 0.18 * sit), x = Math.cos(c.yaw) * 0.6 * q, far = on * (1 - behind);
   // chân xa: tất nhỏ hơn, ngả nâu
-  if (far > 0.12 && k < 0.95) { const h = 3.4 * s * far; g.fillStyle = css(FAR_SOCK); g.beginPath(); g.ellipse(p.px + x, p.py + 1.9 * s - h, 5.3 * s, h, 0, 0, TAU); g.fill(); }
+  if (far > 0.12 && k < 0.95) { const h = 3.1 * s * far; g.fillStyle = css(FAR_SOCK); g.beginPath(); g.ellipse(p.px + x, p.py + 1.9 * s - h, 4.3 * s, h, 0, 0, TAU); g.fill(); }
   if (k < 0.12) return;
   // ngồi: bàn chân sau kem đậm hơn một bậc, nét tách đậm hơn, để cỡ nhỏ vẫn đếm được chân
-  const h = 4.8 * s * k; g.beginPath(); g.ellipse(p.px + x, p.py + 1.9 * s - h, 5.3 * s, h, 0, 0, TAU); g.strokeStyle = css(DOG_LINE, 0.26 + 0.16 * sit); g.lineWidth = Math.max(1.6 * s, 1.1 * sit); g.stroke(); g.fillStyle = p.front || sit < 0.01 ? css(DOG_CREAM) : mix(DOG_CREAM, FAR_SOCK, 0.4 * sit); g.fill();
+  const h = 4.3 * s * k; g.beginPath(); g.ellipse(p.px + x, p.py + 1.9 * s - h, 4.4 * s, h, 0, 0, TAU); g.strokeStyle = css(DOG_LINE, 0.26 + 0.16 * sit); g.lineWidth = Math.max(1.6 * s, 1.1 * sit); g.stroke(); g.fillStyle = p.front || sit < 0.01 ? css(DOG_CREAM) : mix(DOG_CREAM, FAR_SOCK, 0.4 * sit); g.fill();
 }
 /** chân đang làm việc (vỗ, gãi tai) vắt trước mặt: cả cẳng hay chỉ cổ chân, có nét mảnh tách khỏi nền */
 function reach(g: C2, c: Beast, body: Path2D, p: PawT, s: number, a: number, arm: Path2D): void {
@@ -214,7 +219,7 @@ function flap(c: Beast, i: 0 | 1, s: number): Path2D {
   if (c.ball > 0.01) { const hx = (c.hip.x + c.chest.x) / 2 - q.rx, hy = (c.hip.y + c.chest.y) / 2 - q.ry, l = Math.hypot(hx, hy) || 1; qx = lerp(qx, (hx / l) * 15 * s, c.ball); qy = lerp(qy, (hy / l) * 15 * s, c.ball); }
   c.onHead(side * (1.36 + 0.3 * far + 0.2 * face), 0.7 + up - 0.24 * far, k, A); c.onHead(side * 1.85, 0.5 + up - 0.12 * far, k, B);
   const l = Math.hypot(qx, qy) || 1, dx = qx / l, dy = qy / l; let nx = -dy, ny = dx; if ((A.x - B.x) * nx + (A.y - B.y) * ny < 0) { nx = -nx; ny = -ny; }
-  const half = Math.max(3.6 * s, Math.abs((A.x - B.x) * nx + (A.y - B.y) * ny) * 0.5), mx = (A.x + B.x) / 2, my = (A.y + B.y) / 2, ax = mx + nx * half, ay = my + ny * half, bx = mx - nx * half, by = my - ny * half, tx = q.rx + qx, ty = q.ry + qy, w = (5 + 1.3 * Math.abs(Math.cos(c.headYaw))) * s;
+  const half = Math.max(3.6 * s, Math.abs((A.x - B.x) * nx + (A.y - B.y) * ny) * 0.5), mx = (A.x + B.x) / 2, my = (A.y + B.y) / 2, ax = mx + nx * half, ay = my + ny * half, bx = mx - nx * half, by = my - ny * half, tx = q.rx + qx, ty = q.ry + qy, w = (4.4 + 1.3 * Math.abs(Math.cos(c.headYaw))) * s;
   const at = (k: number, o: number): [number, number] => [lerp(mx, tx, k) + nx * o, lerp(my, ty, k) + ny * o];
   p.moveTo(ax, ay); p.bezierCurveTo(...at(0.3, half + 1.1 * s), ...at(0.6, w * 1.12), ...at(0.82, w * 0.92)); p.bezierCurveTo(...at(0.98, w * 0.7), ...at(1.07, w * 0.4), ...at(1.07, 0)); p.bezierCurveTo(...at(1.07, -w * 0.4), ...at(0.98, -w * 0.7), ...at(0.82, -w * 0.92)); p.bezierCurveTo(...at(0.6, -w * 1.12), ...at(0.3, -half - 1.1 * s), bx, by); p.bezierCurveTo(bx - dx * half * 1.15, by - dy * half * 1.15, ax - dx * half * 1.15, ay - dy * half * 1.15, ax, ay); p.closePath();
   return p;
@@ -297,7 +302,7 @@ export function drawDog(g: C2, c: Beast, o: DrawOptions): void {
   for (const i of [0, 1] as const) near[i] = ramp(-0.1, -0.04, (i ? 1 : -1) * Math.cos(c.headYaw) + 0.75 * nape); // quay lưng thì cả hai tai buông trước gáy
 
   // viền nhãn dán: vành ngà đều, mép ngoài chỉ thoáng tối để còn thấy trên nền trắng
-  const rim = (color: string, w: number) => { g.strokeStyle = color; g.lineWidth = w * s; g.stroke(body); g.stroke(tail.fill); for (const e of ears) g.stroke(e); };
+  const rim = (color: string, w: number) => { g.strokeStyle = color; g.lineWidth = w * s; g.stroke(hem); g.stroke(tail.fill); for (const e of ears) g.stroke(e); };
   rim(css(DOG_LINE, 0.1), 4.8); rim(css(STICKER), 3.8);
 
   // đuôi: lưỡi kiếm thuôn, chót trắng
@@ -306,7 +311,7 @@ export function drawDog(g: C2, c: Beast, o: DrawOptions): void {
     g.fillStyle = coat; g.fill(tail.fill); g.save(); g.clip(tail.fill); g.lineCap = "round"; g.strokeStyle = cream; g.lineWidth = 6.4 * s; g.beginPath(); g.moveTo(tx[TAIL - 3]!, ty[TAIL - 3]!); for (let i = TAIL - 2; i < TAIL; i++) g.lineTo(tx[i]!, ty[i]!); g.lineTo(2 * tx[TAIL - 1]! - tx[TAIL - 2]!, 2 * ty[TAIL - 1]! - ty[TAIL - 2]!); g.stroke(); g.restore();
   };
   if (!tailOver) drawTail(false); // cuộn bóng thì đuôi thu ra sau thân
-  for (const h of gaps) { g.fillStyle = css(STICKER, h.w); g.fill(h.p); }
+  g.fillStyle = css(DOG_FAR); g.fill(hem);
   g.fillStyle = coat; g.fill(body);
   for (const h of gaps) { g.fillStyle = g.strokeStyle = css(DOG_COAT, h.k); g.lineWidth = 1.2 * s; g.fill(h.p); g.stroke(h.p); }
   g.save(); g.clip(body);

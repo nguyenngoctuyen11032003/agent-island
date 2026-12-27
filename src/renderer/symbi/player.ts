@@ -1,4 +1,5 @@
-import { BEDS, GLIDE, GLIDE_SPEED, glideAmount, ROLL_RATE, rollSpeed, voiceSteps, VOICE_FULL_ONLY, VOICE_RATE, VOICE_VARIANTS, VOICES, windSteps, type Cue, type Voice } from "../../core/symbi/voice";
+import { breathSeen } from "../../core/symbi/cues";
+import { BEDS, CONTACT_MS, GLIDE, GLIDE_SPEED, glideAmount, ROLL_RATE, rollSpeed, voiceSteps, VOICE_FULL_ONLY, VOICE_RATE, VOICE_VARIANTS, VOICES, windSteps, type Cue, type Voice } from "../../core/symbi/voice";
 import type { TakeBank } from "../../core/symbi/takes";
 import type { SymbiKind, SymbiSound } from "../../core/symbi/types";
 import { loadTakes } from "./sounds";
@@ -9,8 +10,12 @@ const LEVEL: Record<SymbiSound, number> = { off: 0, subtle: 0.32, full: 0.95 };
 /** mức nhỏ đã khẽ sẵn, tiếng ngủ lại khẽ nhất: nâng lên chút cho còn nghe ra */
 const REST_LIFT = 1.45;
 const MAX_LIVE = 6;
-/** im lâu chừng này thì trả thiết bị âm thanh */
-const REST_MS = 20_000;
+/** Mèo, chó: chân chạm sau cú bấm CONTACT_MS cộng chừng 10 ms lên hình, còn loa trễ sẵn `outputLatency`. Tiếng vỗ lùi lại phần chênh
+ *  (không quá 45 ms) để nghe đúng lúc đệm chân chạm chứ không đi trước vài khung. */
+const TAP_AHEAD = 0.01, TAP_WAIT = 0.045;
+/** Im lâu chừng này thì trả thiết bị âm thanh. Đánh thức thiết bị mất 13–600 ms nên để lâu hơn hẳn quãng giữa hai tiếng lúc rảnh (40–90 giây):
+ *  tiếng đầu sau một lúc yên không bị trễ hay cụt. Thú cưng ngủ thì trả sớm (xem drop). */
+const REST_MS = 180_000;
 /** mỗi lần chỉ tính chừng này ms rồi nhường khung hình; tiếng đang chờ phát thì được hơn chút */
 const SLICE_MS = 2, IDLE_MS = 4, RUSH_MS = 5, BUSY_MS = 0.8;
 /** Tiếng chưa kịp tính mà quá chừng này ms thì bỏ: thà im còn hơn kêu trễ. Tiếng dài thì chờ được lâu hơn, và khi vào muộn sẽ vào đúng
@@ -28,7 +33,7 @@ function soften(c: AudioContext): AudioNode {
 const FADE: Partial<Record<Voice, number>> = { content: 0.24, rest: 0.16, coil: 0.07, nuzzle: 0.1, tired: 0.1, groom: 0.06 };
 /** Tiếng nền: [dâng lên trong mấy giây, kêu đều tới giây nào, rồi nhỏ dần trong mấy giây]. Cả đường này hẹn trước ngay lúc bắt đầu, vì thú cưng ngủ
  *  sâu thì khung hình ngừng tới và không còn lời nhắn nào nữa: ngủ chừng một phút thì im hẳn. Được nhắc lại thì hẹn lại từ đầu. */
-const BED: Partial<Record<Voice, readonly [up: number, hold: number, down: number]>> = { rest: [1.3, 44, 16], content: [0.3, 14, 5], coil: [0.08, 0.3, 0.4] };
+const BED: Partial<Record<Voice, readonly [up: number, hold: number, down: number]>> = { rest: [0.95, 44, 16], content: [0.3, 14, 5], coil: [0.08, 0.3, 0.4] };
 /** tiếng nền chưa kịp tính thì vẫn đợi được: nó vào êm nên trễ vài giây cũng không lệch hình */
 const BED_WAIT_MS = 6000;
 
@@ -111,7 +116,7 @@ export function createPlayer() {
     gain.connect(duck).connect(out); const me: Live = { voice, src, gain, duck, level: loud, dying: false, begun: false }; live.push(me);
     src.onended = () => drop(me);
     // vào giữa chừng thì dâng lên trong 30 ms, không thì nghe tiếng tạch
-    const begin = (from: number): void => { me.begun = true; if (from > 0) { gain.gain.setValueAtTime(0, c.currentTime); gain.gain.linearRampToValueAtTime(loud, c.currentTime + 0.03); } src.start(0, from); };
+    const begin = (from: number): void => { me.begun = true; if (from > 0) { gain.gain.setValueAtTime(0, c.currentTime); gain.gain.linearRampToValueAtTime(loud, c.currentTime + 0.03); } const wait = voice === "tap" && kind !== "venom" ? Math.min(TAP_WAIT, Math.max(0, CONTACT_MS.tap[kind] / 1000 + TAP_AHEAD - (c.outputLatency || 0.04))) : 0; src.start(wait ? c.currentTime + wait : 0, from); };
     // Thiết bị đang ngủ: phát luôn thì tiếng nằm chờ rồi kêu trễ. Đợi nó dậy; lâu quá thì bỏ tiếng ngắn, còn tiếng dài vào đúng đoạn đang diễn ra
     if (c.state === "running") begin(late);
     else c.resume().then(() => { if (me.dying) return; const from = missed(); if (LONG.has(voice) ? from < b.duration * 0.6 : performance.now() - since <= LATE_MS) begin(from); else drop(me); }, () => drop(me));
@@ -121,8 +126,9 @@ export function createPlayer() {
   /** hẹn trước cả đường to nhỏ của một tiếng nền, kể từ bây giờ */
   function plan(x: Live, fresh: boolean): void {
     if (!ctx) return; const [up, hold, down] = BED[x.voice]!, t = ctx.currentTime, g = x.gain.gain;
-    if (fresh) g.setValueAtTime(0, t); else g.cancelAndHoldAtTime(t);
-    g.linearRampToValueAtTime(x.level, t + (fresh ? up : Math.min(up, 0.15))); g.setTargetAtTime(0, t + hold, down / 5); x.src.stop(t + hold + down);
+    // gia hạn thì trượt từ độ to đang có (linearRamp sẽ nhảy bậc giữa chừng, nghe tạch)
+    if (fresh) { g.setValueAtTime(0, t); g.linearRampToValueAtTime(x.level, t + up); } else { g.cancelAndHoldAtTime(t); g.setTargetAtTime(x.level, t, Math.min(up, 0.15) / 3); }
+    g.setTargetAtTime(0, t + hold, down / 5); x.src.stop(t + hold + down);
   }
   /** Mở một tiếng nền, hoặc gia hạn nếu nó đang kêu. Mỗi lúc chỉ một tiếng nền: cái cũ tan đi trong khi cái mới dâng lên. */
   function lay(kind: SymbiKind, voice: Voice, soft: boolean, level: number): boolean {
@@ -132,8 +138,9 @@ export function createPlayer() {
     calmWind(c);
     const src = c.createBufferSource(), gain = c.createGain(), duck = c.createGain(), me: Live = { voice, src, gain, duck, level: level * (soft ? 0.7 : 1), dying: false, begun: false };
     src.buffer = b; src.loop = true; gain.gain.value = 0; duck.gain.value = 1; src.connect(gain).connect(duck).connect(out); src.onended = () => drop(me); live.push(me);
-    // mỗi lần vào vòng ở một chỗ khác nên không lần nào mở đầu giống lần trước
-    const begin = (): void => { me.begun = true; src.start(c.currentTime, Math.random() * b.duration); plan(me, true); };
+    // Tiếng ngủ vào đúng pha thở đang thấy trên hình (đầu vòng là đầu hơi hít); tiếng khác vào ở một chỗ bất kỳ nên không lần nào mở đầu giống lần trước
+    const from = (): number => { if (voice !== "rest") return Math.random() * b.duration; const ago = (performance.now() - breathSeen.at) / 1000; return kind !== "venom" && ago < 1 ? (breathSeen.sec + ago) % b.duration : 0; };
+    const begin = (): void => { me.begun = true; src.start(c.currentTime, from()); plan(me, true); };
     if (c.state === "running") begin(); else c.resume().then(() => { if (!me.dying) begin(); }, () => drop(me));
     return true;
   }

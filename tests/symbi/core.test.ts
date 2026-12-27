@@ -165,6 +165,10 @@ describe("thân", () => {
     const b = new Blob(40), loops = (gap: number) => { let open = 0, n = 0; b.begin(0, 0, 1); b.dot(-gap, 0, 6, 0.1); b.dot(gap, 0, 6, 6); b.trace(() => open++, (_a, _b, x, y) => { if (!Number.isFinite(x + y)) throw new Error("hỏng"); }, () => { open--; n++; }); expect(open).toBe(0); return n; };
     expect(loops(11)).toBe(2); expect(loops(7)).toBe(1); expect(loops(18)).toBe(2);
   });
+  it("lấp khe: close chỉ lấp rãnh nằm ngang, khe đứng giữ nguyên; seal lấp cả hai", () => {
+    const b = new Blob(40), loops = (dx: number, dy: number, fill: () => void) => { let n = 0; b.begin(0, 0, 1); b.dot(-dx, -dy, 5, 0.1); b.dot(dx, dy, 5, 0.1); fill(); b.trace(() => {}, () => {}, () => { n++; }); return n; };
+    expect([loops(0, 6, () => {}), loops(0, 6, () => b.close(2, -20, 1)), loops(6, 0, () => b.close(2, -20, 1)), loops(6, 0, () => b.seal(2, -20))]).toEqual([2, 1, 2, 1]);
+  });
 });
 
 describe("âm thanh", () => {
