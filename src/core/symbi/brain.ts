@@ -282,7 +282,7 @@ export function createSymbiBrain(first: BrainOptions): SymbiBrain {
       // con thú bốn chân chạy sau con trỏ một nhịp: chuột dừng phắt thì vừa hãm tới nơi, không lố rồi phải lùi lại
       if (beast && !gripping) {
         const k = clamp((eye.speed - 60) / 100, 0, 1); flowX = slowX + (flowX - slowX) * k; flowY = slowY + (flowY - slowY) * k; if (halt > 0.03 && Math.hypot(slowX, slowY) > 60) flowX = flowY = 0;
-        const back = Math.min(0.055, Math.max(42 * s, 40) / (eye.speed + 1)); tx -= eye.vx * back * k; ty -= eye.vy * back * k;
+        const back = Math.min(0.05, Math.max(42 * s, 40) / (eye.speed + 1)); tx -= eye.vx * back * k; ty -= eye.vy * back * k;
       }
     }
     if (!must && f.huff > 0.4 && eye.speed < 60) must = Math.hypot(tx - f.x, ty - f.y) > 14 * s && Math.hypot(f.x - f.cx, f.y - f.cy) < BRAIN.leash * s * 1.35;
@@ -330,7 +330,7 @@ export function createSymbiBrain(first: BrainOptions): SymbiBrain {
       if (L.curve && flow < 60 && far > 50) { const q = L.curve * curve * clamp((far - 50) / 60, 0, 1), x0 = ux; ux -= uy * q; uy += x0 * q; }
       const wave = L.surge && lively ? 1 + L.surge * 0.8 * Math.sin(phase * Math.PI * 2) * clamp(1.5 - flow / 350, 0, 1) : 1;
       // con trỏ vung quá sức chân thì thôi đuổi từng khúc lượn, cứ nhắm vào giữa mà cắt góc
-      const lead = L.lead * wave * (dizzy ? 0.1 : L === KEEN ? 1 : 1 / (1 + (flow / 1600) ** 4)); ux += flowX * lead; uy += flowY * lead;
+      const lead = L.lead * wave * (dizzy ? 0.1 : L === KEEN ? 1 : 1 / (1 + (flow / (beast ? 1800 : 1600)) ** 4)); ux += flowX * lead; uy += flowY * lead;
       let u = Math.hypot(ux, uy); 
       if (u > most) { ux *= most / u; uy *= most / u; u = most; }
       if (u < CRAWL * s && d > ARRIVE * s) { const q = CRAWL * s; if (u > 1 && flow > CRAWL) { ux *= q / u; uy *= q / u; } else { ux = (ex / d) * q; uy = (ey / d) * q; } }
@@ -358,7 +358,7 @@ export function createSymbiBrain(first: BrainOptions): SymbiBrain {
     slowX = approach(slowX, eye.vx, 5, h); slowY = approach(slowY, eye.vy, 5, h);
     f.at += h; dodge = Math.max(0, dodge - h); menu = Math.max(0, menu - h); if (menu === 0) perch = false;
     halt = f.cx !== rawX || f.cy !== rawY ? 0 : halt + h; rawX = f.cx; rawY = f.cy;
-    { const w = 26, x0 = f.cx - eye.x, y0 = f.cy - eye.y; eye.vx += (x0 * w * w - 2 * w * eye.vx) * h; eye.vy += (y0 * w * w - 2 * w * eye.vy) * h; eye.x += eye.vx * h; eye.y += eye.vy * h; eye.speed = Math.hypot(eye.vx, eye.vy); eye.still = eye.speed > 12 ? 0 : eye.still + h; }
+    { const w = beast ? 26 + 12 * clamp((eye.speed - 150) / 450, 0, 1) : 26, /* vung nhanh thì nhận ra ngay, rê chậm thì lọc tay run */ x0 = f.cx - eye.x, y0 = f.cy - eye.y; eye.vx += (x0 * w * w - 2 * w * eye.vx) * h; eye.vy += (y0 * w * w - 2 * w * eye.vy) * h; eye.x += eye.vx * h; eye.y += eye.vy * h; eye.speed = Math.hypot(eye.vx, eye.vy); eye.still = eye.speed > 12 ? 0 : eye.still + h; }
     // giữ chuột, chờ máy, đang làm trò: không tính là nghỉ
     if (!held && !timed && !forced && !stroll && shape !== "wait") idle += h;
     moved = Math.max(0, moved - 4 * h);
