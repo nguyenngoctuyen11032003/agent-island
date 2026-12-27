@@ -139,12 +139,14 @@ export function createVenomPet(count: number, rand: () => number): VenomPet {
     let g = c.rings[0]!; for (const q of c.rings) if (!q.on) { g = q; break; }
     g.on = true; g.x = x; g.y = y; g.age = 0; g.big = big;
   }
+  /** chi đang quấn con trỏ: được ưu tiên giữ tiếp, không thì hai chi giành nhau mà rung */
+  let held: Arm | null = null;
   /** tua thuận hướng (dx, dy) nhất và có ngọn ở gần đó nhất còn rảnh, bỏ qua `skip` tua đầu; legs: độ ngại dùng chân; tua cả giữ dáng, chỉ dùng khi không còn chi nào hợp hơn */
   function nearest(dx: number, dy: number, skip: number, legs: number): Arm | null {
     const to = Math.atan2(dy, dx); let a0 = -9, best: Arm | null = null, was: Arm | null = null;
     for (let n = 0; n <= skip; n++) {
       let low = 99; best = null;
-      for (const a of c.arms) { const d = 0.2 * Math.abs(wrap(a.base - to)) + 0.8 * Math.abs(wrap(a.h - to)) + (a.up ? 0 : legs) + Math.min(1.6, span(a.px[N1]! - c.x - dx, a.py[N1]! - c.y - dy) / (60 * c.s)) - 0.4 * a.hold + (a.lash && a.lash.len > 105 ? 1.2 : 0) + (a.strike >= 0 && a.strike < 0.5 ? 9 : 0); if (d > a0 && d < low) { low = d; best = a; } }
+      for (const a of c.arms) { const d = 0.2 * Math.abs(wrap(a.base - to)) + 0.8 * Math.abs(wrap(a.h - to)) + (a.up ? 0 : legs) + Math.min(1.6, span(a.px[N1]! - c.x - dx, a.py[N1]! - c.y - dy) / (60 * c.s)) - 0.4 * a.hold - (a === held ? 1 : 0) + (a.lash && a.lash.len > 105 ? 1.2 : 0) + (a.strike >= 0 && a.strike < 0.5 ? 9 : 0); if (d > a0 && d < low) { low = d; best = a; } }
       if (n > 0 && was && (!best || (best.lash && best.lash.f < -10))) return was; // chỉ còn tua lưng phía sau: dùng lại chi vừa chọn, đừng rút mất nửa dáng
       a0 = low; was = best;
     }
@@ -324,7 +326,7 @@ export function createVenomPet(count: number, rand: () => number): VenomPet {
 
     // --- tua
     const back = Math.atan2(-dirY0, -dirX0), n = c.arms.length;
-    const lead = nearest(toX, toY, 0, 0.9), thin = Math.min(1.35, (8 / n) ** 0.4);
+    const lead = nearest(toX, toY, 0, 0.9), thin = Math.min(1.35, (8 / n) ** 0.4); held = act === "grip" || act === "charge" ? lead : null;
     // thu xếp dây cho con trỏ: nằm trong tầm vươn
     const inReach = Math.min(1, ((LONGEST - 4) * s) / ld), px1 = f.x + toX * inReach, py1 = f.y + toY * inReach;
     const toA = Math.atan2(toY, toX); let hug: Arm | null = null; for (const a of c.arms) if (a.lash && (!hug || a.lash.f > hug.lash!.f)) hug = a; // cọ má: chỉ tua bên má khều con trỏ, và chỉ khi nó ở ngang mặt chứ không dưới chân

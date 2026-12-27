@@ -76,6 +76,7 @@ Chủ dự án gửi ảnh mẫu (đầu to, bốn chân, tua lưng có màng th
 - **Tua có dáng vẽ sẵn** (`venom-pose.ts`): mỗi tua là một dãy góc khóa trong hệ trục của thân, chiếu ra màn hình với gốc và ngọn trễ khác nhau. Nhờ vậy xoay người thì tua ngắn lại và lật qua chứ không duỗi thành gai. Chuỗi lò xo cũ chỉ còn dùng cho dải lúc chạy, cú quật và cú giữ.
 - **Dáng chạy chỉ bật khi thân đi đúng hướng mặt,** có khoảng trễ hai đầu. Trước đó rê chuột qua lại nhanh thì chân bay vòng quanh đầu.
 - **Chân thu hẳn vào thân rồi mới đổi dáng,** xong mới chảy ra lại, nên số đo bước nhảy lúc dừng gấp và quay đầu vẫn cao dù mắt không thấy: khớp nhảy trong lúc bị thân che.
+- **Nhấn giữ yên:** chi đang quấn con trỏ được ưu tiên giữ tiếp. Thiếu nó thì ở vài tư thế hai chi giành nhau khoảng 7 lần mỗi giây, trông như rung.
 - **Bước nhảy lớn nhất (px mỗi khung 60 Hz), cũ → mới:** đứng yên 9,1 → 3,5; bấm giữa 22,3 → 6,5; lắc mạnh 12,2 → 4,5; rình vồ 12,0 → 7,2. Cao hơn bản cũ: dừng gấp 20,9 → 28,3; nước kiệu 16,0 → 22,6; quay cọ má 13,2 → 15,6; chạy lên trái 1,0 → 6,4 (chỉ khung đầu).
 - **Trên app thật** (`perf.mjs`, xen kẽ với `main`, ba lượt, trung vị): đi 71,9 → 72,0 khung/giây, CPU 50,6 → 57,7% một lõi; chạy 72,0 → 72,0, CPU 56,3 → 57,1%; đứng yên CPU 32,7 → 34,9%. Lệch p95 0,6 px ở cả hai bản.
 - **Tầm vươn** xa nhất 121 px ở cỡ 100%, sát mép cửa sổ phủ. Vươn thêm là bị cắt.
