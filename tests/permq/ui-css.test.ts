@@ -58,6 +58,7 @@ describe("styles/permq.css", () => {
   it("nút 'Luôn cho phép…' tự có biến --pq-*: thẻ thông báo dựng PermCard ngoài .pq, thiếu biến thì vòng focus biến mất", () => {
     const scope = /([^{}]*)\{[^{}]*--pq-focus:/.exec(stripCss(css))![1]!.split(",").map((x) => x.trim());
     expect(scope).toContain(".pq-always-btn");
+    expect(scope, "nhãn agent của thẻ đơn cũng nằm ngoài .pq: thiếu biến thì mất nền, chữ to").toContain(".pq-meta");
     expect(stripCss(css)).toMatch(/\.pq-always-btn:focus-visible[^{]*\{[^}]*var\(--pq-focus\)/);
   });
   it("nút điều hướng nhìn ≥ 28px (token --ai-sp-8 = 32px) và vùng bấm 44px bằng ::after; có nhánh giảm chuyển động của cài đặt", () => {

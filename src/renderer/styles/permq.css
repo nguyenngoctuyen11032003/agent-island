@@ -3,7 +3,7 @@
    M7: màu nền/chữ của các khối khai báo thành biến --pq-* NHƯNG là bí danh của token --ai-* (một nguồn sự thật; test tương phản đọc token qua tests/agents/css-tokens.ts).
    Chỉ animate màu nền ngắn/transform; tắt khi giảm chuyển động. Nút nhìn ≥ 32 px, vùng bấm 44 px bằng ::after. Trạng thái nguy hiểm luôn kèm icon + chữ. */
 
-.pq, .pq-danger, .pq-dialog, .pq-always, .pq-oldest, .pq-notice, .pq-gone, .pq-left, .pq-chip, .pq-always-btn {
+.pq, .pq-danger, .pq-dialog, .pq-always, .pq-oldest, .pq-notice, .pq-gone, .pq-left, .pq-chip, .pq-always-btn, .pq-meta {
   --pq-fg: var(--ai-fg);
   --pq-mut: var(--ai-fg-muted);
   --pq-surface: var(--ai-surface-2);
