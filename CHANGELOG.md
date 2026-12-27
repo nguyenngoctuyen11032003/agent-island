@@ -12,7 +12,7 @@ Kiểm bằng test tự động, bảng khung hình của mọi hành động v�
 
 - **Dáng lúc đứng và đi làm lại:** đầu to cúi thấp, chỏm đầu ngả về sau, bốn chân chống đất, hai tua lưng to cong hình chữ S có màng và lỗ thủng. Chọn 4 đến 10 tua đều ra dáng này.
 - **Dáng lao đi giữ như cũ.** Đang chạy mà dừng thì các dải nhớt dồn lại thành chân và tua, không còn chớp hình.
-- **Màu theo tua ở đảo thu nhỏ:** đen tuyền với vệt sáng trắng xám mảnh, không còn ánh xanh. Màu mắt vẫn theo cài đặt năng lượng.
+- **Màu theo tua ở đảo thu nhỏ:** đen tuyền với vệt sáng trắng xám mảnh; miệng và lưỡi cũng đen trắng thay cho đỏ. Màu mắt vẫn theo cài đặt năng lượng.
 - **Mỗi việc một dáng:** ngủ thì xẹp thành vũng, gõ chữ thì nép xuống, vui thì mắt cong, chóng mặt thì tách thành giọt rồi nhập lại, cuộn chuột thì cuộn mình như lò xo. Đứng yên vẫn thở, tua vẫn đưa.
 - **Xoay người có khối:** tua lật theo thân thay vì duỗi thành gai.
 - **Dấu ?, !, z** thành hình đen đặc viền sáng, đọc được trên cả nền sáng lẫn nền tối.
