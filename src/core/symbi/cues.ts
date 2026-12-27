@@ -8,11 +8,13 @@ const ENTER: Partial<Record<SymbiAct, Voice>> = { grip: "grip", roar: "call", di
 const WHIM: Record<SymbiWhim, readonly (readonly [at: number, Voice])[]> = {
   gaze: [], groom: [[0.16, "groom"]], stretch: [[0.2, "stretch"]], stalk: [[POUNCE_AT, "pounce"]], sniff: [[0.08, "sniff"]], nuzzle: [[0.12, "nuzzle"]], yawn: [[0.16, "yawn"]],
 };
+/** các mốc trên đo theo thân mèo, chó; Umbra cử động kiểu riêng nên giữ mốc của nó */
+const WHIM_UMBRA: typeof WHIM = { ...WHIM, groom: [[0.17, "groom"]], stretch: [[0.1, "stretch"]], yawn: [[0.1, "yawn"]] };
 /** việc lúc rảnh chỉ thỉnh thoảng mới kèm tiếng (ms); mức "Nhỏ" còn thưa hơn */
 const HUSH = { off: Infinity, subtle: 90_000, full: 40_000 } as const;
 /** việc bị bỏ dở trước mốc này (phần của việc tự làm; giây của hành động) thì tiếng tắt theo; hành động không có mốc thì hễ dừng là tắt */
 const DONE = 0.9, OVER: Partial<Record<Voice, number>> = { call: 1.2, daze: 2.4 };
-/** nằm xuống chừng này giây là đã cuộn tròn: tiếng ngủ bắt đầu. Đã nằm nghỉ sẵn từ trước (rest) thì mắt nhắm gần như ngay, chỉ đợi LAIN.
+/** nằm xuống chừng này giây là đã cuộn tròn: tiếng ngủ bắt đầu. Mèo, chó đã nằm nghỉ sẵn từ trước (rest) thì mắt nhắm gần như ngay, chỉ đợi LAIN.
  *  Bị ngắt giữa chừng (gõ chữ, hiện menu) mà giấc còn sớm thì ngủ kêu lại, đã lâu thì thôi. */
 const CURLED = 1.8, LAIN = 0.2, EARLY = 20;
 /** dụi đầu tới mốc này thì tiếng gừ nối theo tiếng chào */
@@ -27,6 +29,14 @@ const REPLY_MS = 95;
 const TYPING_SEC = 0.09;
 /** chỉ đáp khi đang tỉnh táo: đang choáng, gào, cuộn tròn thì không */
 const CALM: ReadonlySet<SymbiAct> = new Set<SymbiAct>(["idle", "move", "run"]);
+
+/** Khung trễ được chia nhỏ (flow.slices) thì cú vỗ của mèo, chó dời xuống bước cuối. Nằm ở bước đầu thì phần giờ còn lại của khung bước qua
+ *  luôn đà vung: chân chạm ngay khung đầu, trước cả tiếng (loa còn trễ). Umbra kêu từ lúc bấm nên giữ nguyên. */
+export function strikeLast(parts: SymbiFrame[]): SymbiFrame[] {
+  const first = parts[0]!;
+  if (parts.length > 1 && first.paws) { parts[parts.length - 1]!.hits = first.hits; first.hits = []; }
+  return parts;
+}
 
 /** Nhịp thở lúc ngủ trên hình (rad/giây, xem beast.ts); vòng tiếng ngủ dài đúng hai chu kỳ này */
 export const SLEEP_BREATH = { cat: 1.7, dog: 1.6 } as const;
@@ -85,7 +95,7 @@ export function createCues(chatty = false): Cues {
     if (f.act !== last) {
       if (actOn && age < (OVER[actOn] ?? Infinity)) out.push(`${actOn}:stop`);
       actOn = null;
-      if (f.act === "sleep") curled = last === "rest" ? LAIN : CURLED;
+      if (f.act === "sleep") curled = paws && last === "rest" ? LAIN : CURLED;
       // thôi thu mình thì phóng đi
       if (last === "charge" && f.act !== "grip" && f.act !== "dizzy") say("leap");
       const v = ENTER[f.act];
@@ -111,7 +121,7 @@ export function createCues(chatty = false): Cues {
       whim = f.whim; step = 0; whimOn = null; rubbed = false;
     }
     wu = f.wu;
-    if (whim) for (const plan = WHIM[whim]; step < plan.length && wu >= plan[step]![0]; step++) {
+    if (whim) for (const plan = (paws ? WHIM : WHIM_UMBRA)[whim]; step < plan.length && wu >= plan[step]![0]; step++) {
       const v = plan[step]![1];
       if (v !== "pounce" && !chatty && now - quiet < HUSH[level]) continue;
       // đã bay lên thì thế nào cũng đáp xuống: tiếng vồ không tắt giữa chừng

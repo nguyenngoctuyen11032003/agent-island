@@ -54,7 +54,7 @@ const DUR: Record<SymbiKind, Durs> = {
 /** Độ lớn mà tai nghe được: tiếng một lần tính ở khoảng to nhất, tiếng nền tính trung bình cả vòng. Tiếng gọi nổi nhất, rồi tiếng vỗ, tiếng nền nằm
  *  dưới tiếng vỗ, việc làm lúc rảnh chỉ thoảng qua. */
 const LOUD: Durs = { tap: 0.075, grip: 0.045, call: 0.17, content: 0.04, daze: 0.08, rest: 0.024, coil: 0.03, charge: 0.028, leap: 0.05, huff: 0.08, perk: 0.08, groom: 0.016, stretch: 0.022, pounce: 0.044, sniff: 0.02, nuzzle: 0.04, yawn: 0.03, tired: 0.026 };
-/** mèo và chó chỉnh riêng theo số đo tiếng mẫu: tiếng ngủ khẽ và sạch, tiếng meo bớt gắt (lệch Umbra dưới 3 dB) */
+/** mèo và chó chỉnh riêng theo số đo tiếng mẫu: tiếng ngủ khẽ và sạch, tiếng meo bớt gắt. Lệch Umbra dưới 3 dB, riêng tiếng ngủ khẽ hơn tới 5 dB */
 const TRIM: Partial<Record<SymbiKind, Partial<Durs>>> = { cat: { tap: 0.056, call: 0.138, rest: 0.0188, huff: 0.064 }, dog: { tap: 0.056, rest: 0.0176, content: 0.036 } };
 /** Mọi tiếng cùng vang trong một căn phòng nhỏ: giọng tổng hợp nhiều hơn, tiếng chạm vừa phải, bản thu đã có sẵn chút vang thì chỉ điểm thêm */
 const ROOM = { voice: 1, touch: 0.7, take: 0.4 } as const, SPOKEN: ReadonlySet<Voice> = new Set<Voice>(["call", "daze", "huff", "perk", "stretch", "nuzzle", "yawn"]);

@@ -6,6 +6,16 @@
 
 ## [Chưa phát hành]
 
+### Mèo và chó tỉ lệ gọn hơn, chân không chéo, tiếng trong và êm (2026-12-27)
+
+Kiểm bằng test tự động, bảng khung hình và số đo âm thanh. Chưa nghe thử trên loa, chưa thử trên app thật.
+
+- **Tỉ lệ mới:** đầu, thân, chân, đuôi của mèo và chó cân lại, chân ngắn mập. Màu và nét nhận dạng giữ nguyên.
+- **Đi tự nhiên hơn:** chân không chéo nhau, bước thong thả.
+- **Tiếng trong và êm hơn, khớp hành động:** tiếng vỗ ra lúc đệm chân chạm (cả cú bấm ngay lúc vừa ngủ dậy), tiếng ngủ theo hơi thở trên hình, miệng mở theo tiếng.
+- **Dấu tia chớp** nhỏ bên sườn mèo, lóe khi vỗ. Viền quanh thân gọn và đều hơn.
+- **Đỡ giữ loa:** thú cưng tan đi (khóa máy, toàn màn hình), tắt tiếng hay khung thử bị khuất thì thiết bị âm thanh được trả sau chừng 1,5 giây.
+
 ### Bóng con trỏ nhỏ còn một nửa (2026-12-27)
 
 - **Dùng thú cưng làm con trỏ:** bóng thay cho con trỏ Windows nhỏ đi một nửa, cả bóng tròn lẫn bóng dài ở ô chữ và mép cửa sổ. Độ đậm và điểm bấm không đổi.

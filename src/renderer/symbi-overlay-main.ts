@@ -1,5 +1,5 @@
 import "./symbi/overlay.css";
-import { createCues } from "../core/symbi/cues";
+import { createCues, strikeLast } from "../core/symbi/cues";
 import { slices } from "../core/symbi/flow";
 import { createGovernor } from "../core/symbi/governor";
 import { createPulse } from "../core/symbi/pulse";
@@ -60,8 +60,8 @@ window.island.symbi.on("press", () => { if (look) for (const v of cues.press(loo
 function paint(f: Shot): number {
   if (!look || !pet) return 0;
   const { kind, sound } = look, now = performance.now();
-  // đổi việc, sắp tự làm gì đó, hay vừa nghỉ xong: đánh thức loa trước khi tới tiếng
-  if (sound !== "off" && (!was || f.act !== was.act || f.whim !== was.whim || now - painted > 1000)) player.wake();
+  // đổi việc, sắp tự làm gì đó, vừa hiện lại hay vừa nghỉ xong: đánh thức loa trước khi tới tiếng. Khung đã tan (khóa máy, toàn màn hình) thì không
+  if (sound !== "off" && f.life > 0 && (!was || was.life <= 0 || f.act !== was.act || f.whim !== was.whim || now - painted > 1000)) player.wake();
   painted = now;
   // vừa vắng mặt rồi hiện lại ở chỗ khác: thân mới, không kéo lê tay chân từ chỗ cũ
   if (was && was.life <= 0 && f.life > 0) { pet = createPet(kind, look.tendrils); was = null; }
@@ -70,10 +70,11 @@ function paint(f: Shot): number {
   const said = cues(f, sound, now);
   for (const v of said) player.play(kind, v, sound);
   painting = false;
-  player.glide(kind, speed(f.cx, f.cy, f.dt), sound);
+  const moved = speed(f.cx, f.cy, f.dt);
+  if (f.life > 0) player.glide(kind, moved, sound); else player.release();
   const from = performance.now();
   fit(f.side); governor.screen(pulse.hz(f.hz));
-  for (const s of slices(was, f)) pet.step(s, f.scale);
+  for (const s of strikeLast(slices(was, f))) pet.step(s, f.scale);
   was = f;
   // gốc tọa độ màn hình trong canvas: số nguyên điểm ảnh thật, để hình dựng sẵn không bị nhòe
   const tx = -Math.round(f.wx * dpr), ty = -Math.round(f.wy * dpr);

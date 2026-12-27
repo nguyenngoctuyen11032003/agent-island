@@ -30,6 +30,21 @@ export function castShadow(g: C2, x: number, y: number, half: number, s: number,
   }
 }
 
+/** tia chớp bên sườn (đơn vị thân, cao chừng 9) */
+const BOLT: readonly (readonly [number, number])[] = [[0.8, -4.8], [-3.1, 0.9], [-0.6, 0.9], [-1.6, 5], [3.2, -1.1], [0.6, -1.1], [2.8, -4.8]];
+/** nhịp lóe của tia chớp: theo cú vỗ đang diễn ra (0 = không) */
+export const zap = (paws: readonly { strike: number }[]): number => Math.sin(Math.min(1, paws.reduce((m, p) => Math.max(m, p.strike), 0)) * Math.PI);
+/** dấu riêng của mèo: một tia chớp nhỏ trên sườn. seen: sườn lộ ra bao nhiêu (0 = khuất), flash: lóe khi bị bấm.
+ *  Người gọi cắt theo bóng thân trước, nên dấu không bao giờ lòi ra ngoài. Bỏ dấu này: bỏ chỗ gọi ở draw-cat.ts */
+export function bolt(g: C2, x: number, y: number, s: number, angle: number, seen: number, flash: number, fill: string, glow: string): void {
+  if (seen < 0.02) return;
+  const k = 1 + 0.2 * flash;
+  g.save(); g.translate(x, y); g.rotate(angle); g.scale(s * k * (0.55 + 0.45 * seen), s * k); g.globalAlpha *= Math.min(1, seen * 1.8); g.lineJoin = "round";
+  g.beginPath(); for (const [px, py] of BOLT) g.lineTo(px, py); g.closePath();
+  if (flash > 0.02) { g.save(); g.strokeStyle = glow; g.globalAlpha *= 0.2 * flash; for (const w of [3.6, 2]) { g.lineWidth = w; g.stroke(); } g.restore(); } // quầng lóe hai lớp mềm
+  g.fillStyle = flash > 0.5 ? glow : fill; g.fill(); g.restore();
+}
+
 /** đường viền liền khối của blob */
 export function outline(b: Blob): Path2D {
   const p = new Path2D();

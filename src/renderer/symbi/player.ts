@@ -33,12 +33,15 @@ function soften(c: AudioContext): AudioNode {
 const FADE: Partial<Record<Voice, number>> = { content: 0.24, rest: 0.16, coil: 0.07, nuzzle: 0.1, tired: 0.1, groom: 0.06 };
 /** Tiếng nền: [dâng lên trong mấy giây, kêu đều tới giây nào, rồi nhỏ dần trong mấy giây]. Cả đường này hẹn trước ngay lúc bắt đầu, vì thú cưng ngủ
  *  sâu thì khung hình ngừng tới và không còn lời nhắn nào nữa: ngủ chừng một phút thì im hẳn. Được nhắc lại thì hẹn lại từ đầu. */
-const BED: Partial<Record<Voice, readonly [up: number, hold: number, down: number]>> = { rest: [0.95, 44, 16], content: [0.3, 14, 5], coil: [0.08, 0.3, 0.4] };
+type Shape = readonly [up: number, hold: number, down: number];
+const BED: Partial<Record<Voice, Shape>> = { rest: [0.95, 44, 16], content: [0.3, 14, 5], coil: [0.08, 0.3, 0.4] };
+/** tiếng ngủ của Umbra dâng chậm hơn mèo, chó */
+const REST_UMBRA: Shape = [1.3, 44, 16];
 /** tiếng nền chưa kịp tính thì vẫn đợi được: nó vào êm nên trễ vài giây cũng không lệch hình */
 const BED_WAIT_MS = 6000;
 
 interface Wind { kind: SymbiKind; src: AudioBufferSourceNode; band: BiquadFilterNode; top: BiquadFilterNode; gain: GainNode; at: number; tire: number }
-interface Live { voice: Voice; src: AudioBufferSourceNode; gain: GainNode; /** nhường giọng chính, tách khỏi đường dâng tắt */ duck: GainNode; level: number; dying: boolean; /** đã bấm phát chưa: thiết bị đang ngủ thì còn đợi nó dậy */ begun: boolean }
+interface Live { voice: Voice; src: AudioBufferSourceNode; gain: GainNode; /** nhường giọng chính, tách khỏi đường dâng tắt */ duck: GainNode; level: number; dying: boolean; /** đã bấm phát chưa: thiết bị đang ngủ thì còn đợi nó dậy */ begun: boolean; /** đường dâng tắt của tiếng nền */ shape?: Shape }
 interface Job { key: string; make: () => Generator<void, Float32Array, void>; run: Generator<void, Float32Array, void> | null; then: (() => void) | null; until: number }
 
 /** onStart: một tiếng vừa thật sự bắt đầu phát (có khi trễ hơn lúc gọi play) từ giây `from` của nó, để miệng nhép theo đúng nó */
@@ -73,7 +76,9 @@ export function createPlayer(onStart?: (voice: Voice, variant: number, from: num
     if (brief || now - armed > 2000 || sleep === null) arm(now);
     return ctx;
   }
-  function arm(now: number, wait = REST_MS): void { armed = now; brief = wait < REST_MS; if (sleep) clearTimeout(sleep); sleep = setTimeout(() => { sleep = null; if (live.length) arm(performance.now()); else void ctx?.suspend(); }, wait); }
+  function arm(now: number, wait = REST_MS): void { armed = now; brief = wait < REST_MS; if (sleep) clearTimeout(sleep); sleep = setTimeout(() => { sleep = null; if (live.length) arm(performance.now(), wait); else void ctx?.suspend(); }, wait); }
+  /** không còn gì để kêu (thú cưng đã tan, tắt tiếng, khung thử bị khuất): trả thiết bị sớm, Windows khỏi phải thức vì một luồng âm thanh câm */
+  function release(): void { if (ctx) arm(performance.now(), 1500); }
 
   const keep = (key: string, data: Float32Array): void => { const b = new AudioBuffer({ length: data.length, numberOfChannels: 1, sampleRate: VOICE_RATE }); b.getChannelData(0).set(data); cache.set(key, b); };
   /** đang vẽ thì xin phần thừa của từng khung; không vẽ gì thì mỗi lượt xin chỉ được một lần trong 50 ms, nên làm thêm vài lát nối theo rồi xin lại */
@@ -126,7 +131,7 @@ export function createPlayer(onStart?: (voice: Voice, variant: number, from: num
 
   /** hẹn trước cả đường to nhỏ của một tiếng nền, kể từ bây giờ */
   function plan(x: Live, fresh: boolean): void {
-    if (!ctx) return; const [up, hold, down] = BED[x.voice]!, t = ctx.currentTime, g = x.gain.gain;
+    if (!ctx) return; const [up, hold, down] = x.shape!, t = ctx.currentTime, g = x.gain.gain;
     // gia hạn thì trượt từ độ to đang có (linearRamp sẽ nhảy bậc giữa chừng, nghe tạch)
     if (fresh) { g.setValueAtTime(0, t); g.linearRampToValueAtTime(x.level, t + up); } else { g.cancelAndHoldAtTime(t); g.setTargetAtTime(x.level, t, Math.min(up, 0.15) / 3); }
     g.setTargetAtTime(0, t + hold, down / 5); x.src.stop(t + hold + down);
@@ -137,10 +142,10 @@ export function createPlayer(onStart?: (voice: Voice, variant: number, from: num
     const on = live.find((x) => x.voice === voice && !x.dying); if (on) { if (on.begun) plan(on, false); return false; }
     for (const x of live) if (BEDS.has(x.voice)) fade(x, FADE[x.voice]!);
     calmWind(c);
-    const src = c.createBufferSource(), gain = c.createGain(), duck = c.createGain(), me: Live = { voice, src, gain, duck, level: level * (soft ? 0.7 : 1), dying: false, begun: false };
+    const src = c.createBufferSource(), gain = c.createGain(), duck = c.createGain(), me: Live = { voice, src, gain, duck, level: level * (soft ? 0.7 : 1), dying: false, begun: false, shape: kind === "venom" && voice === "rest" ? REST_UMBRA : BED[voice]! };
     src.buffer = b; src.loop = true; gain.gain.value = 0; duck.gain.value = 1; src.connect(gain).connect(duck).connect(out); src.onended = () => drop(me); live.push(me);
     // Tiếng ngủ vào đúng pha thở đang thấy trên hình (đầu vòng là đầu hơi hít); tiếng khác vào ở một chỗ bất kỳ nên không lần nào mở đầu giống lần trước
-    const from = (): number => { if (voice !== "rest") return Math.random() * b.duration; const ago = (performance.now() - breathSeen.at) / 1000; return kind !== "venom" && ago < 1 ? (breathSeen.sec + ago) % b.duration : 0; };
+    const from = (): number => { if (voice !== "rest" || kind === "venom") return Math.random() * b.duration; const ago = (performance.now() - breathSeen.at) / 1000; return ago < 1 ? (breathSeen.sec + ago) % b.duration : 0; };
     const begin = (): void => { me.begun = true; src.start(c.currentTime, from()); plan(me, true); onStart?.(voice, 0, 0); };
     if (c.state === "running") begin(); else c.resume().then(() => { if (!me.dying) begin(); }, () => drop(me));
     return true;
@@ -165,7 +170,7 @@ export function createPlayer(onStart?: (voice: Voice, variant: number, from: num
       if (live.length) hush(); if (other || LEVEL[level] === 0) { if (ctx) calmWind(ctx); }
       // chỉ giữ tiếng của nhân vật đang dùng cho nhẹ bộ nhớ
       for (const k of cache.keys()) if (LEVEL[level] === 0 || !k.startsWith(`${kind}:`)) cache.delete(k);
-      if (LEVEL[level] === 0) return;
+      if (LEVEL[level] === 0) { release(); return; }
       const add = (voice: Voice, v: number) => { if (v < VOICE_VARIANTS[voice] && (level === "full" || !VOICE_FULL_ONLY.has(voice))) jobs.push({ key: `${kind}:${voice}:${v}`, make: () => voiceSteps(kind, voice, v, bank), run: null, then: null, until: 0 }); };
       // tiếng chạm chuột trước hết, rồi gió, rồi mỗi tiếng một kiểu, sau cùng mới tới các kiểu còn lại
       for (let v = 0; v < VOICE_VARIANTS.tap; v++) add("tap", v);
@@ -225,7 +230,9 @@ export function createPlayer(onStart?: (voice: Voice, variant: number, from: num
         const hz = g.low * (g.high / g.low) ** k; w.band.frequency.cancelAndHoldAtTime(t); w.band.frequency.setTargetAtTime(hz, t, 0.03); w.top.frequency.cancelAndHoldAtTime(t); w.top.frequency.setTargetAtTime(hz * 1.7, t, 0.03);
       } catch { /* máy không có loa */ }
     },
-    hush,
+    /** không kèm tên tiếng là im hết (khung thử bị khuất, xem chậm): trả luôn thiết bị */
+    hush(voice?: Voice): void { hush(voice); if (!voice) release(); },
+    release,
     /** đánh thức thiết bị âm thanh trước khi cần: dậy mất 13–600 ms */
     wake(): void { wake(); },
     dispose(): void { dead = true; jobs = []; if (sleep) clearTimeout(sleep); void ctx?.close().catch(() => {}); ctx = out = null; wind = null; live = []; cache.clear(); },

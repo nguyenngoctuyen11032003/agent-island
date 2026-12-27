@@ -303,7 +303,7 @@ export function drawDog(g: C2, c: Beast, o: DrawOptions): void {
 
   // viền nhãn dán: vành ngà đều, mép ngoài chỉ thoáng tối để còn thấy trên nền trắng
   const rim = (color: string, w: number) => { g.strokeStyle = color; g.lineWidth = w * s; g.stroke(hem); g.stroke(tail.fill); for (const e of ears) g.stroke(e); };
-  rim(css(DOG_LINE, 0.1), 4.8); rim(css(STICKER), 3.8);
+  rim(css(DOG_LINE, 0.035), 5.5); rim(css(DOG_LINE, 0.035), 4.8); rim(css(STICKER), 3.8);
 
   // đuôi: lưỡi kiếm thuôn, chót trắng
   const drawTail = (edge: boolean) => {
