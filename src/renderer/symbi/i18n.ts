@@ -15,7 +15,7 @@ const dict = defineNs({
     sound: "Âm thanh", soundD: "Mỗi nhân vật một giọng riêng; vuốt chuột có tiếng lướt theo tốc độ tay. Đầy đủ có thêm tiếng cuộn, nhấn giữ và thở khi ngủ.", off: "Tắt", subtle: "Nhỏ", full: "Đầy đủ",
     sleepSec: "Ngủ sau", seconds: "{n} giây",
     fullscreen: "Ẩn khi toàn màn hình", fullscreenD: "Khi chơi game, xem phim hoặc trình chiếu.",
-    hide: "Thu nhỏ con trỏ chuột", hideD: "Con trỏ Windows còn một phần ba, giữ nguyên màu, hình và điểm bấm. Thú cưng không đổi cỡ. Tắt công tắc, tắt thú cưng hoặc thoát app là con trỏ về cỡ cũ.",
+    hide: "Dùng thú cưng làm con trỏ", hideD: "Chuột đi tới đâu thú cưng đi sát tới đó. Con trỏ Windows chỉ còn một bóng nhỏ mờ để bạn biết điểm bấm; ở ô chữ và mép cửa sổ thì bóng dài ra. Tắt công tắc, tắt thú cưng hoặc thoát app là con trỏ cũ trở lại.",
     saveFail: "Không lưu được cài đặt thú cưng.",
   },
   en: {
@@ -31,7 +31,7 @@ const dict = defineNs({
     sound: "Sound", soundD: "Each character has its own voice, and swipes whoosh with the speed of your hand. Full adds scroll, hold and sleeping sounds.", off: "Off", subtle: "Quiet", full: "Full",
     sleepSec: "Sleep after", seconds: "{n} s",
     fullscreen: "Hide in full screen", fullscreenD: "While you play games, watch films or present.",
-    hide: "Shrink the pointer", hideD: "The Windows pointer shrinks to a third of its size and keeps its colour, shape and click point. The pet stays the same size. Turning this off, turning the pet off or quitting the app restores the pointer.",
+    hide: "Use the pet as the pointer", hideD: "The pet sticks to the mouse wherever it goes. The Windows pointer becomes a small faint dot that marks the click point, and stretches over text and window edges. Turning this off, turning the pet off or quitting the app restores your pointer.",
     saveFail: "Could not save the pet settings.",
   },
 });

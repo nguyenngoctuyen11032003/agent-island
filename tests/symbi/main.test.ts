@@ -12,11 +12,11 @@ import dict from "../../src/renderer/symbi/i18n";
 
 const ON: SymbiSettings = { ...DEFAULT_SYMBI, pet: true };
 function setup() {
-  const st = { deaf: false, cursor: { x: 900, y: 500 }, blocked: false, now: 0, opened: 0, alive: true, screens: [{ x: 0, y: 0, width: 1920, height: 1080, hz: 60, k: 1 }] }, log: string[] = [], shots: SymbiShot[] = [], boxes: { x: number; y: number; width: number }[] = [];
+  const st = { reads: 0, deaf: false, cursor: { x: 900, y: 500 }, blocked: false, now: 0, opened: 0, alive: true, screens: [{ x: 0, y: 0, width: 1920, height: 1080, hz: 60, k: 1 }] }, log: string[] = [], shots: SymbiShot[] = [], boxes: { x: number; y: number; width: number }[] = [];
   let timers: { at: number; fn: () => void; id: number }[] = [], seq = 0;
   const env: SymbiEnv = {
     open: () => { st.opened++; st.alive = true; return { bounds: (b) => { boxes.push(b); log.push(`bounds ${b.width}`); }, raise: () => {}, look: (l) => log.push(`look ${l.kind}`), press: () => log.push("press"), frame: (f) => { paint(f); if (!st.deaf) c.place(f.wx, f.wy); }, show: () => log.push("show"), hide: () => log.push("hide"), destroy: () => log.push("destroy"), alive: () => st.alive }; },
-    cursor: () => st.cursor, display: (p) => st.screens.find((b) => p.x < b.x + b.width) ?? st.screens.at(-1)!, blocked: () => st.blocked, calm: () => false, lang: () => "vi", now: () => st.now,
+    cursor: () => { st.reads++; return st.cursor; }, display: (p) => st.screens.find((b) => p.x < b.x + b.width) ?? st.screens.at(-1)!, blocked: () => st.blocked, calm: () => false, lang: () => "vi", now: () => st.now,
     setTimer: (fn, ms) => { const id = ++seq; timers.push({ at: st.now + ms, fn, id }); return id; }, clearTimer: (h) => { timers = timers.filter((t) => t.id !== h); },
   };
   const advance = (ms: number) => { const end = st.now + ms; for (;;) { const n = timers.filter((t) => t.at <= end).sort((a, b) => a.at - b.at)[0]; if (!n) break; timers = timers.filter((t) => t !== n); st.now = Math.max(st.now, n.at); n.fn(); } st.now = end; };
@@ -91,9 +91,13 @@ describe("vòng đời thú cưng", () => {
       for (const f of s) { const box = k.boxes.findLast((b) => b.x === f.wx && b.y === f.wy); if (box) expect(f.side).toBe(box.width); expect(f.side).toBeGreaterThanOrEqual(WINDOW * f.scale); for (const v of [f.x - f.wx, f.wx + f.side - f.x]) expect(v).toBeGreaterThanOrEqual((WINDOW / 2) * f.scale - 1); expect(f.y - f.wy).toBeGreaterThanOrEqual((WINDOW / 2) * f.scale - 1); expect(f.wy + f.side - f.y).toBeGreaterThanOrEqual(WINDOW * 0.47 * f.scale - 1); }
     }
   });
-  it("thu nhỏ con trỏ: thú cưng giữ nguyên cỡ và chỗ đứng", () => {
+  it("thú cưng làm con trỏ: giữ nguyên cỡ, bám sát theo chuột", () => {
     const k = setup(); k.c.apply(ON); k.live(3000); const wide = k.boxes.at(-1)!.width, x = k.shots.at(-1)!.x; k.c.apply({ ...ON, hideCursor: true }); k.live(1500);
-    expect(k.shots.every((f) => f.scale === 1)).toBe(true); expect(k.boxes.at(-1)!.width).toBe(wide); expect(Math.abs(k.shots.at(-1)!.x - x)).toBeLessThan(12); expect(petScale({ ...ON, size: 150, hideCursor: true })).toBe(1.5);
+    expect(k.shots.every((f) => f.scale === 1)).toBe(true); expect(k.boxes.at(-1)!.width).toBe(wide); expect(Math.abs(k.shots.at(-1)!.x - x)).toBeLessThan(30); { const c0 = k.st.cursor; for (let i = 1; i <= 30; i++) { k.st.cursor = { x: c0.x + i * 14, y: c0.y }; k.live(16); } const f = k.shots.at(-1)!; expect(Math.hypot(f.x - f.cx, f.y - f.cy)).toBeLessThan(80); } expect(petScale({ ...ON, size: 150, hideCursor: true })).toBe(1.5);
+  });
+  it("làm con trỏ mà chuột nghỉ: vẫn hỏi chuột chừng 60 lần mỗi giây để nhúc nhích là đi ngay; nằm góc thì không", () => {
+    const reads = (kind: (typeof SYMBI_KINDS)[number], rest: number, mode: "follow" | "corner" = "follow") => { const k = setup(); k.c.apply({ ...ON, kind, mode, hideCursor: true }); k.live(1000); k.st.cursor = { x: 960, y: 500 }; k.live(100); k.live(rest); const n = k.st.reads; k.advance(500); return k.st.reads - n; };
+    for (const kind of SYMBI_KINDS) { for (const rest of [1500, 20_000]) expect(reads(kind, rest), `${kind} ${rest}`).toBeGreaterThanOrEqual(28); expect(reads(kind, 20_000, "corner")).toBeLessThan(20); }
   });
   it("đổi cỡ và nhân vật tại chỗ, không mở lại cửa sổ; trang vẽ chết thì mở lại", () => {
     const k = setup(); k.c.apply(ON); k.live(300); k.c.apply({ ...ON, size: 200, kind: "cat" }); k.live(500);

@@ -6,7 +6,7 @@ import { KEEN, TEMPER, type Legs } from "./temper";
 import { POUNCE_AT, SYMBI_WHIMS, WHIM_SEC, type SymbiAct, type SymbiButton, type SymbiDemo, type SymbiFrame, type SymbiKind, type SymbiMode, type SymbiShape, type SymbiWhim } from "./types";
 
 export interface Box { x: number; y: number; width: number; height: number }
-export interface BrainOptions { scale: number; sleepSec: number; mode: SymbiMode; calm: boolean; kind?: SymbiKind; /** ngẫu nhiên từ ngoài để kiểm lặp lại được */ rand?: () => number }
+export interface BrainOptions { scale: number; sleepSec: number; mode: SymbiMode; calm: boolean; kind?: SymbiKind; /** thú cưng làm con trỏ: bàn chân buộc vào điểm trỏ, chuột đi tới đâu thân bị kéo theo tới đó */ asCursor?: boolean; /** ngẫu nhiên từ ngoài để kiểm lặp lại được */ rand?: () => number }
 
 export const BRAIN = {
   /** thân đứng lệch sang bên con trỏ chừng này (px, cỡ 100%): chừa chỗ cho mũi tên */
@@ -29,9 +29,13 @@ const CRAWL = 36, ARRIVE = 3;
 /** mặt đất nhìn chếch: đi lên xuống màn hình ngắn hơn đi ngang chừng này */
 const FLAT = 0.5;
 /** mèo và chó đứng sau hướng con trỏ vừa đi, như bị một sợi dây dài chừng này (cỡ 100%) kéo theo. Đứng phía dưới thì phải chếch sang một bên ít nhất `BESIDE.below` để không che chỗ đang trỏ */
-const TETHER = 36, BESIDE = { below: 0.14, above: 0.1 };
+const CORD = 36, BESIDE = { below: 0.14, above: 0.1 };
 /** chỗ menu chuột phải thường chiếm, tính từ điểm bấm */
 const MENU = { wide: 340, tall: 480 };
+/** Thú cưng làm con trỏ. leash: đứng cách điểm trỏ (so với BRAIN.leash); squash: mặt đất bị ép theo chiều cao; tau: giây để thu hết phần dây bị căng; stretch: dây căng thêm tối đa chừng này px;
+ *  dash: vắng mặt (choáng, ngủ, con trỏ nhảy xa) thì chừng này giây là về tới; back, backMax: con trỏ lấn vào người thì lùi ra; settle: con trỏ đứng yên chừng này giây thì tự đi lại chỗ quen;
+ *  below: thân không đứng thẳng dưới hay thẳng trên điểm trỏ (sẽ che mất chỗ đang trỏ) mà lệch hẳn sang một bên; jump: một lần dời xa hơn mức này sau khi đứng yên là con trỏ nhảy chỗ */
+export const TETHER = { leash: { venom: 0.8, cat: 0.5, dog: 0.5 }, squash: 0.55, tau: 0.022, stretch: 34, dash: 0.3, back: 0.06, backMax: 200, settle: 0.35, jump: 120, below: 0.4, /** mèo và chó thì đứng thẳng phía sau như lúc đi theo, chỉ chếch một chút */ behind: 0.99, /** áp vào mép, hay qua ranh hai màn hình: trượt chứ không bật */ edge: 0.05 } as const;
 /** bấm chuột phải: tránh menu trong chừng này giây; mèo và chó vỗ xong đã rồi mới lùi ra */
 const DODGE = 4, FIRST_TAP = 0.3;
 /** mèo và chó đang ngủ: mở mắt, đứng dậy chừng này giây rồi mới đi */
@@ -110,19 +114,24 @@ export function createSymbiBrain(first: BrainOptions): SymbiBrain {
   let backX = -1, backY = 0, softX = -1, softY = 0, tieX = 0, tieY = 0;
 
   /** con trỏ đã đứng yên bao lâu (giây) */ let rawX = 0, rawY = 0, halt = 9;
+  /** dây buộc thân vào con trỏ: đang dài bao nhiêu (0 = đúng tầm), và quãng xa nhất của lần chạy về này */ let rope = 0, haul = 0, /** con trỏ đã yên, chân đang tự lo */ loose = false;
+  /** đang làm con trỏ (nằm góc màn hình thì không) */
+  const tied = () => o.asCursor === true && o.mode === "follow";
+  /** thân cách điểm trỏ bao xa, tính trên mặt đất */
+  const reachOf = () => Math.hypot(f.x - f.cx, (f.y + BRAIN.feet * o.scale - f.cy) / TETHER.squash);
   /** con trỏ đang đi về phía thân */
   const nearing = () => backX * eye.vx + (backY * eye.vy) / FLAT > 0 && (eye.speed > 60 || Math.hypot(slowX, slowY) > 40);
   /** đứng về hướng này; đầu dây đặt lại theo */
-  const stand = (x: number, y: number) => { const l = Math.hypot(x, y); if (l < 1e-6) return; backX = x / l; backY = y / l; tieX = f.cx + backX * TETHER * o.scale; tieY = f.cy + backY * TETHER * o.scale * FLAT; };
+  const stand = (x: number, y: number) => { const l = Math.hypot(x, y); if (l < 1e-6) return; backX = x / l; backY = y / l; tieX = f.cx + backX * CORD * o.scale; tieY = f.cy + backY * CORD * o.scale * FLAT; };
   /** con trỏ đi tới đâu dây kéo theo tới đó; chỗ đứng luôn ở phía sau, hướng nào cũng vậy */
   const tether = () => {
     const s = o.scale, dx = f.x - f.cx, dy = (f.y + BRAIN.feet * s - f.cy) / FLAT;
     if (eye.speed > 40) {
       const qx = tieX - f.cx, qy = (tieY - f.cy) / FLAT;
       // con trỏ đang đi về phía người thì cứ đứng đó; đi xuyên qua rồi thì ở luôn phía sau, không chạy về chỗ cũ rồi lại quay sang
-      if (Math.hypot(qx, qy) > TETHER * s && qx * eye.vx + (qy * eye.vy) / FLAT <= 0) stand(qx, qy);
+      if (Math.hypot(qx, qy) > CORD * s && qx * eye.vx + (qy * eye.vy) / FLAT <= 0) stand(qx, qy);
       else if (nearing() && backX * (dx - eye.vx * 0.15) + backY * (dy - (eye.vy / FLAT) * 0.15) < -8 * s) stand(-eye.vx, -eye.vy / FLAT);
-    } else if (!on && Math.hypot(dx, dy) > 8 * s && Math.hypot(dx, dy) < 2 * TETHER * s) stand(dx, dy);
+    } else if (!on && Math.hypot(dx, dy) > 8 * s && Math.hypot(dx, dy) < 2 * CORD * s) stand(dx, dy);
     if (Math.abs(backX) > 0.5) side = backX < 0 ? -1 : 1; else if (eye.speed > 40 && Math.abs(eye.vx) > 0.35 * eye.speed) { if (!nearing()) side = eye.vx < 0 ? 1 : -1; } else if (!on && Math.abs(dx) > 8 * s) side = dx < 0 ? -1 : 1;
   };
   /** menu chuột phải mở về phía nào; sát mép dưới, mép phải thì Windows lật nó lại */
@@ -163,8 +172,9 @@ export function createSymbiBrain(first: BrainOptions): SymbiBrain {
     huffTo = Math.max(0, huffTo - (sleeping ? 4 : 1) * h / me.cross.cool); waryTo = Math.max(0, waryTo - h / me.cross.ease);
     prey = eye.speed > 500 ? 0 : Math.max(0, prey - h / 7);
     // làm việc liên tục: chuột bấm, cuộn, di chuyển đều đều, nghỉ tay không quá một giây rưỡi
-    toil = clamp(toil + (eye.still < 1.5 && !stroll ? h : -h * TOIL / 4), 0, TOIL * 1.1); working = toil > (working ? TOIL * 0.5 : TOIL);
-    const hush = shape === "hidden" ? 1 : shape === "text" ? 0.75 : tapping() ? 0 : dodge > 0 ? 0.8 : menu > 0 || working ? 0.6 : 0;
+    toil = clamp(toil + (eye.still < 1.5 && !stroll ? h : -h * TOIL / 4), 0, TOIL * 1.1); working = !tied() && toil > (working ? TOIL * 0.5 : TOIL);
+    // làm con trỏ thì lướt qua chữ vẫn đi sát; dừng hẳn ở ô chữ mới nép lại
+    const passing = tied() && shape === "text" && eye.still < 2, hush = shape === "hidden" ? 1 : passing ? 0 : shape === "text" ? 0.75 : tapping() ? 0 : dodge > 0 ? 0.8 : menu > 0 || working ? 0.6 : 0;
 
     // đang gõ chữ, có menu, đang bận hoặc giảm chuyển động: ngoan, không làm trò
     const free = f.act === "idle" && living && !o.calm && hush === 0 && !stroll && !ask && !held && !hits.length && (whim !== null || (!on && v < 14 && !noticing)) && f.life > 0.95;
@@ -208,7 +218,7 @@ export function createSymbiBrain(first: BrainOptions): SymbiBrain {
   function decide(h: number): void {
     if (timed) {
       // bị kéo đi vội thì thôi vươn vai, thôi gừ; có việc đang chờ thì chỉ kịp mở mắt
-      const hurry = f.at > 0.3 && (timed === "wake" ? on && (beast || Math.hypot(f.vx, f.vy) > BRAIN.runOff) || !!ask || !!forced || !!held || hits.length > 0 : timed === "purr" && Math.hypot(f.vx, f.vy) > BRAIN.runOn);
+      const hurry = f.at > 0.3 && (timed === "wake" ? on && (beast || Math.hypot(f.vx, f.vy) > BRAIN.runOff) || !!ask || !!forced || !!held || hits.length > 0 || (tied() && f.at > RISEN && halt < 0.1) : timed === "purr" && (Math.hypot(f.vx, f.vy) > BRAIN.runOn || (tied() && reachOf() > 130 * o.scale)));
       if (hurry || f.at >= (beast && timed === "wake" ? BRAIN.rise : TIMED[timed]!)) {
         // hết choáng mới biết giận
         if (timed === "dizzy" && f.act === "dizzy") provoke(me.cross.shaken, me.cross.shaken * 0.6);
@@ -235,7 +245,39 @@ export function createSymbiBrain(first: BrainOptions): SymbiBrain {
     return k ? clamp(y, bounds.y + (beast ? 50 : 68) * o.scale, bounds.y + bounds.height - m) : clamp(x, bounds.x + m, bounds.x + bounds.width - m);
   };
 
+  /** Thú cưng làm con trỏ: con trỏ đang đi thì thân bị kéo theo như buộc dây ngắn, không tự nghĩ có nên đi hay không. Trả false khi con trỏ đã yên: để chân tự lo phần còn lại (về chỗ quen, né menu, tự chơi). */
+  function tow(h: number): boolean {
+    const s = o.scale, far = reachOf(), own = me.cross.away * f.huff * 0.25, R = BRAIN.leash * s * (TETHER.leash[o.kind ?? "venom"] * (1 + own) + (beast ? 0 : 0.7 * f.quiet));
+    // choáng, được vuốt, đang ngủ, mới mở mắt: ở nguyên đó, con trỏ cứ đi
+    const away = f.act === "dizzy" || f.act === "purr" || f.act === "sleep" || (f.act === "wake" && f.at < RISEN);
+    loose = halt > TETHER.settle && (loose || far <= Math.max(R, rope) + 1 || (f.vx === 0 && f.vy === 0));
+    if (away || loose || ((beast ? perch : dodge > 0) && !tapping())) {
+      rope = far; haul = 0;
+      if (!away) return false;
+      f.vx = approach(f.vx, 0, 18, h); f.vy = approach(f.vy, 0, 18, h); if (Math.hypot(f.vx, f.vy) < 4) f.vx = f.vy = 0;
+      // lắc mạnh sát mép: trớn không được đưa thân ra ngoài màn hình
+      const x = f.x + f.vx * h, y = f.y + f.vy * h, X = inside(x, y, 0), Y = inside(x, y, 1); if (X !== x) f.vx = 0; if (Y !== y) f.vy = 0; f.x = X; f.y = Y; on = noticing = false; return true;
+    }
+    on = noticing = false; bend = accX = accY = 0;
+    if (rope > R) { haul = Math.max(haul, rope - R); rope = Math.max(R, rope - Math.max(haul / TETHER.dash, 120 * s) * h); } else { rope = R; haul = 0; }
+    // hướng từ con trỏ ra thân, trên mặt đất; con trỏ đi xuyên qua người thì thân bị kéo sang phía bên kia
+    let ux = far > 0.5 ? (f.x - f.cx) / far : side, uz = far > 0.5 ? (f.y + BRAIN.feet * s - f.cy) / TETHER.squash / far : 0;
+    if (Math.abs(uz) > (beast ? TETHER.behind : TETHER.below) && far < R + 2 * TETHER.stretch * s) { uz += (Math.sign(uz) * (beast ? TETHER.behind : TETHER.below) - uz) * (1 - Math.exp(-(12 + (3 * eye.speed) / R) * h)); ux = (Math.abs(ux) > 0.15 ? Math.sign(ux) : side) * Math.sqrt(1 - uz * uz); }
+    const to = far > rope ? rope + Math.min((far - rope) * Math.exp(-h / TETHER.tau), TETHER.stretch * s) : far < R ? far + Math.min((R - far) * (1 - Math.exp(-h / TETHER.back)), TETHER.backMax * s * h) : far;
+    let nx = f.cx + ux * to, ny = f.cy + uz * to * TETHER.squash - BRAIN.feet * s;
+    // sát mép màn hình: không bị kéo ra ngoài; vừa sang màn hình khác thì trượt vào chứ không nhảy
+    const k = 1 - Math.exp(-h / TETHER.edge), ix = inside(nx, ny, 0), iy = inside(nx, ny, 1);
+    // con trỏ sát mép trên: thân không lên thêm được nên phải đứng hẳn sang bên, không thì nằm ngay dưới chỗ đang trỏ
+    if (iy > ny && Math.abs(nx - f.cx) < 0.9 * R) nx = f.x + (inside(f.cx + (Math.abs(nx - f.cx) > 0.15 * R ? Math.sign(nx - f.cx) : side) * 0.9 * R, ny, 0) - f.x) * k; else if (ix !== nx) nx = f.x + (ix - f.x) * k;
+    if (iy !== ny) ny = f.y + (iy - f.y) * k;
+    // vị trí là vị trí thật; tốc độ báo cho thân hình thì làm mềm, để chân và tư thế không giật theo từng nấc chuột
+    const q = 45; f.vx = approach(f.vx, (nx - f.x) / h, q, h); f.vy = approach(f.vy, (ny - f.y) / h, q, h); if (halt > 0.1 && Math.hypot(f.vx, f.vy) < 4) f.vx = f.vy = 0;
+    f.x = nx; f.y = ny; if (Math.abs(f.x - f.cx) > 8 * s) side = f.x < f.cx ? -1 : 1; cross = side; trail = f.cx; if (beast) { stand(f.x - f.cx, (f.y + BRAIN.feet * s - f.cy) / FLAT); softX = backX; softY = backY; }
+    return true;
+  }
+
   function follow(h: number): void {
+    if (tied() && tow(h)) return;
     const s = o.scale, lively = !o.calm, gripping = f.act === "grip", duck = beast ? perch && !tapping() : dodge > 0;
     let tx: number, ty: number, slackX = 0, slackY = 0, must = false, flowX = 0, flowY = 0;
     if (o.mode === "corner" && bounds) { tx = bounds.x + bounds.width - 92 * s; ty = bounds.y + bounds.height - 74 * s; }
@@ -248,7 +290,7 @@ export function createSymbiBrain(first: BrainOptions): SymbiBrain {
       const mood = me.cross.away * f.huff + 0.35 * f.wary, u = f.wu; let k = 1;
       if (beast) {
         // chân ngang điểm trỏ, thân ở phía sau hướng con trỏ vừa đi. Gõ chữ, có chữ dưới con trỏ hay làm việc liên tục cũng cứ đứng yên chỗ ấy, không chạy đi đâu
-        const r = BRAIN.leash * s * me.leash * (1 - 0.13 * f.bond) * (1 + mood);
+        const r = BRAIN.leash * s * (tied() ? TETHER.leash[o.kind ?? "venom"] : me.leash * (1 - 0.13 * f.bond) * (1 + mood));
         // đứng sát sẵn rồi: rình thì lùi lại lấy đà, cọ và ngửi thì chỉ nhích vào
         if (whim) { const p = PHASE_AT[whim]; if (whim === "stalk") k = u < p[0] ? 1 : u < p[1] ? 1.75 : u < p[3] ? 0.95 : 1; else if ((whim === "nuzzle" || whim === "sniff") && u > p[0] && u < p[2]) k = 0.88; must = k !== 1 || u > p[3]; }
         tether();
@@ -265,7 +307,7 @@ export function createSymbiBrain(first: BrainOptions): SymbiBrain {
         }
       } else {
         // đang rê thì ở phía sau hướng rê, sát mép màn hình thì đổi bên; đang gõ chữ, có menu thì nép ra xa hơn, vẫn ở bên đang đứng
-        const r = BRAIN.leash * s * (me.leash - 0.14 * f.bond) * (1 + 0.45 * f.quiet + mood), dx = f.x - f.cx, up = f.y + BRAIN.feet * s - f.cy;
+        const r = BRAIN.leash * s * (tied() ? TETHER.leash.venom + 0.7 * f.quiet : (me.leash - 0.14 * f.bond) * (1 + 0.45 * f.quiet + mood)), dx = f.x - f.cx, up = f.y + BRAIN.feet * s - f.cy;
         if (whim) { const p = PHASE_AT[whim]; if (whim === "stalk") k = u > p[1] && u < p[3] ? 0.5 : 1; else if (whim === "nuzzle") k = u > p[0] && u < p[2] ? 0.58 : 1; else if (whim === "sniff") k = u > p[0] && u < p[2] ? 0.78 : 1; must = k !== 1 || u > p[3]; }
         trail = clamp(trail, f.cx - 36 * s, f.cx + 36 * s); // rê hẳn một đoạn mới đổi bên, tay rung qua lại thì không
         if (Math.abs(eye.vx) > 90) { if (Math.abs(f.cx - trail) > 35 * s) side = f.cx > trail ? -1 : 1; } else if (!on && Math.abs(dx) > 8 * s) side = dx < 0 ? -1 : 1;
@@ -373,12 +415,13 @@ export function createSymbiBrain(first: BrainOptions): SymbiBrain {
 
   return {
     get frame() { return f; },
-    options(n) { o = n; me = TEMPER[n.kind ?? "venom"]; beast = (n.kind ?? "venom") !== "venom"; f.calm = n.calm; busy = 0.6; },
+    options(n) { const was = tied(); o = n; me = TEMPER[n.kind ?? "venom"]; beast = (n.kind ?? "venom") !== "venom"; f.calm = n.calm; busy = 0.6; if (!was && tied()) { rope = reachOf(); haul = 0; loose = false; } }, // vừa bật làm con trỏ: chạy tới chứ không hiện ra ở đó
     room(b) { bounds = b; },
     pointer(x, y, t) {
       if (!seen) { seen = true; f.cx = f.gx = lastX = eye.x = trail = x; f.cy = f.gy = lastY = eye.y = y; stand(-1, 0); f.x = x - 48 * o.scale; f.y = y - BRAIN.feet * o.scale; return; }
       const d = Math.hypot(x - f.cx, y - f.cy);
       if (d === 0) return;
+      if (tied() && halt > 0.06 && d > TETHER.jump * o.scale) { rope = Math.max(rope, reachOf()) + d / TETHER.squash; haul = 0; } // con trỏ nhảy chỗ: chạy tới chứ không hiện ra ở đó
       f.cx = x; f.cy = y; busy = 0.25; stroll = null;
       // con trỏ đang chọn trong menu thì mèo và chó đứng yên bên cạnh mà nhìn; ra khỏi vùng ấy thì theo ngay
       if (perch && !inMenu(x, y)) { perch = false; dodge = 0; } if (!beast && d > 30) dodge = 0; if (Math.hypot(x - menuX, y - menuY) > 350) menu = 0;
@@ -425,7 +468,7 @@ export function createSymbiBrain(first: BrainOptions): SymbiBrain {
     force(w) { timed = null; forced = null; held = null; idle = 1; if (f.act !== "sleep") go("idle"); begin(w, true); },
     alive(on, now = false) { living = on; quick = now; busy = 1; },
     land(x, y) {
-      seen = false; this.pointer(x, y, 0); f.vx = f.vy = slowX = slowY = eye.vx = eye.vy = eye.speed = accX = accY = bend = 0; on = noticing = false; waited = 0; eye.still = 9;
+      seen = false; this.pointer(x, y, 0); f.vx = f.vy = slowX = slowY = eye.vx = eye.vy = eye.speed = accX = accY = bend = 0; on = noticing = false; waited = 0; eye.still = halt = 9; rope = haul = 0;
       hits = NONE; hitWait = 0; held = null; timed = ask = null; forced = null; stroll = null; wheel = f.spin = f.charge = 0; due = perch = false; dodge = menu = 0; idle = 0; drop(); if (f.act !== "idle") go("idle"); busy = 1;
       // sát mép trái thì đứng bên phải, sát đáy thì nhấc lên: hiện ra là ở trong màn hình rồi
       const s = o.scale; side = -1; if (bounds) { if (x - 82 * s < bounds.x) { side = 1; f.x = x + 48 * s; } f.y = clamp(f.y, bounds.y + 60 * s, bounds.y + bounds.height - 30 * s); } cross = side; stand(side, 0); softX = side; softY = 0;

@@ -6,6 +6,15 @@
 
 ## [Chưa phát hành]
 
+### Thú cưng làm con trỏ (2026-12-27)
+
+Kiểm bằng test tự động, bảng khung hình và app đã build với vị trí chuột giả lập; chưa thử bằng tay với chuột thật.
+
+- **Dùng thú cưng làm con trỏ** thay cho công tắc "Thu nhỏ con trỏ chuột": con trỏ Windows thành một bóng tròn xám nhỏ, mờ, nằm đúng điểm bấm; ô chữ và mép cửa sổ thì bóng dài ra theo hướng kéo. Bóng do Windows vẽ nên không trễ sau tay.
+- **Thú cưng bám sát con trỏ.** Chuột đi là thân bị kéo theo ngay, không còn nhìn theo rồi mới nhấc chân. Mèo, chó cách điểm trỏ 29 px khi rê chậm, 45 px khi rê ngang 900 px/giây, xa nhất 61 px khi vụt 4000 px/giây; Umbra 46, 61 và 77 px. Dừng tay thì tới nơi trong 0,15 giây, không lố. Rê lên, rê xuống hay sát mép trên thì thân lệch sang một bên để không che chỗ đang trỏ.
+- **Choáng, được vuốt thì ở lại,** con trỏ cứ đi, xong thì chạy về. Rê qua chữ không còn nép nhỏ; dừng ở ô chữ hai giây hoặc gõ chữ mới nép.
+- **Con trỏ cũ trở lại khi thú cưng không ở cạnh:** thú cưng nằm góc, ẩn vì toàn màn hình, hoặc trợ lý đang điều khiển máy.
+
 ### Umbra dáng mới: bốn chân, tua dày, nét mực đen bóng (2026-12-27)
 
 Kiểm bằng test tự động, bảng khung hình của mọi hành động và app đã build với vị trí chuột giả lập. Chưa ai xem chạy trực tiếp trên màn hình.
