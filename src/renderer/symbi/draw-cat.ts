@@ -151,7 +151,7 @@ export function drawCat(g: C2, c: Beast, o: DrawOptions): void {
   const f = c.frame;
   if (!f || f.life <= 0.01) return;
   const s = c.head.r / CAT_BODY.head, { light, deep } = SYMBI_ENERGY[o.energy], accent = css(deep);
-  g.save(); g.globalAlpha = Math.min(1, f.life * 1.4); g.lineCap = "round"; g.lineJoin = "round";
+  g.save(); g.lineCap = "round"; g.lineJoin = "round";
   const mid = (c.hip.x + c.chest.x) / 2;
   castShadow(g, mid, c.ground + 1.5 * s, Math.abs(c.hip.x - c.head.x) * 0.5 + 9 * s, s, c.high, 0.3);
   for (const r of c.rings) if (r.on) { ripple(g, r.x, r.y + 1 * s, r.age / 0.36, s, SYMBI_INK, STICKER); pats(g, r.x, r.y - 2 * s, r.dir ?? 0, r.age / 0.36, s, SYMBI_INK, STICKER); }
@@ -165,7 +165,7 @@ export function drawCat(g: C2, c: Beast, o: DrawOptions): void {
   // đuôi vắt trước thân (nhìn từ sau lưng): một nét mảnh cho thấy nó nằm trên
   if (c.tailNear && c.ball < 0.5) { const a = 0.45 * ramp(0.35, 0.8, -Math.sin(c.yaw)) * (1 - ramp(5, 11, Math.abs(c.tail.x[4]! - c.tail.x[0]!) / s)); if (a > 0.02) { const { x, y } = c.tail, k = 2.3 * s * (c.look.x < 0 ? 1 : -1); g.beginPath(); g.moveTo(x[1]! + k, y[1]!); g.quadraticCurveTo(x[2]! + k, y[2]!, x[4]! + k, y[4]!); g.strokeStyle = css(FOLD, a); g.lineWidth = 0.62 * s; g.stroke(); } }
 
-  if (f.life > 0.4) { const iris = o.energy === "white" ? light : deep; eye(g, c, -1, s, iris); eye(g, c, 1, s, iris); mouth(g, c, s); }
+  { const iris = o.energy === "white" ? light : deep; eye(g, c, -1, s, iris); eye(g, c, 1, s, iris); mouth(g, c, s); }
   // chờ máy: tám chấm xoay trên trán
   if (c.wait > 0.03) { g.save(); const z = onFace(g, c, 0, 0.92); g.globalAlpha *= c.wait * ramp(0.05, 0.3, z); for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU, k = ((((a - c.time * 5.2) / TAU) % 1) + 1) % 1; g.fillStyle = css(light, 0.16 + 0.84 * k); g.beginPath(); g.ellipse(Math.cos(a) * 3.7 * s, Math.sin(a) * 3.7 * s, 1.4 * s, 0.8 * s, a, 0, TAU); g.fill(); } g.restore(); }
 

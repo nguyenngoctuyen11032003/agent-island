@@ -214,7 +214,7 @@ export function createBeast(kind: BeastKind, rand: () => number): Beast {
     // chạy thẳng lên hay thẳng xuống vẫn chếch người một chút: thấy lưng, đuôi, cả hai mắt chứ không bẹp thành một cột
     if (moving && !landing) { const n = Math.max(Math.sin(aim), lerp(0.55, -1, ramp(30, 80, Math.min(mv, Math.hypot(eyeVX, eyeVY) * 1.2 + 2 * Math.max(0, Math.hypot(lookX, lookY) / sc - 75))))), q = Math.asin(clamp(n, -0.93, 0.93)); aim = bold < 0 ? Math.PI - q : q; path = aim; }
     if (act === "rest" || act === "sleep" || act === "purr" || act === "load") aim = Math.cos(aim) < 0 ? Math.PI - 0.85 : 0.85;
-    if (!dog && (act === "rest" || act === "sleep")) aim = Math.cos(aim) < 0 ? Math.PI - 0.6 : 0.6;
+    if (!dog && act === "rest") aim = Math.cos(aim) < 0 ? Math.PI - 1 : 1;
     if (act === "grip" || act === "charge") aim = Math.cos(aim) < 0 ? Math.PI - Math.max(0.3, Math.asin(Math.sin(aim))) : Math.max(0.3, Math.asin(Math.sin(aim)));
     if (!dog && act === "charge") aim = Math.cos(aim) < 0 ? Math.PI - Math.min(0.42, Math.asin(Math.sin(aim))) : Math.min(0.42, Math.asin(Math.sin(aim)));
     if (act === "roar" || act === "wake" || act === "scroll") { const q = act === "scroll" ? (dog ? 0.02 : 0.18) : !dog && act === "wake" ? 0.32 : 0.85; aim = Math.cos(aim) < 0 ? Math.PI - q : q; }
@@ -381,7 +381,7 @@ export function createBeast(kind: BeastKind, rand: () => number): Beast {
       }
       if (cat.ball > 0.01) { if (dog) put(p.front ? 5 : -4, jr * 0.6, mid - 5.5); else put(p.front ? 7 : -5, jr * 0.8, mid - 7); x = lerp(x, v3.x, cat.ball); y = lerp(y, v3.y + 3.5 * s, cat.ball); }
       // choáng: hai chân sau chổng lên trời, ngọ nguậy
-      if (splay > 0.01 && !p.front) { put(cur.pf - 8.5 - p.side * Math.sign(cy) * 7, p.side * 3, 27 + p.side * 2 + Math.sin(T * 7 + i * 2) * 1.8); x = lerp(x, v3.x, splay); y = lerp(y, v3.y, splay); }
+      if (splay > 0.01 && !p.front) { put(cur.pf - 12 - p.side * Math.sign(cy) * 6, p.side * 5, 20 + p.side * 2 + Math.sin(T * 7 + i * 2) * 1.8); x = lerp(x, v3.x, splay); y = lerp(y, v3.y, splay); }
       if (mood) {
         // sủa: hai chân trước bật lên; mơ: chân giật nhẹ; gãi tai: chân sau phía gần đưa lên sau tai, giật nhanh
         if (p.front && mood.paws > 0.01) { y -= 5 * mood.paws * s; x += cy * 2 * mood.paws * s; }
@@ -433,7 +433,7 @@ export function createBeast(kind: BeastKind, rand: () => number): Beast {
         // đuôi không bao giờ bị kéo dài quá một đốt rưỡi
         if (i) { const px = cat.tail.x[i]! - cat.tail.x[i - 1]!, py = cat.tail.y[i]! - cat.tail.y[i - 1]!, l = Math.hypot(px, py), m = own.tail * 1.06 * s; if (l > m) { cat.tail.x[i] = cat.tail.x[i - 1]! + (px / l) * m; cat.tail.y[i] = cat.tail.y[i - 1]! + (py / l) * m; } }
         el += lerp(cur.tc + Math.sin(T * 1.3 - i * 0.5) * 0.03, 0, wrapT); az += wag * 0.25 - wrapT * 0.26 * near1;
-        const L = lerp(own.tail * (1 - 0.3 * facing), 4.4, wrapT), h = Math.cos(el * (1 - wrapT)); F += Math.cos(az) * h * L; R += Math.sin(az) * h * L; U = lerp(U + Math.sin(el) * L, 3, wrapT * 0.6);
+        const L = lerp(own.tail * (1 - 0.3 * facing), dog ? 3.4 : 4.4, wrapT), h = Math.cos(el * (1 - wrapT)); F += Math.cos(az) * h * L; R += Math.sin(az) * h * L; U = lerp(U + Math.sin(el) * L, 3, wrapT * 0.6);
       }
     }
 

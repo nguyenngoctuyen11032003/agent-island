@@ -225,7 +225,7 @@ export function drawDog(g: C2, c: Beast, o: DrawOptions): void {
   const f = c.frame, m = c.mood;
   if (!f || !m || f.life <= 0.01) return;
   const s = c.head.r / DOG_BODY.head, { light, deep } = SYMBI_ENERGY[o.energy], coat = css(DOG_COAT), cream = css(DOG_CREAM);
-  g.save(); g.globalAlpha = Math.min(1, f.life * 1.4); g.lineCap = "round"; g.lineJoin = "round";
+  g.save(); g.lineCap = "round"; g.lineJoin = "round";
   const mid = (c.hip.x + c.chest.x) / 2;
   shadow(g, mid + 2 * s, c.ground + 1 * s, 24 * s, 1.05 + Math.abs(Math.cos(c.yaw)) * 0.35, Math.max(0.08, 0.26 - c.high * 0.005));
   for (const r of c.rings) if (r.on) { ripple(g, r.x, r.y + 1 * s, r.age / 0.36, s, DOG_LINE, STICKER); pats(g, r.x, r.y - 2 * s, r.dir ?? 0, r.age / 0.36, s, DOG_LINE, STICKER); }
