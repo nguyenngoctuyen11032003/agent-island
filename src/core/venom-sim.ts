@@ -62,8 +62,6 @@ export interface VenomSim {
   atRest(): boolean;
   /** Nhú 2–3 tua ở một chỗ ngẫu nhiên, trôi dọc mép rồi lặn. */
   probe(body: VenomBody): void;
-  /** dựng một vòng gai quanh thân */
-  bristle(body: VenomBody): void;
   step(i: VenomStep): void;
 }
 
@@ -475,10 +473,6 @@ export function createVenom(rand: () => number): VenomSim {
     get urgent() { return pool.some(rushing); },
     atRest,
     probe,
-    bristle(body) {
-      const round = perimeter(body), turn = rand();
-      for (let i = 0; i < 9; i++) addSpike(((i + turn + between(-0.2, 0.2)) / 9) * round, between(6, 11), between(-0.45, 0.45));
-    },
     bounds() {
       let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
       const add = (x: number, y: number) => { if (x < x0) x0 = x; if (y < y0) y0 = y; if (x > x1) x1 = x; if (y > y1) y1 = y; };

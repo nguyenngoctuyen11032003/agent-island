@@ -17,6 +17,11 @@ Kiểm bằng test tự động, bảng khung hình và app đã build với v�
 - **Mèo và chó vẽ lại** theo phong cách nhãn dán phẳng quen thuộc: đường viền gọn hơn, chạy, ngủ, vươn vai, choáng dễ nhìn hơn.
 - **Tiếng ngủ, tiếng gừ, tiếng thở dốc thành vòng lặp liền** từ bản thu thật (CC0 1.0, nguồn ghi ở `THIRD_PARTY_NOTICES.md`): vào êm, tỉnh dậy là tắt dần, ngủ chừng một phút thì im hẳn. Tiếng vỗ mềm hơn; mèo ngáp, chó đánh hơi là tiếng thật. Đi và chạy không còn tiếng.
 
+### Umbra bớt lắc giật (2026-12-27)
+
+- **Chuyển động êm lại như trước:** bỏ sóng chạy dọc tua, cú co giật tự phát, nhịp phồng và các sợi nhỏ lúc rảnh. Người không còn xoay theo từng đường lượn của chuột; chỉ quay lưng khi đi lên hẳn một lúc.
+- Giữ nguyên lớp da bóng, giọng mới, và tua quấn thêm khi giữ kéo lâu.
+
 ### Umbra lỏng, bóng và sống hơn (2026-12-27)
 
 Kiểm bằng test tự động, bảng khung hình và đo thời gian vẽ khi tắt card đồ hoạ. Chưa thử trên app đã cài, tiếng mới chưa nghe thử bằng tai.
