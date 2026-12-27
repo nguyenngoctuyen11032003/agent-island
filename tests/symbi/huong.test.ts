@@ -57,6 +57,12 @@ describe("chuyện nhỏ quanh con trỏ", () => {
   it.each(BEASTS)("%s làm con trỏ, sát mép trên màn hình: đổi hướng ngang vẫn theo sau", (kind) => {
     for (const y of [2, 15, 40]) for (const way of [1, -1] as const) for (const [len, sec] of [[80, 0.3], [200, 0.8], [500, 1.2]] as const) { const h = hand(kind, 5, true, 1280, y); h.go(1.2); h.move(0.4, -way * 300, 0); h.go(0.5); h.move(sec, way * len, 0); h.go(0.3); expect((h.b.frame.x - h.b.frame.cx) * way, `y=${y} ${len}`).toBeLessThan(3); }
   });
+  it.each(BEASTS)("%s: bấm lúc chuột còn đang đi lên rồi mới dừng: thân không bị kéo giật lùi về chỗ vừa vỗ", (kind) => {
+    for (const [, asCursor] of WAYS) for (const speed of [300, 600, 1000]) for (const more of [0.05, 0.1, 0.15, 0.2]) { const h = hand(kind, 5, asCursor), c = createBeast(kind, seeded(5)); let top = Infinity, back = 0; const see = (f: SymbiFrame) => { c.step(f, 1); top = Math.min(top, c.ground); back = Math.max(back, c.ground - top); }; h.go(1.5, see); h.move(0.35, 0, -speed * 0.35, see); h.click(); top = Infinity; back = 0; h.move(more, 0, -speed * more, see); h.go(0.6, see); expect(back, `${asCursor} ${speed} ${more}`).toBeLessThan(15); }
+  });
+  it.each(SYMBI_KINDS)("%s làm con trỏ, lướt ngang đều sát mép trên: thân đi đều theo, không tụt lại rồi giật tới", (kind) => {
+    for (const y of [0, 8, 20]) for (const speed of [300, 800, 1200]) { const h = hand(kind, 5, true, 600, y); h.go(1.2); let x = h.b.frame.x, most = 0; const from = h.b.frame.cx; for (let i = 1; i <= 60; i++) { h.b.pointer(Math.round(from + (speed * i) / 60), y, 2000 + i * 16.7); h.go(1 / 60, (f) => { if (i > 25) most = Math.max(most, Math.abs(f.x - x)); x = f.x; }); } expect(most, `y=${y} ${speed}`).toBeLessThan((speed / 60) * 1.35 + 1); }
+  });
   it.each(BEASTS)("%s làm con trỏ: bấm phải xong không bỏ con trỏ quá bốn giây dù menu đã đóng", (kind) => {
     const h = hand(kind, 5, true); h.go(1.2); h.b.button("right", true); h.b.button("right", false); h.go(0.5); h.move(0.6, 150, 200); for (let i = 0; i < 12; i++) { h.move(0.2, i % 2 ? -3 : 3, 0); h.go(0.2); } expect(Math.hypot(h.b.frame.x - h.b.frame.cx, h.b.frame.y + FEET - h.b.frame.cy)).toBeLessThan(40);
   });

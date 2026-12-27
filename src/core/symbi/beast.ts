@@ -151,7 +151,7 @@ export function createBeast(kind: BeastKind, rand: () => number): Beast {
       if (cur.hug > 0.01) { const a = Math.PI + tailSide * u * 2.5; put(mf + Math.cos(a) * half * 0.97, Math.sin(a) * hipR * 0.95, 2.6 - flick * Math.max(0, u - 0.7) * 6); x = lerp(x, v3.x, cur.hug); y = lerp(y, v3.y, cur.hug); }
       if (limp > 0.01) { const a = Math.PI + 0.2 + u * 2.5; put(Math.cos(a) * (9.5 + u * 1.5), 0, mid + Math.sin(a) * (9.5 + u * 1.5)); x = lerp(x, v3.x, limp); y = lerp(y, v3.y, limp); }
       cat.tail.x[i]! += tdx * (1 - i * 0.012); cat.tail.y[i]! += tdy * (1 - i * 0.02); // chạy nhanh đuôi vẫn cong, không bị kéo thẳng đuột
-      const k = lerp(34 - i * 2.2, 60, limp) + 110 * duck + 12 * cross;
+      const k = lerp(34 - i * 2.2, 60, limp) + 36 * duck + 12 * cross;
       cat.tail.x[i] = ready ? toward(cat.tail.x[i]!, x, i ? k : 200, dt) : x; cat.tail.y[i] = ready ? toward(cat.tail.y[i]!, y, i ? k : 200, dt) : y;
       if (i) { const px = cat.tail.x[i]! - cat.tail.x[i - 1]!, py = cat.tail.y[i]! - cat.tail.y[i - 1]!, l = Math.hypot(px, py), m = own.tail * 1.06 * s; if (l > m) { cat.tail.x[i] = cat.tail.x[i - 1]! + (px / l) * m; cat.tail.y[i] = cat.tail.y[i - 1]! + (py / l) * m; } }
       // sóng chạy từ gốc ra ngọn, càng ra ngọn càng rộng
@@ -299,10 +299,11 @@ export function createBeast(kind: BeastKind, rand: () => number): Beast {
       if (k <= pull) return;
       // chỉ nhích phần còn thiếu sau khi chân đã duỗi hết
       // điểm bấm ở ngay trên đầu (mép trên màn hình): đưa bàn chân giơ cạnh đầu tới đúng chỗ
-      const tall = p.strike >= 0 && act !== "grip";
-      let dx = hx - lerp(0, tall ? (twin ? 0 : outer(p.side) * 15) : 0, over) * s - (baseX + p.jx - ox), dy = hy - lerp(0, tall ? (twin ? -21 : -18) : -30, over) * s - (baseY + p.jy - oy + reachUp * rise * s);
-      { const l = Math.hypot(dx, dy) || 1, q = Math.max(0, 1 - ((LEG - 1.5) * (1 - over) * s) / l); dx *= q; dy *= q; }
-      const d = Math.hypot(dx, dy) || 1, need = Math.min(d, lerp(act === "grip" ? NUDGE.grip : tall ? NUDGE.slap + 8 * ramp(30, 90, v) : NUDGE.pin, NUDGE.over, over) * s) * k; pull = k; wantX = (dx / d) * need; wantY = (dy / d) * need;
+      // điểm đã vỗ nằm dưới vai thì không phải với lên, dù con trỏ nay đã lên cao: không kéo cả thân lùi về chỗ vừa vỗ
+      const tall = p.strike >= 0 && act !== "grip", up = tall && hy > p.jy ? 0 : over;
+      let dx = hx - lerp(0, tall ? (twin ? 0 : outer(p.side) * 15) : 0, up) * s - (baseX + p.jx - ox), dy = hy - lerp(0, tall ? (twin ? -21 : -18) : -30, up) * s - (baseY + p.jy - oy + reachUp * rise * s);
+      { const l = Math.hypot(dx, dy) || 1, q = Math.max(0, 1 - ((LEG - 1.5) * (1 - up) * s) / l); dx *= q; dy *= q; }
+      const d = Math.hypot(dx, dy) || 1, need = Math.min(d, lerp(act === "grip" ? NUDGE.grip : tall ? NUDGE.slap + (dx * f.vx + dy * f.vy > 0 ? 8 * ramp(30, 90, v) : 0) : NUDGE.pin, NUDGE.over, up) * s) * k; pull = k; wantX = (dx / d) * need; wantY = (dy / d) * need;
       // đang chạy thì không giật ngược lại hướng chạy
       if (p.strike >= 0 && v > 150) { const a = (Math.min(0, wantX * f.vx + wantY * f.vy) / (v * v)) * ramp(150, 400, v); wantX -= a * f.vx; wantY -= a * f.vy; }
     };
@@ -425,7 +426,7 @@ export function createBeast(kind: BeastKind, rand: () => number): Beast {
       flickIn -= dt; if (flickIn <= 0 && flickT < 0 && !f.calm) { flickT = 0; flickIn = (creep || act === "charge" ? 0.5 : 2.4) + rand() * (creep || act === "charge" ? 0.6 : 5); }
       if (flickT >= 0 && (flickT += dt / 0.42) >= 1) flickT = -1;
       flick = toward(flick, flickT < 0 ? 0 : Math.sin(flickT * Math.PI), 22, dt);
-      { const q = tailSide * (sy < 0 ? 1 : -1); const to = sy < -0.35 && cat.paws.some((p) => p.strike >= 0 && p.strike < 0.4 && p.side * q > 0) ? 1 : 0; duck = toward(duck, to, to ? 120 : 9, dt); } // quay lưng vỗ bằng tay cùng bên đuôi: đuôi hạ xuống nhường chỗ
+      { const q = tailSide * (sy < 0 ? 1 : -1); const to = sy < -0.35 && cat.paws.some((p) => p.strike >= 0 && p.strike < 0.4 && p.side * q > 0) ? 1 : 0; duck = toward(duck, to, to ? 42 : 9, dt); } // quay lưng vỗ bằng tay cùng bên đuôi: đuôi hạ xuống nhường chỗ
       catTail(dt, s, ramp(0.1, 0.85, -sy), f.calm ? 0 : Math.max(f.wary * 0.9, f.huff, act === "charge" ? 0.35 : 0, act === "purr" ? 0.22 : 0), lerp(act === "sleep" ? 0.8 : 1.7, 8.5, Math.max(f.wary, act === "charge" ? 0.8 : act === "purr" ? 0.35 : 0)));
     }
     // --- đuôi chó: mỗi đốt đuổi theo đường dẫn, càng ra ngọn càng trễ

@@ -113,7 +113,7 @@ export function createSymbiBrain(first: BrainOptions): SymbiBrain {
   /** mèo, chó: hướng từ con trỏ tới chỗ đứng (trên mặt đất, dài 1), bản đã làm mềm, và đầu dây đang bị kéo theo */
   let backX = -1, backY = 0, softX = -1, softY = 0, tieX = 0, tieY = 0;
 
-  /** con trỏ đã đứng yên bao lâu (giây) */ let rawX = 0, rawY = 0, halt = 9;
+  /** con trỏ đã đứng yên bao lâu (giây) */ let rawX = 0, rawY = 0, halt = 9, /** con trỏ vừa đi ngang bao nhiêu */ slid = 0;
   /** dây buộc thân vào con trỏ: đang dài bao nhiêu (0 = đúng tầm), và quãng xa nhất của lần chạy về này */ let rope = 0, haul = 0, /** con trỏ đã yên, chân đang tự lo */ loose = false;
   /** đang làm con trỏ (nằm góc màn hình thì không) */
   const tied = () => o.asCursor === true && o.mode === "follow";
@@ -275,7 +275,8 @@ export function createSymbiBrain(first: BrainOptions): SymbiBrain {
     // sát mép màn hình: không bị kéo ra ngoài; vừa sang màn hình khác thì trượt vào chứ không nhảy
     const k = 1 - Math.exp(-h / TETHER.edge), ix = inside(nx, ny, 0), iy = inside(nx, ny, 1);
     // con trỏ sát mép trên: thân không lên thêm được nên phải đứng hẳn sang bên, không thì nằm ngay dưới chỗ đang trỏ
-    if (iy > ny && Math.abs(nx - f.cx) < 0.9 * R) { const across = going && Math.abs(eye.vx) > 0.35 * eye.speed; if (!(across && (nx - f.cx) * eye.vx > 0)) nx = f.x + (inside(f.cx + (Math.abs(nx - f.cx) > 0.15 * R ? Math.sign(nx - f.cx) : across ? -Math.sign(eye.vx) : side) * 0.9 * R, ny, 0) - f.x) * k; } else if (ix !== nx) nx = f.x + (ix - f.x) * k;
+    if (iy > ny && Math.abs(nx - f.cx) < 0.9 * R) { const across = going && Math.abs(eye.vx) > 0.35 * eye.speed; // trượt sang bên tính theo con trỏ chứ không theo màn hình: lướt ngang thì đi đều theo nó, không tụt lại rồi giật tới
+      const fx = inside(f.x + (Math.abs(slid) < TETHER.jump * s ? slid : 0), ny, 0); if (!(across && (nx - f.cx) * eye.vx > 0)) nx = fx + (inside(f.cx + (Math.abs(nx - f.cx) > 0.15 * R ? Math.sign(nx - f.cx) : across ? -Math.sign(eye.vx) : side) * 0.9 * R, ny, 0) - fx) * k; } else if (ix !== nx) nx = f.x + (ix - f.x) * k;
     if (iy !== ny) ny = f.y + (iy - f.y) * k;
     // vị trí là vị trí thật; tốc độ báo cho thân hình thì làm mềm, để chân và tư thế không giật theo từng nấc chuột
     const q = 45; f.vx = approach(f.vx, (nx - f.x) / h, q, h); f.vy = approach(f.vy, (ny - f.y) / h, q, h); if (halt > 0.1 && Math.hypot(f.vx, f.vy) < 4) f.vx = f.vy = 0;
@@ -408,7 +409,7 @@ export function createSymbiBrain(first: BrainOptions): SymbiBrain {
   function tick(h: number): void {
     slowX = approach(slowX, eye.vx, 5, h); slowY = approach(slowY, eye.vy, 5, h);
     f.at += h; dodge = Math.max(0, dodge - h); menu = Math.max(0, menu - h); if (menu === 0 || (tied() && menu < MENU_SEC - DODGE)) perch = false; // làm con trỏ thì không bỏ con trỏ lâu: menu có khi đã đóng
-    halt = f.cx !== rawX || f.cy !== rawY ? 0 : halt + h; rawX = f.cx; rawY = f.cy;
+    halt = f.cx !== rawX || f.cy !== rawY ? 0 : halt + h; slid = f.cx - rawX; rawX = f.cx; rawY = f.cy;
     { const w = beast ? 26 + 12 * clamp((eye.speed - 150) / 450, 0, 1) : 26, /* vung nhanh thì nhận ra ngay, rê chậm thì lọc tay run */ x0 = f.cx - eye.x, y0 = f.cy - eye.y; eye.vx += (x0 * w * w - 2 * w * eye.vx) * h; eye.vy += (y0 * w * w - 2 * w * eye.vy) * h; eye.x += eye.vx * h; eye.y += eye.vy * h; eye.speed = Math.hypot(eye.vx, eye.vy); eye.still = eye.speed > 12 ? 0 : eye.still + h; }
     // giữ chuột, chờ máy, đang làm trò: không tính là nghỉ
     if (!held && !timed && !forced && !stroll && shape !== "wait") idle += h;
