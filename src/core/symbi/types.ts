@@ -92,9 +92,11 @@ export const SYMBI_SHEEN: Rgb = [58, 64, 80];
 export const VENOM_BLACK: Rgb = [0, 0, 0];
 export const VENOM_GLOSS: Rgb = [255, 255, 255];
 export const VENOM_RIM: Rgb = [164, 164, 164];
+/** viền sáng mảnh quanh dấu nhỏ cạnh đầu: ruột đen đặc như chính nó, đọc được trên cả nền tối lẫn nền sáng */
+export const VENOM_NOTE: Rgb = [226, 226, 226];
 /** mặt khuất hắt sáng, và họng */
 export const VENOM_FACET: Rgb = [44, 44, 44];
-export const VENOM_MAW: Rgb = [14, 14, 14];
+export const VENOM_MAW: Rgb = [0, 0, 0];
 /** mèo đen, chó con: màu lông, viền nhãn dán */
 export const STICKER: Rgb = [248, 248, 244];
 /** lời trong bong bóng khi kêu */
