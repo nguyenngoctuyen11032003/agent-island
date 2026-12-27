@@ -6,18 +6,18 @@ import { KEEN, TEMPER, type Legs } from "./temper";
 import { POUNCE_AT, SYMBI_WHIMS, WHIM_SEC, type SymbiAct, type SymbiButton, type SymbiDemo, type SymbiFrame, type SymbiKind, type SymbiMode, type SymbiShape, type SymbiWhim } from "./types";
 
 export interface Box { x: number; y: number; width: number; height: number }
-export interface BrainOptions { scale: number; sleepSec: number; mode: SymbiMode; calm: boolean; kind?: SymbiKind; /** con trỏ đang được giấu: đứng sát hơn */ solo?: boolean; /** ngẫu nhiên từ ngoài để kiểm lặp lại được */ rand?: () => number }
+export interface BrainOptions { scale: number; sleepSec: number; mode: SymbiMode; calm: boolean; kind?: SymbiKind; /** ngẫu nhiên từ ngoài để kiểm lặp lại được */ rand?: () => number }
 
 export const BRAIN = {
-  /** thân đứng lệch sang bên con trỏ chừng này (px, cỡ 100%): chừa chỗ cho mũi tên; con trỏ được giấu thì sát hơn */
-  leash: 54, beside: { cat: 31, dog: 31, venom: 44 },
+  /** thân đứng lệch sang bên con trỏ chừng này (px, cỡ 100%): chừa chỗ cho mũi tên */
+  leash: 54,
   /** bàn chân thấp hơn tâm thân chừng này */
   feet: 21,
   calmSec: 3, curlSec: 14,
   /** ngủ lâu hơn mức này thì ngừng vẽ hẳn */
   deepSec: 45,
   chargeAfter: 0.35, dragPx: 8,
-  roar: 1.3, purr: 2.6, dizzy: 3.4, wake: 1.5,
+  roar: 1.3, purr: 2.6, dizzy: 3.4, wake: 1.5, /** mèo và chó tỉnh dậy còn rạp người vươn vai nên lâu hơn */ rise: 1.9,
   runOn: 620, runOff: 380,
 } as const;
 
@@ -26,6 +26,12 @@ const TIMED: Partial<Record<SymbiAct, number>> = { roar: BRAIN.roar, purr: BRAIN
 const FLAG: Partial<Record<SymbiAct, number>> = { roar: SEE.roar, purr: SEE.purr, dizzy: SEE.dizzy, wake: SEE.wake, grip: SEE.drag, charge: SEE.hold, scroll: SEE.roll, load: SEE.wait };
 /** đi thì đi hẳn, tối thiểu chừng này px/s; gần tới mức `ARRIVE` px thì đứng lại hẳn */
 const CRAWL = 36, ARRIVE = 3;
+/** bấm chuột phải: tránh menu trong chừng này giây; mèo và chó vỗ xong đã rồi mới lùi ra */
+const DODGE = 4, FIRST_TAP = 0.3;
+/** mèo và chó đang ngủ: mở mắt, đứng dậy chừng này giây rồi mới đi */
+const RISEN = 0.25;
+/** con mồi đang rình mà chạy nhanh hơn mức này (px/s) hoặc rời chỗ xa hơn mức này (cỡ 100%) thì thôi rình, chạy theo */
+const FLED = { speed: 150, far: 40 };
 /** chuột làm việc đều đặn chừng này giây thì thú cưng nép lại */
 const TOIL = 18;
 /** đang chạy nhanh hơn mức này mà phải ngoặt gấp thì vòng cung, chậm hơn thì dừng rồi quay */
@@ -37,9 +43,6 @@ const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 const wall = (p: number, v: number, a: number, b: number, h: number) => (v > 0 && p <= b ? Math.min(v, Math.sqrt(24000 * (b - p)), (b - p) / h) : v < 0 && p >= a ? -Math.min(-v, Math.sqrt(24000 * (p - a)), (p - a) / h) : v);
 /** tới 0 hay 1 thì đứng hẳn ở đó, không bò mãi */
 const snap = (v: number) => (v < 0.003 ? 0 : v > 0.997 ? 1 : v);
-
-/** thú cưng đã tới ngay chỗ con trỏ, đủ để đứng thay cho nó */
-export const atPointer = (f: SymbiFrame, scale: number): boolean => !f.aside && f.life > 0.8 && Math.hypot(f.x - f.cx, (f.y + BRAIN.feet * scale - f.cy) * (f.y > f.cy ? 0.5 : 1)) < 66 * scale;
 
 export interface SymbiBrain {
   readonly frame: SymbiFrame;
@@ -67,15 +70,15 @@ export interface SymbiBrain {
 export function createSymbiBrain(first: BrainOptions): SymbiBrain {
   let o = first;
   let bounds: Box | null = null;
-  const f: SymbiFrame = { dt: 0, x: 0, y: 0, vx: 0, vy: 0, cx: 0, cy: 0, act: "idle", at: 0, life: 0, curl: 0, small: 0, spin: 0, charge: 0, hits: NONE, calm: first.calm, whim: null, wu: 0, gx: 0, gy: 0, energy: 1, bond: 0.3, wary: 0, heed: 0, huff: 0, glee: 0, quiet: 0 };
+  const f: SymbiFrame = { dt: 0, x: 0, y: 0, vx: 0, vy: 0, cx: 0, cy: 0, act: "idle", at: 0, life: 0, curl: 0, small: 0, typing: false, spin: 0, charge: 0, hits: NONE, calm: first.calm, whim: null, wu: 0, gx: 0, gy: 0, energy: 1, bond: 0.3, wary: 0, heed: 0, huff: 0, glee: 0, quiet: 0 };
   const rand = first.rand ?? Math.random;
   const shake = new ShakeDetector();
-  let me = TEMPER[first.kind ?? "venom"];
+  let me = TEMPER[first.kind ?? "venom"], /** thú bốn chân (mèo, chó); Umbra có luật riêng */ beast = (first.kind ?? "venom") !== "venom";
   let seen = false, living = true, quick = false, shape: SymbiShape = "arrow";
   let idle = 0, moved = 0, busy = 0, running = false;
   let held: { at: number; x: number; y: number; far: boolean; tug: number } | null = null;
   let hits: SymbiButton[] = NONE, hitWait = 0;
-  let wheel = 0, dodge = 0;
+  let wheel = 0, dodge = 0, /** đã bấm phải nhưng chưa vỗ tới nơi: vỗ xong mới tính tới menu */ due = false;
   /** giây còn coi như menu chuột phải đang mở, và chỗ đã bấm */ let menu = 0, menuX = 0, menuY = 0;
   let timed: SymbiAct | null = null, ask: SymbiAct | null = null;
   let forced: { act: SymbiAct; left: number } | null = null;
@@ -88,17 +91,23 @@ export function createSymbiBrain(first: BrainOptions): SymbiBrain {
   // --- tâm trí
   let whim: SymbiWhim | null = null, whimT = 0, whimIn = 4, whimWas: SymbiWhim | null = null, whimForced = false, prey = 0, arrived = false, glanceX = 0, glanceY = 0, clicks = 0;
   /** chỗ các nét tâm trạng đang hướng tới; khung chỉ thấy bản đã làm mềm */
+  /** chỗ con mồi lúc bắt đầu rình */ let baitX = 0, baitY = 0;
   let huffTo = 0, waryTo = 0, grudge = 0, joy = 0, toil = 0, working = false;
   const weights = new Float64Array(SYMBI_WHIMS.length);
 
   // --- chân
+  /** vận tốc con trỏ làm mềm thêm: rê chậm mà tay run thì không giật theo từng cái run */ let slowX = 0, slowY = 0, /** con trỏ gần như đứng yên bao lâu (giây) */ lull = 9;
   let on = false, noticing = false, waited = 0, need = 0, watching = 0, called = 0, bend = 0, phase = 0, eager = 1, accX = 0, accY = 0, curve = 0;
   /** đang đứng bên nào của con trỏ, đổi bên thì vòng sang từ tốn */
   let side = -1, cross = -1, trail = 0, orbit = 0;
 
   /** con trỏ đã đứng yên bao lâu (giây) */ let rawX = 0, rawY = 0, halt = 9;
+  /** con trỏ đang đi về phía thân */
+  const nearing = () => side * eye.vx > 0 && (eye.speed > 60 || Math.abs(slowX) > 40);
+  /** mèo, chó đang vỗ vào chỗ vừa bấm phải: chưa lùi, chưa nép */
+  const tapping = () => beast && dodge > DODGE - FIRST_TAP;
   const begin = (w: SymbiWhim, byHand = false) => {
-    whim = w; whimT = 0; whimForced = byHand; orbit = 0;
+    baitX = f.cx; baitY = f.cy; whim = w; whimT = 0; whimForced = byHand; orbit = 0;
     const a = rand() * Math.PI * 2; glanceX = Math.cos(a) * 260 * o.scale; glanceY = Math.sin(a) * 110 * o.scale - 30 * o.scale;
   };
   const drop = () => { if (whim) { whimWas = whim; whim = null; } whimIn = Math.max(whimIn, 1.2); };
@@ -131,16 +140,16 @@ export function createSymbiBrain(first: BrainOptions): SymbiBrain {
     prey = eye.speed > 500 ? 0 : Math.max(0, prey - h / 7);
     // làm việc liên tục: chuột bấm, cuộn, di chuyển đều đều, nghỉ tay không quá một giây rưỡi
     toil = clamp(toil + (eye.still < 1.5 && !stroll ? h : -h * TOIL / 4), 0, TOIL * 1.1); working = toil > (working ? TOIL * 0.5 : TOIL);
-    const hush = shape === "hidden" ? 1 : shape === "text" ? 0.75 : dodge > 0 ? 0.8 : menu > 0 || working ? 0.6 : 0;
+    const hush = shape === "hidden" ? 1 : shape === "text" ? 0.75 : tapping() ? 0 : dodge > 0 ? 0.8 : menu > 0 || working ? 0.6 : 0;
 
     // đang gõ chữ, có menu, đang bận hoặc giảm chuyển động: ngoan, không làm trò
     const free = f.act === "idle" && living && !o.calm && hush === 0 && !stroll && !ask && !held && !hits.length && (whim !== null || (!on && v < 14 && !noticing)) && f.life > 0.95;
-    if (!free) drop();
+    if (!free || (beast && whim === "stalk" && !whimForced && f.wu < POUNCE_AT && (eye.speed > FLED.speed || Math.hypot(f.cx - baitX, f.cy - baitY) > FLED.far * o.scale))) drop();
     else if (whim) {
       whimT += h;
       if (whimT >= WHIM_SEC[whim]) { if (whim === "stretch" || whim === "stalk") joy = Math.max(joy, 0.6); whimWas = whim; whim = null; whimIn = me.rest[0] + rand() * (me.rest[1] - me.rest[0]); }
       else if (!whimForced && !fits(whim, f, o.mode === "corner", sore())) drop();
-    } else if ((whimIn -= h * (prey > 0.6 && o.mode !== "corner" ? 6 : 1)) <= 0) { const w = choose(); if (w) begin(w); else whimIn = 1.5; arrived = false; }
+    } else if ((whimIn -= h * (prey > 0.6 && o.mode !== "corner" ? (beast ? 14 : 6) : 1)) <= 0) { const w = choose(); if (w) begin(w); else whimIn = 1.5; arrived = false; }
     f.whim = whim; f.wu = whim ? clamp(whimT / WHIM_SEC[whim], 0, 1) : 0;
 
     // --- nét tâm trạng: luôn đi tới dần
@@ -151,7 +160,7 @@ export function createSymbiBrain(first: BrainOptions): SymbiBrain {
     const happy = f.act === "purr" ? 1 : whim === "nuzzle" ? 0.8 : (me.glee.base + (near ? me.glee.near : 0) + 0.25 * f.bond + 0.45 * joy) * (0.45 + 0.55 * clamp(f.energy / 0.4, 0, 1));
     f.glee = snap(approach(f.glee, sore() ? 0 : clamp(happy, 0, 1) * awake * (1 - 0.6 * hush), sore() ? 9 : me.glee.rate, h));
     f.quiet = snap(approach(f.quiet, hush, 5, h));
-    f.small = snap(approach(f.small, shape === "hidden" ? 1 : dodge > 0 ? 0.6 : typing ? 0.45 : working ? 0.25 : 0, 6, h));
+    f.typing = typing; f.small = snap(approach(f.small, shape === "hidden" ? 1 : dodge > 0 && !tapping() ? 0.6 : typing ? 0.45 : working ? 0.25 : 0, 6, h));
 
     // --- để mắt vào đâu: con trỏ, chỗ khác khi nhìn quanh, và khi dỗi thì ngoảnh hẳn sang phía kia
     const look = whim === "gaze" ? Math.sin(f.wu * Math.PI) ** 0.4 : 0, shun = me.cross.avert ? clamp((f.huff - 0.25) / 0.35, 0, 1) : 0, off = f.x < f.cx ? -1 : 1, calmEye = look > 0 || whim !== null || shun > 0;
@@ -161,7 +170,7 @@ export function createSymbiBrain(first: BrainOptions): SymbiBrain {
 
   /** nghỉ nằm trước khi ngủ */
   const curlAt = () => Math.min(BRAIN.curlSec, o.sleepSec * 0.6);
-  const go = (a: SymbiAct) => { if (f.act !== a) { f.act = a; f.at = 0; } };
+  const go = (a: SymbiAct) => { if (f.act !== a) { f.act = a; f.at = 0; if (beast && (a === "rest" || a === "sleep")) busy = Math.max(busy, 2.6); } }; // đang nằm xuống thì vẽ đủ khung
   const start = (a: SymbiAct) => { timed = a; ask = null; f.act = a; f.at = 0; busy = 0.4; };
   /** xin làm một hành động có thời lượng: đang ngủ hay vừa mở mắt thì đợi tỉnh, đang làm việc quan trọng hơn thì thôi */
   const want = (a: SymbiAct) => {
@@ -175,8 +184,8 @@ export function createSymbiBrain(first: BrainOptions): SymbiBrain {
   function decide(h: number): void {
     if (timed) {
       // bị kéo đi vội thì thôi vươn vai, thôi gừ; có việc đang chờ thì chỉ kịp mở mắt
-      const hurry = f.at > 0.3 && (timed === "wake" ? on && Math.hypot(f.vx, f.vy) > BRAIN.runOff || !!ask || !!forced || !!held || hits.length > 0 : timed === "purr" && Math.hypot(f.vx, f.vy) > BRAIN.runOn);
-      if (hurry || f.at >= TIMED[timed]!) {
+      const hurry = f.at > 0.3 && (timed === "wake" ? on && (beast || Math.hypot(f.vx, f.vy) > BRAIN.runOff) || !!ask || !!forced || !!held || hits.length > 0 : timed === "purr" && Math.hypot(f.vx, f.vy) > BRAIN.runOn);
+      if (hurry || f.at >= (beast && timed === "wake" ? BRAIN.rise : TIMED[timed]!)) {
         // hết choáng mới biết giận
         if (timed === "dizzy" && f.act === "dizzy") provoke(me.cross.shaken, me.cross.shaken * 0.6);
         timed = null;
@@ -199,47 +208,56 @@ export function createSymbiBrain(first: BrainOptions): SymbiBrain {
   const inside = (x: number, y: number, k: 0 | 1) => {
     if (!bounds) return k ? y : x;
     const m = 34 * o.scale; // phía trên chừa đủ tai và bong bóng lời
-    return k ? clamp(y, bounds.y + 68 * o.scale, bounds.y + bounds.height - m) : clamp(x, bounds.x + m, bounds.x + bounds.width - m);
+    return k ? clamp(y, bounds.y + (beast ? 50 : 68) * o.scale, bounds.y + bounds.height - m) : clamp(x, bounds.x + m, bounds.x + bounds.width - m);
   };
 
   function follow(h: number): void {
-    const s = o.scale, solo = !!o.solo, lively = !o.calm, gripping = f.act === "grip";
+    const s = o.scale, lively = !o.calm, gripping = f.act === "grip", duck = dodge > 0 && !tapping();
     let tx: number, ty: number, slackX = 0, slackY = 0, must = false, flowX = 0, flowY = 0;
     if (o.mode === "corner" && bounds) { tx = bounds.x + bounds.width - 92 * s; ty = bounds.y + bounds.height - 74 * s; }
-    else if (dodge > 0) { tx = f.cx - 57 * s; ty = f.cy - 33 * s; must = true; } // có menu chuột phải (mở về phía dưới phải): lùi sang trên trái
+    else if (duck) { tx = f.cx - 57 * s; ty = f.cy - 33 * s; must = true; } // có menu chuột phải (mở về phía dưới phải): lùi sang trên trái
     else {
       // chân ngang điểm trỏ, thân theo sau; đang rê thì ở phía sau hướng rê, sát mép màn hình thì đổi bên
-      const away = solo ? 1 + 0.2 * f.small : (me.leash - 0.14 * f.bond) * (1 + 0.45 * f.quiet + me.cross.away * f.huff + 0.35 * f.wary);
-      const r = (solo ? BRAIN.beside[o.kind ?? "venom"] : BRAIN.leash) * s * away, dx = f.x - f.cx, up = f.y + BRAIN.feet * s - f.cy;
+      // đang gõ chữ, có menu thì nép ra xa hẳn (1,45 lần BRAIN.leash) dù bình thường đứng sát; con trỏ đang chạy thì cứ theo sát
+      const away = beast ? me.leash * (1 - 0.13 * f.bond) * (1 + me.cross.away * f.huff + 0.35 * f.wary) + (1.45 - me.leash) * f.quiet * (1 - 0.5 * clamp((eye.speed - 300) / 500, 0, 1)) : (me.leash - 0.14 * f.bond) * (1 + 0.45 * f.quiet + me.cross.away * f.huff + 0.35 * f.wary);
+      const r = BRAIN.leash * s * away, dx = f.x - f.cx, up = f.y + BRAIN.feet * s - f.cy;
       let k = 1;
-      if (whim) { const p = PHASE_AT[whim], u = f.wu; if (whim === "stalk") k = u > p[1] && u < p[3] ? 0.5 : 1; else if (whim === "nuzzle") k = u > p[0] && u < p[2] ? 0.58 : 1; else if (whim === "sniff") k = u > p[0] && u < p[2] ? 0.78 : 1; must = k !== 1 || f.wu > p[3]; }
+      if (whim) { const p = PHASE_AT[whim], u = f.wu; if (whim === "stalk") k = u > p[1] && u < p[3] ? 0.5 : 1; else if (whim === "nuzzle") k = u > p[0] && u < p[2] ? 0.58 : 1; else if (whim === "sniff") k = u > p[0] && u < p[2] ? 0.78 : 1; if (beast) k = whim === "stalk" ? (u < p[0] ? 1 : u < p[1] ? 1.75 : u < p[3] ? 0.95 : 1) : k === 1 ? 1 : 0.88; // đứng sát sẵn rồi: rình thì lùi lại lấy đà, cọ và ngửi thì chỉ nhích vào
+        must = k !== 1 || f.wu > p[3]; }
       trail = clamp(trail, f.cx - 36 * s, f.cx + 36 * s); // rê hẳn một đoạn mới đổi bên, tay rung qua lại thì không
-      if (Math.abs(eye.vx) > 90) { if (Math.abs(f.cx - trail) > 35 * s) side = f.cx > trail ? -1 : 1; } else if (!on && Math.abs(dx) > 8 * s) side = dx < 0 ? -1 : 1;
+      // con trỏ đi ngang qua người thì để nó đi qua rồi ở luôn phía sau, không chạy về bên cũ rồi lại quay sang
+      if (Math.abs(eye.vx) > (beast ? 40 : 90)) { if (Math.abs(f.cx - trail) > 35 * s) side = f.cx > trail ? -1 : 1; else if (beast && side * (dx - eye.vx * 0.15) < -8 * s && side * eye.vx > 0) side = -side; } else if (!on && Math.abs(dx) > 8 * s) side = dx < 0 ? -1 : 1;
       // đang yên lặng nép lại: luôn ở bên trái, hơi cao hơn điểm trỏ, khỏi che chữ và menu
-      const hide = !solo && f.quiet > 0.35 && eye.speed < 60; if (hide) { side = -1; must = true; }
+      const hide = f.quiet > 0.35 && eye.speed < 60; if (hide) { side = -1; must = true; }
       if (bounds && f.cx - r < bounds.x + 34 * s) side = 1; else if (bounds && f.cx + r > bounds.x + bounds.width - 34 * s) side = -1;
       cross = approach(cross, side, 9, h);
       tx = f.cx + cross * r * k; ty = f.cy - (BRAIN.feet + (hide ? (side > 0 ? 34 : 12) * f.quiet : 0)) * s;
-      if (!must) { slackX = clamp(dx * side, r * 0.84, r * 1.2) - Math.abs(r); slackY = clamp(up, -9 * s, 9 * s); } // trong tầm thì đứng yên
+      if (!must) { slackX = clamp(dx * side, beast && nearing() ? -r : r * 0.84, r * 1.2) - Math.abs(r); slackY = clamp(up, -9 * s, 9 * s); } // trong tầm thì đứng yên
       // thân với chủ thì Umbra trườn một vòng quanh con trỏ
-      if (whim === "nuzzle" && o.kind === "venom" && k !== 1 && !solo) { orbit = Math.min(1, orbit + h / (WHIM_SEC.nuzzle * (PHASE_AT.nuzzle[2] - PHASE_AT.nuzzle[0]))); const a = orbit * Math.PI * 2; tx = f.cx + side * Math.cos(a) * r * 0.8; ty = f.cy + (Math.sin(a) * 30 - 14) * s; }
-      flowX = eye.vx; flowY = eye.vy; if (solo && halt > 0.012 && eye.speed > 150) flowX = flowY = 0; // vung rồi dừng khựng: thôi đón đầu, không lao quá
+      if (whim === "nuzzle" && o.kind === "venom" && k !== 1) { orbit = Math.min(1, orbit + h / (WHIM_SEC.nuzzle * (PHASE_AT.nuzzle[2] - PHASE_AT.nuzzle[0]))); const a = orbit * Math.PI * 2; tx = f.cx + side * Math.cos(a) * r * 0.8; ty = f.cy + (Math.sin(a) * 30 - 14) * s; }
+      flowX = eye.vx; flowY = eye.vy;
       if (must && f.huff > 0.3) flowX = flowY = 0;
+      // con thú bốn chân chạy sau con trỏ một nhịp: chuột dừng phắt thì vừa hãm tới nơi, không lố rồi phải lùi lại
+      if (beast && !gripping) {
+        const k = clamp((eye.speed - 60) / 100, 0, 1); flowX = slowX + (flowX - slowX) * k; flowY = slowY + (flowY - slowY) * k; if (halt > 0.03 && Math.hypot(slowX, slowY) > 60) flowX = flowY = 0;
+        const back = Math.min(0.055, Math.max(42 * s, 40) / (eye.speed + 1)); tx -= eye.vx * back * k; ty -= eye.vy * back * k;
+      }
     }
-    if (!must && f.huff > 0.4 && !solo && eye.speed < 60) must = Math.hypot(tx - f.x, ty - f.y) > 14 * s && Math.hypot(f.x - f.cx, f.y - f.cy) < BRAIN.leash * s * 1.35;
+    if (!must && f.huff > 0.4 && eye.speed < 60) must = Math.hypot(tx - f.x, ty - f.y) > 14 * s && Math.hypot(f.x - f.cx, f.y - f.cy) < BRAIN.leash * s * 1.35;
     const txIn = inside(tx, ty, 0), tyIn = inside(tx, ty, 1); if (txIn !== tx) flowX = 0; if (tyIn !== ty) flowY = 0;
     let ex = txIn - f.x, ey = tyIn - f.y, d = Math.hypot(ex, ey);
+    lull = Math.hypot(slowX, slowY) < 28 ? lull + h : 0;
     const flow = Math.hypot(flowX, flowY), v = Math.hypot(f.vx, f.vy);
     /** lệch bao xa khỏi vùng đứng quen */
     const off = must ? d : Math.hypot(inside(tx + cross * slackX, ty, 0) - f.x, inside(tx, ty + slackY, 1) - f.y);
 
     // --- nhấc chân hay chưa
-    const timedStay = f.act === "purr" || f.act === "roar" || f.act === "dizzy" || f.act === "wake", rushed = solo || gripping || !!stroll || called > 0 || dodge > 0;
+    const timedStay = f.act === "purr" || f.act === "roar" || f.act === "dizzy" || (f.act === "wake" && !(beast && f.at > RISEN)), rushed = gripping || !!stroll || called > 0 || duck;
     const from = must ? 5 * s : rushed ? 7 * s : timedStay ? 110 * s : me.start * s;
-    if (f.act === "sleep" || (f.act === "rest" && !must)) { on = false; noticing = false; }
+    if (f.act === "sleep" || (f.act === "rest" && !must) || (beast && f.act === "wake" && f.at < RISEN)) { on = false; noticing = false; }
     else if (!on) {
       if (off > from) {
-        if (!noticing) { noticing = true; waited = 0; need = me.react * (0.8 + 0.4 * rand()) * (1 + 0.6 * f.quiet); watching = me.watch > 0 && !timedStay && rand() < me.watch * (1.25 - 0.5 * f.bond) + 0.4 * f.huff + 0.3 * (1 - f.energy) ? me.watchSec[0] + rand() * (me.watchSec[1] - me.watchSec[0]) : 0; }
+        if (!noticing) { noticing = true; waited = 0; if (beast && nearing() && side * (f.x - f.cx) < 16 * s) side = -side; need = me.react * (0.8 + 0.4 * rand()) * (1 + 0.6 * f.quiet); watching = me.watch > 0 && !timedStay && rand() < me.watch * (1.25 - 0.5 * f.bond) + 0.4 * f.huff + 0.3 * (1 - f.energy) ? me.watchSec[0] + rand() * (me.watchSec[1] - me.watchSec[0]) : 0; }
         const far = d / s; waited += h * (1 + Math.max(0, far - me.watchFar) / 140);
         if (!rushed && !must && watching > 0 && far < me.watchFar * (1 + 0.6 * f.huff)) watching -= h * (1 + Math.min(2, flow / 120)); // chỉ ngồi nhìn theo; con trỏ cứ chạy mãi thì chóng sốt ruột
         else if (rushed || must || (waited >= need && !(me.lurk > 0 && waited < need + me.lurk && eye.speed > 200 && far < me.watchFar))) { on = true; curve = rand() < 0.5 ? -1 : 1; phase = 0; eager = 1; if (me.glee.near > 0.2) joy = Math.max(joy, 0.5); }
@@ -252,17 +270,17 @@ export function createSymbiBrain(first: BrainOptions): SymbiBrain {
       on = true; noticing = false;
       const t = Math.max(0.09, (0.86 - f.wu) * WHIM_SEC.stalk); ax = accX + ((60 * ex) / t ** 3 - (36 * f.vx) / t ** 2 - (9 * accX) / t) * h; ay = accY + ((60 * ey) / t ** 3 - (36 * f.vy) / t ** 2 - (9 * accY) / t) * h; stiff = Infinity;
     } else if (on) {
-      const L: Legs = solo || gripping || dodge > 0 ? KEEN : me.legs, dizzy = f.act === "dizzy", far = d / s;
-      if (d < (L === KEEN ? ARRIVE * 0.4 : ARRIVE) * s && flow < CRAWL && v < 75 && Math.hypot(accX, accY) < 3000) { on = false; noticing = false; if (!arrived) arrived = true; if (me.legs.rash) whimIn = Math.min(whimIn, 0.7); }
+      const L: Legs = gripping || duck ? KEEN : me.legs, dizzy = f.act === "dizzy", far = d / s;
+      if (d < (L === KEEN ? ARRIVE * 0.4 : ARRIVE) * s && (beast ? lull > 0.15 : flow < CRAWL) && v < 75 && Math.hypot(accX, accY) < 3000) { on = false; noticing = false; if (!arrived) arrived = true; if (me.legs.rash) whimIn = Math.min(whimIn, 0.7); }
       // tâm trạng thấy được ở tốc độ: mệt, dè chừng, đang yên lặng thì đi chậm; vui thì nhanh
       // nhưng con trỏ đang bỏ đi xa thì mệt hay ngoan cũng phải gắng: chỉ chậm khi đã ở gần, không tụt lại cả quãng
-      const strive = Math.max(clamp((far - 70) / 90, 0, 1), clamp((flow - 250) / 350, 0, 1)), drag = (0.55 + 0.45 * clamp(f.energy / 0.45, 0, 1)) * (1 - 0.25 * f.quiet);
+      const strive = Math.max(clamp((far - 70) / 90, 0, 1), clamp((flow - (beast ? 200 : 250)) / (beast ? 250 : 350), 0, 1)), drag = (0.55 + 0.45 * clamp(f.energy / 0.45, 0, 1)) * (1 - 0.25 * f.quiet);
       const mood = L === KEEN ? 1 : (drag + (1 - drag) * strive) * (1 - 0.25 * f.wary) * (0.94 + 0.2 * f.glee), urge = 1 + Math.max(clamp((far - 120) / 260, 0, 1.4), clamp((flow - 500) / 400, 0, 1.2)) + (called > 0 ? 0.5 : 0);
       // lố một lần là biết mình lố: quay lại thì đi cho khéo
       if (flow > 150) eager = 1; else if (d > 12 * s && ex * f.vx + ey * f.vy < 0) eager = 0;
-      const trust = L.rash && (!eager || o.calm) ? L.trust * 0.35 : L.trust * urge * (1 + flow / 100);
+      const trust = L.rash && (!eager || o.calm) ? L.trust * 0.35 : L.trust * urge * (L.foresee ? 1 : 1 + flow / 100);
       const most = dizzy ? 130 : L.top * (0.65 + 0.35 * urge) * mood, slow = d > 60 * s ? 1 : 0.35 + (0.65 * d) / (60 * s);
-      let c = Math.min(L.base * slow * (L.rash ? 1 : mood) + L.slope * d * mood * urge, Math.sqrt(2 * trust * d), 11 * d, most);
+      let c = Math.min(L.base * slow * (L.rash ? 1 : mood) + L.slope * d * mood * urge, Math.hypot(trust * L.foresee, Math.sqrt(2 * trust * d)) - trust * L.foresee, 11 * d, most);
       if (L.surge && lively && v < 520) { phase += h * (1 + v / 260); c *= 1 + L.surge * Math.sin(phase * Math.PI * 2) * clamp(v / 90, 0, 1); }
       let ux = d > 0 ? (ex / d) * c : 0, uy = d > 0 ? (ey / d) * c : 0;
       // con mèo không đi thẳng tới: vòng một chút
@@ -275,9 +293,9 @@ export function createSymbiBrain(first: BrainOptions): SymbiBrain {
       if (u < CRAWL * s && d > ARRIVE * s) { const q = CRAWL * s; if (u > 1 && flow > CRAWL) { ux *= q / u; uy *= q / u; } else { ux = (ex / d) * q; uy = (ey / d) * q; } }
       // đang chạy nhanh mà phải ngoặt gấp: vòng cung chứ không lùi qua điểm đứng
       const dot = f.vx * ux + f.vy * uy, turn = f.vx * uy - f.vy * ux;
-      if (L !== KEEN && v > BEND && u > 90 && (flow > 150 || d > 140 * s) && dot < -0.15 * v * u) {
+      if (L !== KEEN && (v > BEND || (bend && L.foresee)) && u > 90 && (flow > 150 || d > 140 * s) && dot < -0.15 * v * u) {
         if (!bend) bend = Math.abs(turn) > 0.3 * v * u ? Math.sign(turn) : (f.vx > 0 ? 1 : -1) * (bounds && f.y > bounds.y + bounds.height - 160 * s ? -1 : 1);
-        const w = Math.max(BEND * 0.8, Math.min(u, v) * 0.8) / v; ux = (-f.vy * bend + f.vx * 0.15) * w; uy = (f.vx * bend + f.vy * 0.15) * w;
+        const w = Math.max(BEND * (L.foresee ? 1.5 : 0.8), Math.min(u, v) * 0.8) / v; ux = (-f.vy * bend + f.vx * 0.15) * w; uy = (f.vx * bend + f.vy * 0.15) * w;
       } else if (v < BEND * 0.7 || dot > 0) bend = 0;
       ax = (ux - f.vx) * L.snap; ay = (uy - f.vy) * L.snap; stiff = L.snap * 3;
       const push = Math.hypot(ax, ay), limit = (ax * f.vx + ay * f.vy < 0 ? L.brake : L.accel) * urge * (0.7 + 0.3 * mood);
@@ -288,15 +306,16 @@ export function createSymbiBrain(first: BrainOptions): SymbiBrain {
       accX = accY = 0; const cut = 2000 * h; if (v <= cut) f.vx = f.vy = 0; else { f.vx -= (f.vx / v) * cut; f.vy -= (f.vy / v) * cut; } bend = 0;
     } else if (stiff === Infinity) { accX = ax; accY = ay; } else { accX = approach(accX, ax, stiff, h); accY = approach(accY, ay, stiff, h); }
     f.vx += accX * h; f.vy += accY * h;
-    if (bounds) { f.vx = wall(f.x, f.vx, bounds.x + 30 * s, bounds.x + bounds.width - 30 * s, h); f.vy = wall(f.y, f.vy, bounds.y + 60 * s, bounds.y + bounds.height - 30 * s, h); }
+    if (bounds) { f.vx = wall(f.x, f.vx, bounds.x + 30 * s, bounds.x + bounds.width - 30 * s, h); f.vy = wall(f.y, f.vy, bounds.y + (beast ? 46 : 60) * s, bounds.y + bounds.height - 30 * s, h); }
     f.x += f.vx * h; f.y += f.vy * h;
   }
 
   /** một bước nhỏ: mọi thứ phụ thuộc thời gian nằm ở đây nên 30, 60 hay 144 khung/giây đều ra như nhau */
   function tick(h: number): void {
+    slowX = approach(slowX, eye.vx, 5, h); slowY = approach(slowY, eye.vy, 5, h);
     f.at += h; dodge = Math.max(0, dodge - h); menu = Math.max(0, menu - h);
     halt = f.cx !== rawX || f.cy !== rawY ? 0 : halt + h; rawX = f.cx; rawY = f.cy;
-    { const w = o.solo ? 26 + 64 * clamp((eye.speed - 100) / 300, 0, 1) : 26, x0 = f.cx - eye.x, y0 = f.cy - eye.y; eye.vx += (x0 * w * w - 2 * w * eye.vx) * h; eye.vy += (y0 * w * w - 2 * w * eye.vy) * h; eye.x += eye.vx * h; eye.y += eye.vy * h; eye.speed = Math.hypot(eye.vx, eye.vy); eye.still = eye.speed > 12 ? 0 : eye.still + h; }
+    { const w = 26, x0 = f.cx - eye.x, y0 = f.cy - eye.y; eye.vx += (x0 * w * w - 2 * w * eye.vx) * h; eye.vy += (y0 * w * w - 2 * w * eye.vy) * h; eye.x += eye.vx * h; eye.y += eye.vy * h; eye.speed = Math.hypot(eye.vx, eye.vy); eye.still = eye.speed > 12 ? 0 : eye.still + h; }
     // giữ chuột, chờ máy, đang làm trò: không tính là nghỉ
     if (!held && !timed && !forced && !stroll && shape !== "wait") idle += h;
     moved = Math.max(0, moved - 4 * h);
@@ -311,7 +330,7 @@ export function createSymbiBrain(first: BrainOptions): SymbiBrain {
 
   return {
     get frame() { return f; },
-    options(n) { o = n; me = TEMPER[n.kind ?? "venom"]; f.calm = n.calm; busy = 0.6; },
+    options(n) { o = n; me = TEMPER[n.kind ?? "venom"]; beast = (n.kind ?? "venom") !== "venom"; f.calm = n.calm; busy = 0.6; },
     room(b) { bounds = b; },
     pointer(x, y, t) {
       if (!seen) { seen = true; f.cx = f.gx = lastX = eye.x = trail = x; f.cy = f.gy = lastY = eye.y = y; f.x = x - 48 * o.scale; f.y = y - BRAIN.feet * o.scale; return; }
@@ -323,7 +342,7 @@ export function createSymbiBrain(first: BrainOptions): SymbiBrain {
       if (moved > 5) {
         moved = 0;
         // nhích nhẹ sau một lúc yên: giống con mồi, dễ khơi bản năng rình
-        if (idle > 0.25 && d < 26) prey = Math.min(1, prey + 0.24); else if (d > 60) prey = 0;
+        if (idle > 0.25 && d < 26) prey = Math.min(1, prey + (beast ? 0.34 : 0.24)); else if (d > 60) prey = 0;
         rouse(); if (!(whim === "stalk" && d < 14)) drop(); // con mồi nhúc nhích thì rình tiếp
       }
       if (held && !held.far && Math.hypot(x - held.x, y - held.y) > BRAIN.dragPx) held.far = true;
@@ -337,7 +356,8 @@ export function createSymbiBrain(first: BrainOptions): SymbiBrain {
       rouse(); eye.still = 0; wheel = 0; f.spin *= 0.3; menu = b === "right" ? 12 : 0; menuX = f.cx; menuY = f.cy;
       if (timed === "purr") timed = null;
       if (b === "left") held = { at: 0, x: f.cx, y: f.cy, far: false, tug: 0 };
-      dodge = b === "right" ? 4 : 0;
+      due = beast && b === "right"; if (due) menu = 0;
+      dodge = b === "right" && !beast ? DODGE : 0;
       if (hits === NONE) { hits = []; hitWait = 0; }
       if (hits.length < 3) hits.push(b);
       called = 0.7;
@@ -349,7 +369,7 @@ export function createSymbiBrain(first: BrainOptions): SymbiBrain {
     volume() { rouse(); want("roar"); },
     demo(d) {
       // bấm thử thì diễn ngay, không để bụng chuyện cũ
-      drop(); dodge = menu = 0; idle = 0; held = null; forced = null; stroll = null; ask = null; busy = 1; huffTo = waryTo = grudge = clicks = 0;
+      drop(); due = false; dodge = menu = 0; idle = 0; held = null; forced = null; stroll = null; ask = null; busy = 1; huffTo = waryTo = grudge = clicks = 0;
       if (d === "left" || d === "right" || d === "middle") { hits = [...hits, d]; hitWait = 0; }
       else if (d === "roar" || d === "purr" || d === "dizzy") { if (f.act !== "sleep" && f.act !== "wake") timed = null; want(d); }
       else if (d === "sleep") { timed = null; idle = o.sleepSec; }
@@ -360,8 +380,8 @@ export function createSymbiBrain(first: BrainOptions): SymbiBrain {
     force(w) { timed = null; forced = null; held = null; idle = 1; if (f.act !== "sleep") go("idle"); begin(w, true); },
     alive(on, now = false) { living = on; quick = now; busy = 1; },
     land(x, y) {
-      seen = false; this.pointer(x, y, 0); f.vx = f.vy = eye.vx = eye.vy = eye.speed = accX = accY = bend = 0; on = noticing = false; waited = 0; eye.still = 9;
-      hits = NONE; hitWait = 0; held = null; timed = ask = null; forced = null; stroll = null; wheel = f.spin = f.charge = 0; dodge = menu = 0; idle = 0; drop(); if (f.act !== "idle") go("idle"); busy = 1;
+      seen = false; this.pointer(x, y, 0); f.vx = f.vy = slowX = slowY = eye.vx = eye.vy = eye.speed = accX = accY = bend = 0; on = noticing = false; waited = 0; eye.still = 9;
+      hits = NONE; hitWait = 0; held = null; timed = ask = null; forced = null; stroll = null; wheel = f.spin = f.charge = 0; due = false; dodge = menu = 0; idle = 0; drop(); if (f.act !== "idle") go("idle"); busy = 1;
       // sát mép trái thì đứng bên phải, sát đáy thì nhấc lên: hiện ra là ở trong màn hình rồi
       const s = o.scale; side = -1; if (bounds) { if (x - 82 * s < bounds.x) { side = 1; f.x = x + 48 * s; } f.y = clamp(f.y, bounds.y + 60 * s, bounds.y + bounds.height - 30 * s); } cross = side;
     },
@@ -379,7 +399,7 @@ export function createSymbiBrain(first: BrainOptions): SymbiBrain {
       f.cx = lastX = cx; f.cy = lastY = cy; f.aside = dodge > 0;
       // còn ở xa thì chạy tới đã rồi mới vỗ, không quơ vào chỗ trống; nhưng cũng không để người bấm chờ lâu
       f.hits = NONE;
-      if (hits.length) { const near = Math.hypot(f.x - f.cx, (f.y + BRAIN.feet * o.scale - f.cy) * (f.y > f.cy ? 0.5 : 1)) < 82 * o.scale && f.act !== "scroll"; if (near || hitWait > 0.42 || f.huff > 0.4 || o.mode === "corner" || f.act === "grip" || (timed && timed !== "wake")) { f.hits = hits; hits = NONE; } else hitWait += dt; }
+      if (hits.length) { const stood = !on && !noticing, reach = beast && !stood ? 46 + Math.min(40, 0.08 * Math.hypot(f.vx, f.vy) / o.scale) : 82, near = Math.hypot(f.x - f.cx, (f.y + BRAIN.feet * o.scale - f.cy) * (f.y > f.cy ? 0.5 : 1)) < reach * o.scale && f.act !== "scroll"; if (near || hitWait > 0.42 || f.huff > 0.4 || o.mode === "corner" || f.act === "grip" || (timed && timed !== "wake")) { f.hits = hits; hits = NONE; if (due) { due = false; if (Math.hypot(f.cx - menuX, f.cy - menuY) < 30) { dodge = DODGE; menu = 12; } } } else hitWait += dt; }
       return f;
     },
     pace() {
@@ -388,7 +408,7 @@ export function createSymbiBrain(first: BrainOptions): SymbiBrain {
       if (shape === "wait" && idle < o.sleepSec) return 25;
       // chó vẫy đuôi và thở luôn nên cần nhịp dày hơn hai con kia; rảnh lâu thì cả ba thưa dần
       const lively = o.kind === "dog" && !o.calm;
-      if (idle < BRAIN.calmSec) return lively ? 16 : 33;
+      if (idle < BRAIN.calmSec) return beast || lively ? 16 : 33; // vừa dừng: còn quay mặt lại và ngồi xuống
       if (idle < curlAt()) return lively ? 33 : 50;
       if (idle < o.sleepSec) return lively ? 50 : 80;
       return idle < o.sleepSec + BRAIN.deepSec ? 125 : 0;

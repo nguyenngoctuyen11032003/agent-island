@@ -16,18 +16,17 @@ import { RESTORE_SCRIPT } from "../symbi/input-script";
 import { createSymbiWindow } from "../symbi/window";
 
 /**
- * Feature "symbi": thú cưng theo chuột (Umbra / mèo đen / chó con), có thể giấu con trỏ Windows. MẶC ĐỊNH TẮT; tắt = không cửa sổ, không hẹn giờ,
+ * Feature "symbi": thú cưng theo chuột (Umbra / mèo đen / chó con), có thể thu nhỏ con trỏ Windows. MẶC ĐỊNH TẮT; tắt = không cửa sổ, không hẹn giờ,
  * không tiến trình nền. Lớp phủ nhận symbi:look, symbi:frame; lúc thú đang cử động thì mỗi nhịp
  * màn hình nó gọi symbi:beat(dấu giờ, x, y) và nhận khung ngay trong câu trả lời; vẽ xong khung nào thì báo
  * chỗ của khung đó để main dời cửa sổ theo, nhờ vậy hình và cửa sổ không lệch nhau.
  */
 export function register(ctx: FeatureContext): void {
   const settings = () => fragmentOf(ctx.settings(), symbiFragment);
-  /** có tệp này = đang giấu con trỏ; còn sót lúc khởi động nghĩa là lần trước chết giữa chừng */
+  /** có tệp này = con trỏ đang bị thu nhỏ; còn sót lúc khởi động nghĩa là lần trước chết giữa chừng */
   const marker = join(DATA_DIR, "symbi-cursor.on");
-  let locked = false, asleep = false, fullscreen = false, hiding = false;
-  /** ô con trỏ theo tỉ lệ màn hình chính */
-  const dotSize = () => Math.min(128, Math.max(32, Math.round((32 * screen.getPrimaryDisplay().scaleFactor) / 8) * 8));
+  let locked = false, asleep = false, fullscreen = false;
+  const shrunk = () => { const s = settings(); return s.pet && s.hideCursor; };
 
   // hỏi mỗi khung nên nhớ sẵn các màn hình; quên khi Windows báo có thay đổi
   let screens: SymbiScreen[] | null = null;
@@ -45,17 +44,17 @@ export function register(ctx: FeatureContext): void {
     blocked: () => locked || asleep || (fullscreen && settings().hideFullscreen) || controlView().phase !== "idle",
     calm: () => { const m = ctx.settings().motion; return m === "reduced" || (m === "system" && systemPreferences.getAnimationSettings().prefersReducedMotion); },
     lang: () => (ctx.settings().language === "en" ? "en" : "vi"),
-    cover: (c) => { hiding = c !== "off"; input.near(c === "here"); input.cursors(hiding ? dotSize() : null); },
     now: () => performance.now(),
     setTimer: (fn, ms) => setTimeout(fn, ms),
     clearTimer: (h) => clearTimeout(h as NodeJS.Timeout),
   });
-  // tách khỏi app: app vừa thoát thì vẫn trả xong con trỏ. Trả xong mà lại đang giấu thì đặt lại chấm mờ
+  const mark = (on: boolean): void => { try { if (on) writeFileSync(marker, ""); else rmSync(marker, { force: true }); } catch { /* không ghi được: chỉ mất phần tự khôi phục */ } };
+  // tách khỏi app: app vừa thoát thì vẫn trả xong con trỏ. Trả xong mà công tắc vẫn bật thì thu nhỏ lại
   const restore = (): void => {
     try {
       const p = spawnLoose(writeScript("symbi-restore.ps1", RESTORE_SCRIPT)); p.stdin.on("error", () => { /* đã thoát */ }); p.stdin.end(); p.stdout.resume(); p.stderr.resume();
       p.on("error", () => { /* lần khởi động sau thử lại */ });
-      p.on("exit", (code) => { if (hiding) input.reapply(); else if (code === 0) rmSync(marker, { force: true }); });
+      p.on("exit", (code) => { if (shrunk()) input.reapply(); else if (code === 0) rmSync(marker, { force: true }); });
     } catch { /* lần khởi động sau thử lại */ }
   };
   const input = createSymbiInput({
@@ -63,7 +62,7 @@ export function register(ctx: FeatureContext): void {
     log: (m) => ctx.log(m),
     onSignal: (s) => {
       if (s.kind !== "cursors") { controller.signal(s); return; }
-      try { if (s.on) writeFileSync(marker, ""); else rmSync(marker, { force: true }); } catch { /* không ghi được: chỉ mất phần tự khôi phục */ }
+      mark(s.on);
     },
   });
   // toàn màn hình: dùng chung một tiến trình dò cửa sổ trước mặt với các tính năng khác
@@ -86,13 +85,15 @@ export function register(ctx: FeatureContext): void {
     const s = settings();
     controller.apply(s);
     input.pad(90 * petScale(s));
-    input.watch(s.pet);
+    // đánh dấu trước khi đổi: chết giữa lúc đang đặt thì lần mở sau vẫn biết mà trả
+    if (shrunk()) mark(true);
+    input.watch(s.pet); input.cursors(shrunk());
     if (!s.pet || !s.hideFullscreen) { rest(); return; }
     fs.start(); roam ??= setInterval(() => { if ((screens ?? screen.getAllDisplays()).length > 1) fs.refresh(); }, 500);
   };
 
   // hai cờ riêng: máy thức dậy vẫn có thể đang ở màn hình khóa
-  const back = (): void => { controller.refresh(); setTimeout(() => input.reapply(), 1500); };
+  const back = (): void => { controller.refresh(); setTimeout(() => input.reapply(true), 1500); };
   const power = powerMonitor as unknown as { on(e: string, f: () => void): void };
   power.on("lock-screen", () => { locked = true; controller.refresh(); });
   power.on("suspend", () => { asleep = true; controller.refresh(); });
@@ -100,12 +101,12 @@ export function register(ctx: FeatureContext): void {
   power.on("resume", () => { asleep = false; back(); });
   const moved = (): void => { screens = null; fs.refresh(); controller.refresh(); };
   screen.on("display-added", moved); screen.on("display-removed", moved);
-  screen.on("display-metrics-changed", () => { moved(); if (hiding) { input.cursors(dotSize()); input.reapply(); } });
+  screen.on("display-metrics-changed", () => { moved(); input.reapply(true); });
   onControlChange(() => controller.refresh());
   ctx.onSettings((next, prev) => { if (fragmentOf(next, symbiFragment) !== fragmentOf(prev, symbiFragment) && JSON.stringify(fragmentOf(next, symbiFragment)) !== JSON.stringify(fragmentOf(prev, symbiFragment))) apply(); else if (next.motion !== prev.motion || next.language !== prev.language) controller.refresh(); });
 
-  if (existsSync(marker) && !(settings().pet && settings().hideCursor) && process.platform === "win32") restore();
+  if (existsSync(marker) && !shrunk() && process.platform === "win32") restore();
   apply();
-  // tệp đánh dấu để nguyên: tiến trình phụ trả con trỏ sau khi app đã đóng, không kịp báo lại
+  // app đóng hẳn trước khi tiến trình phụ kịp báo đã trả thì tệp đánh dấu còn lại: lần mở sau chỉ trả thừa một lần
   app.once("before-quit", () => { controller.dispose(); rest(); input.dispose(); });
 }

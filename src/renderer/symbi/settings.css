@@ -1,6 +1,5 @@
 .pet-stage { display: grid; gap: 10px; }
 .pet-stage canvas { display: block; width: 100%; height: 260px; border-radius: 12px; background: color-mix(in srgb, var(--ai-wash) 9%, transparent); cursor: crosshair; touch-action: none; }
-.pet-stage canvas.solo { cursor: none; }
 .pet-actions, .pet-tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .pet-tools { justify-content: space-between; }
 .sc .pet-stage .pet-tools .ghost[aria-pressed="true"] { border-color: var(--ai-accent); }

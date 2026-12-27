@@ -10,8 +10,9 @@ export const VOICES = ["tap", "grip", "release", "call", "content", "daze", "res
 export type Voice = (typeof VOICES)[number];
 /** lời nhắn cho loa: kêu, kêu khẽ (đang mệt), tắt dần tiếng đang phát vì hành động gây ra nó đã dừng; mute: im hẳn kể cả tiếng gió (chủ đang gõ chữ) */
 export type Cue = Voice | `${Voice}:soft` | `${Voice}:stop` | "mute" | "unmute";
-/** Hình chạm vào chỗ bấm (tap) và chạm đất khi vồ (pounce) sau chừng này ms kể từ lúc tiếng bắt đầu. Đổi nhịp hoạt ảnh thì đổi ở đây, tiếng tự theo. */
-export const CONTACT_MS: Record<"tap" | "pounce", Record<SymbiKind, number>> = { tap: { cat: 106, dog: 106, venom: 84 }, pounce: { cat: 420, dog: 365, venom: 84 } };
+/** Hình chạm vào chỗ bấm (tap) và chạm đất khi vồ (pounce) sau chừng này ms. Tiếng vồ đợi đúng mốc đó; tiếng vỗ thì đáp ngay cú bấm (TOUCH) và hình tới sát theo sau:
+ *  tay vừa bấm xong mà tai phải chờ thì nghe là trễ, còn mắt không nhận ra hình tới sau tiếng dưới 45 ms (loa cũng tự trễ chừng 40 ms). */
+export const CONTACT_MS: Record<"tap" | "pounce", Record<SymbiKind, number>> = { tap: { cat: 70, dog: 70, venom: 67 }, pounce: { cat: 420, dog: 365, venom: 67 } };
 /** tiếng chỉ có ở chế độ "Đầy đủ" */
 export const VOICE_FULL_ONLY: ReadonlySet<Cue> = new Set<Cue>(["coil", "charge", "rest", "perk", "groom", "stretch", "stalk", "sniff", "yawn", "tired"]);
 /** khoảng cách tối thiểu giữa hai lần phát cùng một tiếng (ms) */
@@ -37,9 +38,9 @@ const TAU = Math.PI * 2, R = VOICE_RATE;
 type Durs = Record<Voice, number>;
 type Line = (u: number) => number;
 const DUR: Record<SymbiKind, Durs> = {
-  cat: { tap: 0.25, grip: 0.5, release: 0.2, call: 0.88, content: 2.6, daze: 1.72, rest: 2.2, wake: 1.15, coil: 0.24, charge: 1.1, leap: 0.64, huff: 0.42, perk: 0.34, groom: 2.3, stretch: 1.25, stalk: 0.72, pounce: 0.68, sniff: 1.2, nuzzle: 1.6, yawn: 1.38, tired: 1.7 },
-  dog: { tap: 0.27, grip: 0.6, release: 0.22, call: 0.7, content: 2.4, daze: 1.8, rest: 2.3, wake: 1.15, coil: 0.24, charge: 1.1, leap: 0.7, huff: 0.4, perk: 0.36, groom: 2.05, stretch: 1.3, stalk: 0.7, pounce: 0.74, sniff: 1.4, nuzzle: 1.05, yawn: 1.35, tired: 1.6 },
-  venom: { tap: 0.3, grip: 0.55, release: 0.26, call: 1.25, content: 2.4, daze: 2.25, rest: 2.2, wake: 1.15, coil: 0.26, charge: 1.15, leap: 0.6, huff: 0.56, perk: 0.62, groom: 2.2, stretch: 1.3, stalk: 0.74, pounce: 0.5, sniff: 0.95, nuzzle: 1.3, yawn: 1.45, tired: 1.9 },
+  cat: { tap: 0.17, grip: 0.5, release: 0.2, call: 0.88, content: 2.6, daze: 1.72, rest: 2.2, wake: 1.15, coil: 0.24, charge: 1.1, leap: 0.64, huff: 0.42, perk: 0.34, groom: 2.3, stretch: 1.25, stalk: 0.72, pounce: 0.68, sniff: 1.2, nuzzle: 1.6, yawn: 1.38, tired: 1.7 },
+  dog: { tap: 0.19, grip: 0.6, release: 0.22, call: 0.7, content: 2.4, daze: 1.8, rest: 2.3, wake: 1.15, coil: 0.24, charge: 1.1, leap: 0.7, huff: 0.4, perk: 0.36, groom: 2.05, stretch: 1.3, stalk: 0.7, pounce: 0.74, sniff: 1.4, nuzzle: 1.05, yawn: 1.35, tired: 1.6 },
+  venom: { tap: 0.23, grip: 0.55, release: 0.26, call: 1.25, content: 2.4, daze: 2.25, rest: 2.2, wake: 1.15, coil: 0.26, charge: 1.15, leap: 0.6, huff: 0.56, perk: 0.62, groom: 2.2, stretch: 1.3, stalk: 0.74, pounce: 0.5, sniff: 0.95, nuzzle: 1.3, yawn: 1.45, tired: 1.9 },
 };
 /** độ lớn mà tai nghe được ở khoảng to nhất: giọng nổi rõ, tiếng nền rất khẽ, việc làm lúc rảnh chỉ thoảng qua */
 const LOUD: Durs = { tap: 0.06, grip: 0.05, release: 0.05, call: 0.17, content: 0.055, daze: 0.09, rest: 0.018, wake: 0.055, coil: 0.028, charge: 0.032, leap: 0.06, huff: 0.09, perk: 0.08, groom: 0.02, stretch: 0.022, stalk: 0.024, pounce: 0.044, sniff: 0.02, nuzzle: 0.036, yawn: 0.027, tired: 0.026 };
@@ -150,8 +151,8 @@ function pat(k: Kit, body: number, soft: number, claws = 0) {
 }
 /** hơi thở qua mũi hay miệng: nhiễu lọc quanh hai cộng hưởng */
 function breath(k: Kit) { const a = reso(), b = reso(), lp = lowpass(), top = lowpass(); return (f1: number, f2: number, bright: number) => { const x = k.rnd(); return top(a(x, f1, f1 * 0.8) * 1.2 + b(x, f2, f2 * 0.6) * bright + lp(x, 260) * 0.25, f2 * 1.6); }; }
-/** vung chân: gió vụt lên ngay lúc bấm, tới mốc này thì chạm, cùng lúc với hình */
-const PAW = CONTACT_MS.tap.cat / 1000, LASH = CONTACT_MS.tap.venom / 1000;
+/** tiếng vỗ: chạm gần như ngay từ mẫu đầu, chừa đúng quãng vào tiếng cho khỏi "tạch"; lông quẹt theo sau chứ không vung trước */
+const TOUCH = 0.002;
 /** lông, vải cọ nhau: nhiễu mềm, không có phần xì chói phía trên */
 function rub(k: Kit) { const a = reso(), top = lowpass(); return (f: number, width: number) => top(a(k.rnd(), f, width), f * 2) * 1.2; }
 /** Bọt nhớt: mỗi bọt vỡ là một tiếng ngân rất ngắn, cao độ hơi vút lên, bọt càng nhỏ tắt càng nhanh (đúng như bọt trong nước) */
@@ -193,7 +194,7 @@ const trill = (t: number, rate: number, deep: number) => 1 - deep * (0.5 - 0.5 *
 function spring(k: Kit, land: number, chirp: boolean): Say { const a = rub(k), p = [pat(k, 200, 1200), pat(k, 215, 1100), pat(k, 170, 900)], kick = pat(k, 190, 800), m = sing(k.rnd, 0.13, (q) => lerp(620, 760, q) * k.tune, () => miu(700, 1900, 3500, -7), { air: () => 0.1 }); return (t) => kick(t, 0, 0.35) + a(700 + 1200 * Math.sin(Math.PI * Math.min(1, t / land)), 1000) * puff(t, 0, land, 0.8) * 0.8 + p[0]!(t, land) + p[1]!(t, land + 0.028, 0.7) + p[2]!(t, land + 0.1, 0.6) + (chirp ? m(t - land - 0.06) * 0.3 * env(t - land - 0.06, 0.13, 0.03, 0.06) : 0); }
 const miu = (a: number, i: number, b: number, tilt: number) => M([a, i, b, 5400], [1, 0.8, 0.3, 0.1], tilt);
 const CAT: Book = {
-  tap: (k) => { const w = rub(k), p = pat(k, 215, 1250), q = pat(k, 260, 1500); return (t) => w(900 + 14_000 * t, 1100) * 1.1 * smooth(0, 0.006, t) * puff(t, -0.03, PAW + 0.045, 1.5) + p(t, PAW) + q(t, PAW + 0.018 + 0.005 * k.v, 0.2 + 0.07 * k.v); },
+  tap: (k) => { const w = rub(k), p = pat(k, 215, 1250), q = pat(k, 260, 1500); return (t) => w(2300 - 9000 * t, 1100) * 0.45 * puff(t, 0.008, 0.085, 0.6) + p(t, TOUCH) + q(t, TOUCH + 0.018 + 0.005 * k.v, 0.2 + 0.07 * k.v); },
   // móng cào thảm: bốn nhịp, sợi vải bật lách tách
   grip: (k) => { const a = rub(k), lp = lowpass(); let grain = 0, g = 0; return (t, u) => { if (k.rnd() > 0.988) grain = 0.6 + 0.4 * k.rnd(); grain *= 0.994; g += 0.08 * (grain - g); const s = [0, 0.12, 0.24, 0.36].reduce((x, q) => x + puff(t, q, 0.13, 0.7), 0); return (a(lerp(1400, 2100, (t * 8.3) % 1) * k.tune, 1500) * (0.25 + 1.6 * g) + lp(k.rnd(), 420) * 0.5) * s * (1 - 0.35 * u); }; },
   release: (k) => { const p = pat(k, 185, 950), q = pat(k, 170, 850); return (t) => p(t, 0) + q(t, 0.055, 0.7); },
@@ -287,7 +288,7 @@ const BARKS: readonly (readonly [string, string, number])[] = [["bark-1", "bark-
 /** chó thở: hơi thứ mấy ở giây nào */
 const BEATS = Array.from({ length: 9 }, (_, i) => i * 0.244);
 const DOG: Book = {
-  tap: (k) => { const w = rub(k), p = pat(k, 150, 950, 1.1); return (t) => w(560 + 9000 * t, 800) * 1.1 * smooth(0, 0.006, t) * puff(t, -0.03, PAW + 0.045, 1.5) + p(t, PAW, 1 - 0.06 * k.v) + (k.v % 2 ? p(t, PAW + 0.024, 0.25) : 0); },
+  tap: (k) => { const w = rub(k), p = pat(k, 150, 950, 1.1); const q = pat(k, 158, 900); return (t) => w(1450 - 6000 * t, 800) * 0.45 * puff(t, 0.008, 0.095, 0.6) + p(t, TOUCH, 1 - 0.06 * k.v) + (k.v % 2 ? q(t, TOUCH + 0.024, 0.25) : 0); },
   // giằng đồ chơi: gừ đùa, từng nhịp giật
   grip: (k) => { const g = grr(k, k.d, 96, 128, 104); return (t) => g(t) * (0.72 + 0.28 * Math.sin(TAU * 7.5 * t - 1)) * env(t, k.d, 0.05, 0.18); },
   release: (k) => { const p = pat(k, 135, 800, 0.8), q = pat(k, 125, 700, 0.5), b = breath(k); return (t) => p(t, 0) + q(t, 0.06, 0.7) + b(700, 1600, 0.5) * 0.3 * puff(t, 0.05, 0.14); },
@@ -360,7 +361,7 @@ const ROAR: readonly { pitch: readonly number[]; open: readonly number[]; loud: 
 const CHUCKLE = [[0, 0.17], [0, 0.15, 0.29], [0, 0.13, 0.3, 0.43], [0, 0.21, 0.35]] as const;
 const VENOM: Book = {
   // tua nhớt quất "chóc": nứt gió rất ngắn, thịt ướt đập, vài giọt bật ra
-  tap: (k) => { const g = rub(k), c = reso(), lp = lowpass(), late = 0.006 * k.v, w = bubbles(k, [[LASH + 0.004, 250 + 30 * k.v, 1.1], [LASH + 0.022 + late, 430, 0.6], [LASH + 0.046 + 0.012 * k.rnd(), 700, 0.36], [LASH + 0.075 + late, 560, 0.26], [LASH + 0.112 + 0.012 * k.rnd(), 900, 0.14]]); return (t) => g(380 + 13_000 * t, 620) * 1.1 * smooth(0, 0.006, t) * puff(t, -0.05, LASH + 0.055, 1.8) + c(k.rnd(), 1500 * k.tune, 1200) * (knock(t, LASH, 210, 0.0012) * 1.3 + knock(t, LASH + 0.012, 80, 0.004) * 0.4) + lp(k.rnd(), 480) * 2.6 * knock(t, LASH, 62, 0.003) + w(t); },
+  tap: (k) => { const g = rub(k), c = reso(), lp = lowpass(), late = 0.006 * k.v, w = bubbles(k, [[TOUCH + 0.002, 250 + 30 * k.v, 1.1], [TOUCH + 0.022 + late, 430, 0.6], [TOUCH + 0.046 + 0.012 * k.rnd(), 700, 0.36], [TOUCH + 0.075 + late, 560, 0.26], [TOUCH + 0.112 + 0.012 * k.rnd(), 900, 0.14]]); return (t) => g(1400 - 4200 * t, 620) * 0.45 * puff(t, 0.008, 0.1, 0.6) + c(k.rnd(), 1500 * k.tune, 1200) * (knock(t, TOUCH, 210, 0.0012) * 1.3 + knock(t, TOUCH + 0.012, 80, 0.004) * 0.4) + lp(k.rnd(), 480) * 2.6 * knock(t, TOUCH, 62, 0.003) + w(t); },
   grip: (k) => { const c = creak(k, 20, 62), s = slime(k, 7, k.d); return (t, u) => (c(u) + s(t, lerp(380, 760, u)) * 0.55) * env(t, k.d, 0.05, 0.15); },
   release: (k) => { const c = reso(), s = slime(k, 6, 0.22, 380, 1200, 0.6), w = bubbles(k, [[0.045, 300, 1], [0.075, 540, 0.5]]); return (t) => s(t, 700 + 1500 * t) * 0.8 * puff(t, 0, 0.09, 1.6) + c(k.rnd(), 1600, 1300) * 1.2 * knock(t, 0.045, 160, 0.0015) + w(t) + s(t, 420) * 0.25 * puff(t, 0.06, 0.19, 0.6); },
   // gầm: họng mở dần thành "aaa" rồi khép lại rền, nước dãi lách tách ở đầu và cuối

@@ -46,12 +46,10 @@ export interface SymbiInput {
   watch(on: boolean): void;
   /** dò cửa sổ hệ thống quanh con trỏ xa chừng này (px, 80–200): thân to thì dò xa hơn */
   pad(px: number): void;
-  /** giấu con trỏ, thay bằng chấm mờ trong ô cỡ này (px); null = trả con trỏ gốc */
-  cursors(size: number | null): void;
-  /** thú cưng đã đứng vào chỗ con trỏ: dừng tay thì chấm mờ cũng tan */
-  near(on: boolean): void;
-  /** đặt lại (Windows tự nạp lại bộ gốc sau khi mở khóa, đổi màn hình) */
-  reapply(): void;
+  /** thu nhỏ con trỏ còn một phần ba; false = trả con trỏ gốc */
+  cursors(small: boolean): void;
+  /** đặt lại (Windows tự nạp lại bộ gốc sau khi mở khóa, đổi màn hình); retry: tiến trình phụ đã hết lượt chạy lại thì cho nó thử lại từ đầu */
+  reapply(retry?: boolean): void;
   dispose(): void;
   running(): boolean;
 }
@@ -65,11 +63,11 @@ export function createSymbiInput(o: InputOptions): SymbiInput {
   /** bộ con trỏ của ta có thể còn trên máy; chỉ hết khi tiến trình phụ báo đã trả hoặc thoát êm */
   let dirty = false;
   const recover = () => { if (!dirty) return; dirty = false; o.restore?.(); };
-  let proc: InputProcess | null = null, watching = false, set: number | null = null, close = false, reach = 80, restart: unknown = null, crashes: number[] = [], disposed = false;
+  let proc: InputProcess | null = null, watching = false, small = false, reach = 80, restart: unknown = null, crashes: number[] = [], disposed = false;
 
-  const wanted = () => !disposed && (watching || set !== null);
+  const wanted = () => !disposed && (watching || small);
   const say = (s: string) => { try { proc?.stdin.write(s + "\n"); } catch { /* tiến trình đã thoát */ } };
-  const curLine = () => `cur ${set ?? 0}`;
+  const curLine = () => (small ? "cur 1" : "cur 0");
 
   function launch(): void {
     restart = null;
@@ -95,10 +93,13 @@ export function createSymbiInput(o: InputOptions): SymbiInput {
     p.stderr.on("data", () => { /* im lặng */ });
     p.stdin.on("error", () => { /* tiến trình đã thoát */ });
     p.on("error", (e) => end(`lỗi tiến trình: ${e.message}`));
-    p.on("exit", (code) => { if (code === 0 && set === null) dirty = false; else recover(); end(`tiến trình thoát (mã ${code ?? "?"})`); });
+    p.on("exit", (code) => {
+      // ta tắt nó và nó thoát êm: nó đã tự trả. Đang có tiến trình mới thì con trỏ là việc của tiến trình đó
+      if (code === 0 && (proc !== p || !small)) { if (!proc || proc === p) { if (dirty) o.onSignal({ kind: "cursors", on: false }); dirty = false; } } else recover();
+      end(`tiến trình thoát (mã ${code ?? "?"})`); });
     if (reach !== 80) say(`pad ${reach}`);
     if (watching) say("watch 1");
-    if (set !== null) { dirty = true; say(curLine()); if (close) say("near 1"); }
+    if (small) { dirty = true; say(curLine()); }
   }
   function died(): void {
     const t = now();
@@ -119,15 +120,14 @@ export function createSymbiInput(o: InputOptions): SymbiInput {
   return {
     watch(on) { if (on === watching) return; watching = on; if (proc && wanted()) say(on ? "watch 1" : "watch 0"); sync(); },
     pad(px) { const n = Math.max(80, Math.min(200, Math.round(px))); if (n === reach) return; reach = n; if (proc) say(`pad ${n}`); },
-    cursors(c) {
-      if (c === set) return;
-      set = c;
-      if (proc && wanted()) { if (set !== null) dirty = true; say(curLine()); if (set !== null && close) say("near 1"); }
-      else if (!proc && set === null) recover();
+    cursors(on) {
+      if (on === small) return;
+      small = on;
+      if (proc && wanted()) { if (small) dirty = true; say(curLine()); }
+      else if (!proc && !small) recover();
       sync();
     },
-    near(on) { if (on === close) return; close = on; if (proc && set !== null) say(on ? "near 1" : "near 0"); },
-    reapply() { if (proc && set !== null) say(curLine()); },
+    reapply(retry = false) { if (!small) return; if (proc) say(curLine()); else if (retry) sync(); },
     dispose() { disposed = true; if (!proc) recover(); stop(); },
     running: () => proc !== null,
   };

@@ -1,5 +1,5 @@
 // E2E 14: thú cưng theo chuột trong app thật. Vị trí chuột được giả lập trong main (không đụng chuột thật của người đang dùng máy):
-// cửa sổ phủ mở/đóng theo công tắc, bám theo chuột, nhịp khung đều theo tần số quét, cửa sổ và hình cùng một chỗ, ẩn con trỏ thì còn một phần ba, nghỉ thì gần như không tốn CPU, vào menu Start (giả lập tin của tiến trình phụ) thì né đi và trả con trỏ, máy đuối thì tự hạ chất lượng, đổi nhân vật và cỡ tại chỗ, trang Cài đặt.
+// cửa sổ phủ mở/đóng theo công tắc, bám theo chuột, nhịp khung đều theo tần số quét, cửa sổ và hình cùng một chỗ, thu nhỏ con trỏ thì chỉ con trỏ đổi còn thú cưng giữ cỡ, nghỉ thì gần như không tốn CPU, vào menu Start (giả lập tin của tiến trình phụ) thì né đi mà con trỏ vẫn nhỏ, máy đuối thì tự hạ chất lượng, đổi nhân vật và cỡ tại chỗ, trang Cài đặt.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Cdp, getJson } from "../lib/cdp.mjs";
@@ -17,10 +17,11 @@ await S.run(async () => {
   const tg = (await getJson(inspect, "/json/list")).find((t) => t.webSocketDebuggerUrl);
   const m = S.track(await Cdp.connect(tg.webSocketDebuggerUrl, { label: "main" }));
   await m.send("Runtime.enable");
+  // cú bấm, cuộn, hình con trỏ thật của người đang dùng máy không lọt vào app: chỉ nhận tin tiến trình phụ báo về chính nó; tin giả đưa qua __feed
   await m.eval(`(()=>{ const e = process.mainModule.require('electron'); globalThis.__e = e; const b = e.screen.getPrimaryDisplay().bounds;
     globalThis.__p = { x: Math.round(b.width/2), y: Math.round(b.height/2) }; globalThis.__path = null;
     e.screen.getCursorScreenPoint = () => { if (__path) { const t = (performance.now()-__path.t0)/1000; return { x: Math.round(b.width/2 + Math.sin(t*__path.w)*__path.r), y: Math.round(b.height/2 + Math.sin(2*t*__path.w)*__path.r*0.35) }; } return __p; };
-    const cp = process.mainModule.require('node:child_process'), spawn = cp.spawn; cp.spawn = (...a) => { const p = spawn(...a); if (JSON.stringify(a).includes('symbi-input')) globalThis.__mouse = p; return p; };
+    const cp = process.mainModule.require('node:child_process'), spawn = cp.spawn; cp.spawn = (...a) => { const p = spawn(...a); if (JSON.stringify(a).includes('symbi-input')) { const on = p.stdout.on.bind(p.stdout); p.stdout.on = (ev, fn) => { if (ev !== 'data') return on(ev, fn); globalThis.__feed = fn; return on(ev, (d) => { const own = String(d).split('\\n').filter((x) => /^(K |E|R\\s*$)/.test(x)); if (own.length) fn(own.join('\\n') + '\\n'); }); }; } return p; };
     globalThis.__pet = () => e.BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('symbi-overlay')); return true; })()`);
   const pet = async () => JSON.parse(await m.eval("JSON.stringify(__pet() ? { b: __pet().getBounds(), v: __pet().isVisible(), o: __pet().getOpacity() } : null)"));
   const set = (patch) => S.c.eval(`window.island.invoke("settings:set", { features: { symbi: ${JSON.stringify(patch)} } }).then(() => true)`);
@@ -43,8 +44,10 @@ await S.run(async () => {
   // màn hình chậm hơn 60 Hz thì chỉ đòi được đúng nhịp của nó
   const hz = Number(await m.eval("__e.screen.getPrimaryDisplay().displayFrequency")) || 60, least = Math.min(58, hz * 0.96), slowest = Math.max(20, 1200 / hz);
   /** rê chuột theo quỹ đạo, đo ba giây: số khung, độ đều, khoảng cách tới con trỏ. Ba giây đầu để con vật để ý rồi mới nhấc chân (mèo có lúc ngồi nhìn theo, Umbra rình một nhịp); quá đó mà chưa theo kịp là hỏng */
-  const ride = async (label, w, r, reach) => {
+  const ride = async (label, w, r, reach, patience = 0) => {
     await m.eval(`__path = { t0: performance.now(), w: ${w}, r: ${r} }; true`); await sleep(3000);
+    // cứ chừng chín lần thì một lần mèo ngồi nhìn theo quá ba giây mới nhấc chân: đợi nó đi rồi mới đo
+    for (let i = 0; i < patience; i++) { await o.eval("__acts.length = 0, true"); await sleep(1000); if (JSON.parse(await o.eval("JSON.stringify(__acts)")).every((x) => x !== "idle")) break; }
     await o.eval("__t.length = __far.length = 0, true"); const from = performance.now();
     const used = await cpu(3000), { t, far, f } = JSON.parse(await o.eval("JSON.stringify({ t: __t, far: __far, f: __f })")), fps = (t.length * 1000) / (performance.now() - from), gaps = t.slice(1).map((v, i) => v - t[i]), p95 = q(gaps, 0.95);
     S.info(label, `${fps.toFixed(0)} khung/s trên màn hình ${hz} Hz, p50 ${q(gaps, 0.5).toFixed(1)} p95 ${p95.toFixed(1)} max ${Math.max(...gaps).toFixed(0)} ms, cách con trỏ p95 ${q(far, 0.95).toFixed(0)}px, CPU ${used.toFixed(0)}% một lõi (nền ${base.toFixed(0)}%; ${split}), act ${f.act}, mức ${JSON.stringify(f.q)}`);
@@ -54,12 +57,12 @@ await S.run(async () => {
   for (const kind of ["venom", "cat", "dog"]) {
     await set({ kind }); await sleep(400);
     for (const [name, w, r, reach] of [["đi", 1.2, 160, 110], ["chạy", 3.2, 420, 200]]) {
-      await ride(`${kind} ${name}`, w, r, reach);
+      await ride(`${kind} ${name}`, w, r, reach, kind === "cat" ? 8 : 0);
       await shot(`${kind}-${name}`);
     }
     await m.eval("__path = null, true"); await sleep(1200); await shot(`${kind}-đứng`);
   }
-  // cú bấm, cuộn thật của người đang dùng máy vẫn lọt vào app: thử lại vài lần, chỉ cần có một lúc yên
+  // thú cưng có thể đang tự làm trò: thử lại vài lần, chỉ cần có một lúc yên
   let calm = false; for (let i = 0; i < 6 && !calm; i++) { const still = await pet(); await sleep(600); calm = JSON.stringify((await pet()).b) === JSON.stringify(still.b); }
   S.ok("chuột đứng yên: cửa sổ đứng yên", calm);
   const spot = await pet(), last = JSON.parse(await o.eval("JSON.stringify(__f)")); S.ok("cửa sổ nằm đúng chỗ của khung vừa vẽ", spot.b.x === last.wx && spot.b.y === last.wy, `${spot.b.x},${spot.b.y} và ${last.wx},${last.wy}`);
@@ -69,7 +72,7 @@ await S.run(async () => {
   await sleep(10_500); for (let i = 0; i < 30 && (await o.eval("__f.act")) !== "sleep"; i++) await sleep(1000);
   await sleep(1000);
   const slept = JSON.parse(await o.eval("JSON.stringify(__f)"));
-  // lúc mới ngủ tiến trình chính còn một đợt việc chừng 8 giây, và chuột thật của người dùng có thể đánh thức: chỉ tính khoảng ngủ trọn, tối đa 12 khoảng
+  // lúc mới ngủ tiến trình chính còn một đợt việc chừng 8 giây: chỉ tính khoảng ngủ trọn, tối đa 12 khoảng
   const more = []; let frames = 0, woken = 0;
   for (let i = 0; i < 12 && !(more.length && Math.min(...more) - base < 9); i++) { await o.eval("__acts.length = 0, true"); const v = await cpu(4000), a = JSON.parse(await o.eval("JSON.stringify(__acts)")); if (a.every((x) => x === "sleep")) { more.push(v); frames = a.length; } else woken++; }
   const rest = more.length ? Math.min(...more) : 999;
@@ -78,21 +81,21 @@ await S.run(async () => {
   S.ok("ngủ: gần như không tốn thêm CPU", rest - base < 9, `${(rest - base).toFixed(1)}%`);
   await m.eval("__p = { x: __p.x + 120, y: __p.y }, true"); await sleep(250);
   S.ok("chuột động đậy: tỉnh dậy ngay", (await o.eval("__f.act")) !== "sleep", await o.eval("__f.act"));
-  // ẩn con trỏ: hình mũi tên của Windows đổi thành chấm mờ, tắt là trả lại đúng hình cũ (chỉ đổi hình, không đụng vị trí chuột)
-  const arrow0 = arrowHash();
-  await set({ hideCursor: true }); await sleep(2500); const arrow1 = arrowHash(); S.ok("ẩn con trỏ: mũi tên của Windows được thay", arrow0 !== "" && arrow1 !== arrow0, `${arrow0} → ${arrow1}`);
-  const solo = await pet(), tiny = await o.eval("__f.scale"), dots = await inked(); S.ok("ẩn con trỏ: thú cưng còn một phần ba, cửa sổ nhỏ theo", Math.abs(tiny - 1 / 3) < 1e-6 && solo.b.width >= 100 && solo.b.width <= 112 && dots > 150, `cỡ ${tiny.toFixed(3)}, cửa sổ ${solo.b.width}px, ${dots} điểm`); await shot("ẩn-con-trỏ");
-  await ride("ẩn con trỏ, chạy", 3.2, 420, 180); await m.eval("__path = null, true"); await sleep(800);
+  // thu nhỏ con trỏ: hình mũi tên của Windows đổi thành bản nhỏ, tắt là trả lại đúng hình cũ (chỉ đổi hình, không đụng vị trí chuột)
+  const arrow0 = arrowHash(), plain = await pet(), before = await inked();
+  await set({ hideCursor: true }); await sleep(2500); const arrow1 = arrowHash(); S.ok("thu nhỏ con trỏ: mũi tên của Windows được thay", arrow0 !== "" && arrow1 !== arrow0, `${arrow0} → ${arrow1}`);
+  const same = await pet(), full = await o.eval("__f.scale"), dots = await inked(); S.ok("thu nhỏ con trỏ: thú cưng và cửa sổ giữ nguyên cỡ", full === 1 && same.v && same.b.width === plain.b.width && dots > before * 0.5, `cỡ ${full}, cửa sổ ${plain.b.width} → ${same.b.width}px, ${before} → ${dots} điểm`); await shot("thu-nhỏ-con-trỏ");
+  await ride("con trỏ nhỏ, chạy", 3.2, 420, 200); await m.eval("__path = null, true"); await sleep(800);
   // con trỏ vào menu Start: giả lập đúng dòng tin mà tiến trình phụ in ra, không mở menu thật của người đang dùng máy
-  const start = (on) => m.eval(`__mouse.stdout.emit("data", "A ${on ? 1 : 0}\\n"), true`);
+  const start = (on) => m.eval(`__feed("A ${on ? 1 : 0}\\n"), true`);
   await o.eval("__t.length = 0, true"); await start(true); await sleep(400);
   const hid = JSON.parse(await o.eval("JSON.stringify(__f)")), left = await inked(), back = arrowHash();
-  S.ok("vào menu Start: thú cưng tan hẳn, con trỏ Windows trở lại dù đang ẩn con trỏ", hid.life === 0 && left === 0 && back === arrow0, `độ hiện ${hid.life}, ${left} điểm, ${back}`);
+  S.ok("vào menu Start: thú cưng tan hẳn, con trỏ vẫn nhỏ", hid.life === 0 && left === 0 && back === arrow1, `độ hiện ${hid.life}, ${left} điểm, ${back}`);
   await o.eval("__t.length = 0, true"); await m.eval("__p = { x: __p.x + 300, y: __p.y - 200 }, true"); await sleep(2500); S.ok("ở trong menu Start: không vẽ khung nào", (await o.eval("__t.length")) === 0, String(await o.eval("__t.length")));
   await o.eval("__far.length = 0, true"); await start(false); await sleep(600);
-  const seenAgain = JSON.parse(await o.eval("JSON.stringify({ f: __f, far: Math.max(...__far) })")); S.ok("ra khỏi menu Start: hiện lại ngay cạnh con trỏ, con trỏ lại ẩn", seenAgain.f.life === 1 && seenAgain.far < 60 && arrowHash() !== arrow0, `độ hiện ${seenAgain.f.life}, xa nhất ${seenAgain.far.toFixed(0)}px`);
-  await set({ hideCursor: false }); await sleep(1500); S.ok("tắt ẩn con trỏ: trả lại đúng mũi tên cũ", arrowHash() === arrow0);
-  await set({ hideCursor: true }); await sleep(1500); S.ok("bật lại vẫn ẩn", arrowHash() !== arrow0);
+  const seenAgain = JSON.parse(await o.eval("JSON.stringify({ f: __f, far: Math.max(...__far) })")); S.ok("ra khỏi menu Start: hiện lại ngay cạnh con trỏ, con trỏ vẫn nhỏ", seenAgain.f.life === 1 && seenAgain.far < 90 && arrowHash() === arrow1, `độ hiện ${seenAgain.f.life}, xa nhất ${seenAgain.far.toFixed(0)}px`);
+  await set({ hideCursor: false }); await sleep(1500); S.ok("tắt thu nhỏ: trả lại đúng mũi tên cũ", arrowHash() === arrow0);
+  await set({ hideCursor: true }); await sleep(1500); S.ok("bật lại: con trỏ nhỏ đúng như lần trước", arrowHash() === arrow1);
   // ép trang vẽ chậm đi nhiều lần: bộ tự hạ phải bớt chất lượng mà thú cưng vẫn chạy
   await set({ hideCursor: false, kind: "venom" }); await sleep(1500); await m.eval("__path = { t0: performance.now(), w: 3.2, r: 420 }, true"); await sleep(1000); const easy = await o.eval("__f.level");
   await o.send("Emulation.setCPUThrottlingRate", { rate: 12 }); await sleep(5000); const hard = JSON.parse(await o.eval("JSON.stringify(__f)")); await o.eval("__t.length = 0, true"); await sleep(2000); const hung = await o.eval("__t.length / 2"); await o.send("Emulation.setCPUThrottlingRate", { rate: 1 });
@@ -125,8 +128,8 @@ await S.run(async () => {
     await S.shot(`s14-cai-dat-${n}.png`, st);
     await st.eval(`${stage}.closest(".pet-stage").scrollIntoView({ block: "start" }), true`); await sleep(200); await S.shot(`s14-cai-dat-${n}-duoi.png`, st);
   }
-  // thoát app lúc đang ẩn con trỏ: con trỏ cũ trở lại
+  // thoát app lúc đang thu nhỏ con trỏ: con trỏ cũ trở lại
   await set({ pet: true, hideCursor: true }); let gone = arrow0; for (let i = 0; i < 12 && gone === arrow0; i++) { await sleep(500); gone = arrowHash(); }
   await S.app.close(); let last2 = gone; for (let i = 0; i < 12 && last2 !== arrow0; i++) { await sleep(400); last2 = arrowHash(); }
-  S.ok("thoát app khi đang ẩn: con trỏ cũ trở lại", gone !== arrow0 && last2 === arrow0, `${gone} → ${last2}`); if (last2 !== arrow0) restoreCursors();
+  S.ok("thoát app khi đang thu nhỏ: con trỏ cũ trở lại", gone !== arrow0 && last2 === arrow0, `${gone} → ${last2}`); if (last2 !== arrow0) restoreCursors();
 });

@@ -48,15 +48,16 @@ describe("theo kịp con trỏ", () => {
 
 describe("ba tính nết khác hẳn nhau", () => {
   const P = Object.fromEntries(SYMBI_KINDS.map((k) => [k, probe(createSymbiBrain, k)])) as Record<SymbiKind, Record<string, number>>;
-  it("phản ứng: chó gần như ngay, mèo ngó rồi mới đi, Umbra quan sát lâu nhất", () => { expect(P.dog.phanUng!).toBeLessThan(0.13); expect(P.cat.phanUng!).toBeGreaterThan(P.dog.phanUng! + 0.12); expect(P.venom.phanUng!).toBeGreaterThan(P.cat.phanUng! + 0.04); });
+  it("phản ứng: chó và mèo đi gần như ngay, chó nhanh hơn một chút, Umbra quan sát lâu nhất", () => { expect(P.dog.phanUng!).toBeLessThan(0.13); expect(P.cat.phanUng!).toBeLessThan(0.13); expect(P.cat.phanUng!).toBeGreaterThan(P.dog.phanUng!); expect(P.venom.phanUng!).toBeGreaterThan(P.cat.phanUng! + 0.15); }); // mèo trước đây ngó chừng 0,2 giây rồi mới đi: chủ dự án muốn nó bám chuột tức thì
   it("mèo và Umbra đã để ý rõ trước khi thân nhấc đi", () => { expect(P.cat.heedKhiDi!).toBeGreaterThan(0.8); expect(P.venom.heedKhiDi!).toBeGreaterThan(0.8); });
-  it("chó chạy lố rồi quay lại; mèo và Umbra dừng đúng chỗ", () => { expect(P.dog.chayLo!).toBeGreaterThan(40); expect(P.dog.chayLo!).toBeLessThan(120); expect(P.cat.chayLo!).toBeLessThan(6); expect(P.venom.chayLo!).toBeLessThan(6); });
-  it("Umbra lao một mạch: nhanh nhất và mất ít thời gian đi nhất", () => { expect(P.venom.tocDoDinh!).toBeGreaterThan(P.dog.tocDoDinh! * 1.15); expect(P.venom.toiNoi! - P.venom.phanUng!).toBeLessThan((P.cat.toiNoi! - P.cat.phanUng!) * 0.65); });
-  it("con trỏ chỉ nhích gần đó: mèo có lúc chỉ nhìn theo, chó không bao giờ", () => { expect(P.cat.chiNhin!).toBeGreaterThan(0.25); expect(P.cat.chiNhin!).toBeLessThan(0.75); expect(P.dog.chiNhin!).toBe(0); });
+  it("cả ba dừng đúng chỗ, chó hăng thì trượt thêm một bước", () => { expect(P.dog.chayLo!).toBeLessThan(15); // trước đây chó cố ý lố 40–120 px, nhìn như trượt chân
+    expect(P.cat.chayLo!).toBeLessThan(6); expect(P.venom.chayLo!).toBeLessThan(6); });
+  it("Umbra lao một mạch: nhanh nhất", () => { for (const k of ["cat", "dog"] as const) expect(P.venom.tocDoDinh!, k).toBeGreaterThan(P[k].tocDoDinh! * 1.05); }); // mèo và chó nay cũng chạy hết sức nên khoảng cách ngắn lại, thời gian tới nơi ngang nhau
+  it("con trỏ dời đi là đi theo, không con nào ngồi ì nhìn", () => { for (const k of SYMBI_KINDS) expect(P[k].chiNhin!, k).toBe(0); });
   it("rê đều: Umbra trườn từng nhịp dồn rồi chùng, hai con có chân đi đều", () => { expect(P.venom.nhipTruon!).toBeGreaterThan(0.12); expect(P.cat.nhipTruon!).toBeLessThan(0.05); expect(P.dog.nhipTruon!).toBeLessThan(0.05); });
-  it("mèo đi vòng cung tới con trỏ, chó và Umbra đi thẳng", () => {
+  it("cả ba đi thẳng tới con trỏ, không vòng vèo", () => {
     const bow = (k: SymbiKind) => { let most = 0; for (let s = 1; s < 9; s++) { const r = trip(createSymbiBrain, k, { name: "", sec: 8, at: (t) => [600 + 260 * Math.min(1, t / 0.2), 500] }, 60, s * 77), a = r[0]!, z = r.at(-1)!; most = Math.max(most, ...r.map((p) => Math.abs((p.x - a.x) * (z.y - a.y) - (p.y - a.y) * (z.x - a.x)) / (Math.hypot(z.x - a.x, z.y - a.y) || 1))); } return most; };
-    expect(bow("cat")).toBeGreaterThan(12); expect(bow("dog")).toBeLessThan(4); expect(bow("venom")).toBeLessThan(4);
+    expect(bow("cat")).toBeLessThan(4); expect(bow("dog")).toBeLessThan(4); expect(bow("venom")).toBeLessThan(4);
   });
   it("bị chọc: mèo giận lâu và bỏ ra xa, chó quên ngay", () => {
     const sulk = (k: SymbiKind) => { const b = at(k); run(b, 2); const d0 = reach(b.frame); poke(b, 14); let far = 0, sec = 0; run(b, 14, (f) => { far = Math.max(far, reach(f)); if (f.huff > 0.1) sec += 1 / 60; }); return { more: far - d0, sec }; };
@@ -85,25 +86,18 @@ describe("thân có sức chân", () => {
     const turn = (v: number): Trip => ({ name: "", sec: 3.2, at: (t) => [700 + (t < 0.8 ? v * t : 0.8 * v - v * (t - 0.8)), 500] }), low = (v: number) => { const r = trip(createSymbiBrain, kind, turn(v), 60, 13), go = r.findIndex((p) => p.v > v * 0.8); return Math.min(...r.slice(go, 130).map((p) => p.v)); };
     expect(low(900)).toBeGreaterThan(110); expect(low(110)).toBeLessThan(60);
   });
-  it.each(SYMBI_KINDS)("%s: chạy lố cũng không văng khỏi màn hình", (kind) => { for (const [x, y] of [[1915, 500], [4, 500], [900, 1076], [900, 3], [1915, 1076]] as const) { const b = at(kind); run(b, 1); for (let i = 1; i <= 12; i++) { b.pointer(900 + ((x - 900) * i) / 12, 500 + ((y - 500) * i) / 12, 2000 + i * 16); b.step(1 / 60); } run(b, 2, (f) => { expect(f.x).toBeGreaterThanOrEqual(29); expect(f.x).toBeLessThanOrEqual(1891); expect(f.y).toBeGreaterThanOrEqual(59); expect(f.y).toBeLessThanOrEqual(1051); }); } });
+  it.each(SYMBI_KINDS)("%s: chạy lố cũng không văng khỏi màn hình", (kind) => { for (const [x, y] of [[1915, 500], [4, 500], [900, 1076], [900, 3], [1915, 1076]] as const) { const b = at(kind); run(b, 1); for (let i = 1; i <= 12; i++) { b.pointer(900 + ((x - 900) * i) / 12, 500 + ((y - 500) * i) / 12, 2000 + i * 16); b.step(1 / 60); } run(b, 2, (f) => { expect(f.x).toBeGreaterThanOrEqual(29); expect(f.x).toBeLessThanOrEqual(1891); expect(f.y).toBeGreaterThanOrEqual(kind === "venom" ? 59 : 45); /* mèo và chó đứng sát mép trên hơn để với tới điểm bấm mà khỏi nhảy cao; 45 px là vừa đủ chỗ cho tai */ expect(f.y).toBeLessThanOrEqual(1051); }); } });
   it.each(SYMBI_KINDS)("%s: 30, 60, 144 khung/giây ra gần như một đường", (kind) => {
     for (const t of TRIPS) { const a = trip(createSymbiBrain, kind, t, 60), b = trip(createSymbiBrain, kind, t, 30), c = trip(createSymbiBrain, kind, t, 240); let off = 0; for (let i = 1; i < b.length; i++) { const p = a[2 * i + 1]!, q = b[i]!, z = c[8 * i + 7]!; off = Math.max(off, Math.hypot(p.x - q.x, p.y - q.y), Math.hypot(p.x - z.x, p.y - z.y)); } expect(off, t.name).toBeLessThan(t.name === "lượn s14" ? 60 : 30); }
   });
   it("khung trễ 0,25 giây: không nổ, không văng", () => { for (const kind of SYMBI_KINDS) { const b = at(kind); for (let i = 0; i < 80; i++) { b.pointer(900 + Math.sin(i) * 700, 500 + Math.cos(i * 1.3) * 300, i * 250); const f = b.step(0.25); expect(Number.isFinite(f.x + f.y + f.vx + f.vy)).toBe(true); expect(Math.hypot(f.vx, f.vy)).toBeLessThan(4000); } run(b, 8); expect(reach(b.frame)).toBeLessThan(240); } });
 });
 
-describe("đứng thay con trỏ thì không lười", () => {
-  it.each(SYMBI_KINDS)("%s: giấu con trỏ thì đi ngay, bám sát, không chỉ ngồi nhìn", (kind) => {
-    const over = { solo: true }; for (let s = 1; s < 8; s++) {
-      const r = trip(createSymbiBrain, kind, TRIPS[1]!, 60, s * 31, over); expect(r.findIndex((p) => p.v > 20) / 60).toBeLessThan(0.17); expect(Math.hypot(r[60]!.x - r[60]!.cx, r[60]!.y + BRAIN.feet - r[60]!.cy)).toBeLessThan(66);
-      const far = trip(createSymbiBrain, kind, TRIPS[5]!, 60, s, over); expect(Math.max(...far.slice(30).map((p) => Math.hypot(p.x - p.cx, p.y - p.cy)))).toBeLessThan(150);
-    }
-  });
+describe("trở lại cạnh con trỏ", () => {
   it("vắng mặt rồi trở lại: đứng ngay cạnh con trỏ ở chỗ mới, quên việc cũ, không giật mình", () => {
     for (const kind of SYMBI_KINDS) { const b = at(kind); run(b, 2); b.pointer(1500, 200, 0); run(b, 0.2); b.button("left", true); b.button("right", true); b.wheel(4); b.alive(false, true); run(b, 0.15); expect(b.frame.life).toBe(0); b.land(300, 700); b.alive(true, true); const x0 = b.frame.x, y0 = b.frame.y; run(b, 1, (f) => { expect(["idle", "move"], kind).toContain(f.act); expect(Math.hypot(f.x - x0, f.y - y0), kind).toBeLessThan(20); expect(reach(f)).toBeLessThan(90); expect(f.hits).toEqual([]); }); expect(b.frame.life).toBe(1); }
   });
-  it("trở lại ở góc màn hình (nút Start): hiện ra ngay trong màn hình", () => { for (const solo of [false, true]) { const b = at("cat", { solo }); b.land(6, 1070); b.alive(true, true); run(b, 0.5, (f) => { expect(f.x).toBeGreaterThan(25); expect(f.y).toBeLessThan(1055); expect(reach(f)).toBeLessThan(90); }); } });
-  it("bấm dồn cũng không bỏ đi xa khỏi chỗ con trỏ", () => { const b = at("cat", { solo: true }); run(b, 1); poke(b, 14); run(b, 5, (f) => expect(reach(f)).toBeLessThan(66)); });
+  it("trở lại ở góc màn hình (nút Start): hiện ra ngay trong màn hình", () => { { const b = at("cat"); b.land(6, 1070); b.alive(true, true); run(b, 0.5, (f) => { expect(f.x).toBeGreaterThan(25); expect(f.y).toBeLessThan(1055); expect(reach(f)).toBeLessThan(90); }); } });
 });
 
 describe("bị bấm, giữ, lắc", () => {
@@ -155,7 +149,7 @@ describe("chủ đang làm việc thì nép lại", () => {
 
 describe("ngẫu nhiên nhiều nghìn sự kiện: các luật luôn đúng", () => {
   it.each(SYMBI_KINDS.flatMap((k) => [1, 2, 3].map((s) => [k, s] as const)))("%s, hạt giống %d", (kind, seed) => {
-    const r = seeded(seed * 7919), solo = seed === 3, b = at(kind, { sleepSec: 10, solo, rand: seeded(seed + 40) }); let x = 900, y = 500, t = 0, down = false, shape = "arrow", menu = 0, calm = false;
+    const r = seeded(seed * 7919), b = at(kind, { sleepSec: 10, rand: seeded(seed + 40) }); let x = 900, y = 500, t = 0, down = false, shape = "arrow", menu = 0, calm = false;
     let act: SymbiAct = "idle", whim: SymbiWhim | null = null, last: SymbiWhim | null = null, huff = 0, sore = 99, events = 0, slid = 0; const seen = new Set<string>(), was = { heed: 0, huff: 0, glee: 0, quiet: 0, small: 0, curl: 0, charge: 0, energy: 1, bond: 0.3, wary: 0 };
     const bad = (why: string) => { throw new Error(`${kind}/${seed} giây ${(t / 1000).toFixed(2)}: ${why}`); };
     const frame = () => {
@@ -181,12 +175,21 @@ describe("ngẫu nhiên nhiều nghìn sự kiện: các luật luôn đúng", (
       else if (e < 0.7) { for (let k = 0; k < 9; k++) { b.button("middle", true); b.button("middle", false); menu = 0; frame(); frame(); frame(); } }
       else if (e < 0.74) b.wheel((r() - 0.5) * 8); else if (e < 0.76) b.volume();
       else if (e < 0.82) b.shape((shape = (["arrow", "arrow", "text", "hidden", "wait"] as const)[Math.floor(r() * 5)]!) as "arrow");
-      else if (e < 0.83) { calm = !calm; b.options({ scale: 1, sleepSec: 10, mode: "follow", calm, kind, solo }); }
+      else if (e < 0.83) { calm = !calm; b.options({ scale: 1, sleepSec: 10, mode: "follow", calm, kind }); }
       else if (e < 0.9) { if (down) { down = false; b.button("left", false); } if (r() < 0.4) b.shape((shape = "arrow") as "arrow"); for (let k = 60 * (3 + r() * 14); k > 0; k--) frame(); }
       for (let k = 0, n = Math.floor(r() * 20); k < n; k++) frame();
     }
-    expect(events).toBe(2500); for (const a of ["sleep", "wake", "rest", "grip", "charge", "dizzy", "purr", "run", "stalk"]) expect(seen, a).toContain(a);
+    expect(events).toBe(2500); for (const a of ["sleep", "wake", "rest", "grip", "charge", "dizzy", "purr", "run"]) expect(seen, a).toContain(a);
   }, 30_000);
+  // rình là chuyện ngẫu nhiên nên không đòi mỗi hạt giống ở trên đều gặp; ở đây đếm hẳn trong năm phút tay người nhích chuột lặt vặt
+  it.each(SYMBI_KINDS)("%s: chuột nhích lặt vặt năm phút thì rình vồ vài lần, và làm đủ thứ việc khác", (kind) => {
+    for (const seed of [1, 2, 3]) {
+      const r = seeded(seed * 77), b = at(kind, {}, 900, 500, seed), n = new Map<string, number>(); let x = 900, y = 500, t = 0, was: string | null = null;
+      const go = (sec: number) => run(b, sec, (f) => { t += 1 / 60; if (f.whim && f.whim !== was) n.set(f.whim, (n.get(f.whim) ?? 0) + 1); was = f.whim; });
+      while (t < 300) { go(0.3 + r() * 6); if (r() < 0.6) { x += (r() - 0.5) * 24; y += (r() - 0.5) * 16; b.pointer(Math.round(x), Math.round(y), t * 1000); } else for (let k = 0; k < 20; k++) { x += (900 - x) * 0.05 + (r() - 0.5) * 60; b.pointer(Math.round(x), Math.round(y), t * 1000); go(1 / 60); } }
+      expect(n.get("stalk") ?? 0, `hạt ${seed}`).toBeGreaterThan(3); expect(n.size, `hạt ${seed}`).toBeGreaterThan(3);
+    }
+  });
   it("bị ngắt ở bất cứ đâu: thân đi tiếp từ đúng vị trí và vận tốc đang có", () => {
     for (const kind of SYMBI_KINDS) for (const w of SYMBI_WHIMS) for (const cut of [0.2, 0.5, 0.75, 0.95]) {
       const b = at(kind); run(b, 1); b.force(w); run(b, WHIM_SEC[w] * cut); const x = b.frame.x, vx = b.frame.vx, vy = b.frame.vy; b.pointer(700, 640, 9000); const f = b.step(1 / 240);
@@ -205,12 +208,6 @@ describe("nhịp vẽ", () => {
 describe("lỗi tìm được lúc rà soát", () => {
   const brain = (kind: "cat" | "dog" | "venom", scale = 1, more: Partial<Parameters<typeof createSymbiBrain>[0]> = {}) => { let r = 7; const b = createSymbiBrain({ scale, sleepSec: 300, mode: "follow", calm: false, kind, rand: () => (r = (r * 16807) % 2147483647) / 2147483647, ...more }); b.room({ x: 0, y: 0, width: 1920, height: 1080 }); b.pointer(900, 500, 0); return b; };
   const run = (b: ReturnType<typeof brain>, sec: number, each?: (f: SymbiFrame) => void) => { for (let i = 0; i < sec * 60; i++) { const f = b.step(1 / 60); each?.(f); } };
-  it.each(["cat", "dog", "venom"] as const)("%s: giấu con trỏ, vung 400 px rồi dừng thì không lao quá 45 px ở cỡ 1/3, rê chậm không giật", (kind) => {
-    const b = brain(kind, 1 / 3, { solo: true }); run(b, 1); let t = 1000, over = 0; const home = b.frame.x - b.frame.cx;
-    for (let i = 1; i <= 12; i++) { b.pointer(900 + (400 * i) / 12, 500, (t += 16.7)); b.step(1 / 60); }
-    run(b, 1.2, (f) => (over = Math.max(over, f.x - f.cx - Math.max(home, 0)))); expect(over).toBeLessThan(45);
-    let lo = 1e9, hi = 0; for (let i = 0; i < 120; i++) { b.pointer(1300 + i * (50 / 60), 500, (t += 16.7)); const f = b.step(1 / 60); if (i > 60) { lo = Math.min(lo, f.vx); hi = Math.max(hi, f.vx); } } expect(hi - lo).toBeLessThan(40);
-  });
   it.each(["cat", "dog", "venom"] as const)("%s: bấm sát mép trên màn hình thì vỗ ngay", (kind) => {
     for (const scale of [1 / 3, 1, 2]) { const b = brain(kind, scale); b.pointer(900, 5, 100); run(b, 4); b.button("left", true); let at = -1; for (let i = 0; i < 40 && at < 0; i++) if (b.step(1 / 60).hits.length) at = i; expect(at, String(scale)).toBeGreaterThanOrEqual(0); expect(at, String(scale)).toBeLessThan(3); }
   });

@@ -6,15 +6,24 @@
 
 ## [Chưa phát hành]
 
+### Con trỏ thu nhỏ, tiếng thú cưng đáp ngay (2026-12-27)
+
+Âm thanh chưa nghe thử trên loa.
+
+- **Thu nhỏ con trỏ chuột** thay cho công tắc "Ẩn con trỏ chuột": con trỏ Windows còn một phần ba, thú cưng giữ nguyên cỡ và đi cạnh con trỏ như thường. Bản nhỏ làm từ đúng bộ con trỏ bạn đang chọn (màu, hình, con trỏ động), điểm bấm không đổi. Không còn chấm mờ. Vào menu Start hay Tìm kiếm thì con trỏ vẫn nhỏ. Tắt công tắc, tắt thú cưng, thoát app hay app sập đều trả lại con trỏ cũ. Ai đang bật công tắc cũ thì chuyển thẳng sang cách mới.
+- **Tiếng vỗ phát ngay lúc bấm,** không còn đợi chân chạm hay đợi thú cưng chạy tới. Từ lúc app nhận cú bấm tới đỉnh tiếng còn khoảng 5 ms (chưa tính loa); trước đây 95–121 ms khi thú cưng ở gần, 526–552 ms khi ở xa. Vừa rời ô chữ hay rê chuột liên tục lâu rồi bấm cũng không còn mất tiếng. Đổi âm lượng và cuộn chuột cũng có tiếng nhanh hơn.
+
 ### Thú cưng có xương thật, giọng thật và tính nết riêng (2026-12-26)
 
 Kiểm bằng test tự động, bảng khung hình của mọi hành động và app đã build với vị trí chuột giả lập. Âm thanh kiểm bằng phổ và số đo, chưa nghe thử trên loa.
 
-- **Dựng hình có chiều sâu:** mèo và chó được nặn bằng khối 3D nhỏ với cùng một nguồn sáng, nên nhìn từ sau, quay đầu, cuộn tròn đều đúng khối, không còn bộ phận xuyên nhau.
+- **Mèo và chó giữ dáng nhãn dán quen thuộc** (mèo đen phẳng viền ngà); bản nặn khối 3D làm thử đã bỏ vì nhìn nặng nề.
+- **Bấm chuột thì vỗ gọn tại chỗ:** giơ chân lên cạnh đầu rồi đập đúng điểm bấm sau 0,07 giây, thân không vươn dài ra. Vỗ được cả lúc ngồi, đứng, đang chạy, bấm dồn, bấm hai chân; con trỏ sát mép trên màn hình thì nhún lên mà vỗ. Bấm trái hay phải ngay sau khi rê đều trúng.
+- **Mèo và chó bám chuột nhanh và dừng đúng chỗ:** chuột đi là đi ngay (khoảng 0,1 giây), chạy hết sức vẫn hãm vừa tới nơi, đứng sát con trỏ rồi ngồi xuống. Rê thật chậm thì đi đều theo tay, không khựng, không lắc đầu. Đang ngủ mà chuột đi thì khoảng 0,3 giây sau đã đứng dậy chạy theo. Đang rình mà con trỏ bỏ đi thì chạy theo luôn. Nằm nghỉ thì ngồi trước rồi mới nằm (chó xoay một vòng tìm chỗ), tỉnh dậy thì đứng lên vươn vai.
 - **Mèo và chó không còn trượt chân:** bàn chân chống khóa xuống đất (trước đây trượt 10–69 px mỗi bước, nay 0), đi bốn nhịp, kiệu chéo chân, phi có pha bay và lưng gập duỗi, quay đầu bằng cách xoay cả thân.
-- **Mèo mun ánh trăng** và **chó con** vẽ lại từ đầu. Khối nhớt giữ nguyên dáng quen thuộc, nay tên hiển thị là **Umbra** (cài đặt cũ giữ nguyên), miệng nhép theo tiếng.
-- **Lưỡi** của cả ba con mọc từ trong miệng và đè lên môi dưới, trước đây thò ra từ dưới môi.
-- **Tính nết riêng:** mèo để ý rồi mới đi, có lúc chỉ nhìn; chó chạy theo ngay, có khi lố; Umbra dò rồi lao, thân thì quấn quanh con trỏ. Bị bấm dồn thì giận và tránh ra; gõ chữ thì nép lại.
+- **Khối nhớt** giữ nguyên dáng quen thuộc, nay tên hiển thị là **Umbra** (cài đặt cũ giữ nguyên), miệng nhép theo tiếng.
+- **Lưỡi của Umbra** mọc từ trong miệng và đè lên môi dưới, trước đây thò ra từ dưới môi.
+- **Tính nết riêng:** mèo điềm tĩnh, hay chải chuốt, giận dai; chó vui và chóng quên; Umbra dò rồi lao, thân thì quấn quanh con trỏ. Bị bấm dồn thì giận và tránh ra; gõ chữ thì nép lại.
 - **Tiếng mèo và chó là giọng thu thật** (chỉ dùng bản thu CC0 1.0, nguồn ghi ở `THIRD_PARTY_NOTICES.md`; tiếng gừ và gầm gừ là tổng hợp), miệng nhép theo tiếng, tiếng chạm khớp hình. Umbra có tiếng nhiều lớp mới. Lúc rảnh kêu thưa hơn.
 - **Ẩn con trỏ chuột** thì thú cưng thu nhỏ còn một phần ba.
 - **Hết rung khi chạy:** cửa sổ và hình nay luôn đi cùng nhau (lệch lúc chạy từ khoảng 25 px còn 0,6 px). Máy yếu thì tự bớt lớp sáng rồi độ phân giải để giữ nhịp, máy nghẹt không còn làm thú cưng đứng hình.
