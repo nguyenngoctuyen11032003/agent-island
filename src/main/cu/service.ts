@@ -15,7 +15,7 @@ import type { HelperClient } from "./helper";
 import type { PointerPort } from "./pointer";
 import type { CuServer } from "./server";
 
-export interface CuSettingsView { enabled: boolean; level: SessionLevel; hotkey: string; maxActionsPerMin: number }
+export interface CuSettingsView { enabled: boolean; level: SessionLevel; hotkey: string; maxActionsPerMin: number; yieldToUser?: boolean }
 
 /**
  * Cửa sổ của app đang nổi trên màn hình (island + bong bóng) không được hứng cú bấm của trợ lý: trước mỗi điểm nó sắp chạm, `arm` cho cửa sổ
@@ -40,7 +40,7 @@ export interface ServiceDeps {
   clearInterval: typeof clearInterval;
   /** Mở helper (spawn + ready + init); ném khi lỗi. */
   openHelper(): Promise<HelperClient>;
-  makeExecutor(helper: HelperClient, alive: () => boolean, avoid: (x: number, y: number) => void, sent: () => void): CuExecutor;
+  makeExecutor(helper: HelperClient, alive: () => boolean, avoid: (x: number, y: number) => void, sent: () => void, yields: () => boolean): CuExecutor;
   /** Trần ngân sách phiên (bước/ảnh) để báo cho model còn bao nhiêu (D-F9). Không có → không báo. */
   budget?(): BudgetLimits;
   startServer(handle: Guard["handle"], info: Guard["info"]): Promise<CuServer>;
@@ -154,9 +154,12 @@ export function createCuService(d: ServiceDeps): CuService {
       waiting.push(done);
     });
   }
+  const yields = (): boolean => d.settings().yieldToUser !== false;
   /** Trạng thái chạm máy, bỏ qua đà tay ngay sau khi bấm thẻ: neo lại mốc và báo "chưa rõ" để người gác đợi chuột đứng yên rồi mới làm. */
   async function userState(ex: CuExecutor): Promise<UserState> {
     const us = await ex.userState();
+    // Tắt nhường: thao tác của người dùng không tính; desktop bảo mật vẫn dừng như cũ.
+    if (!yields()) return { ...us, user: false, maybe: false };
     if (!us.user || us.secure || us.by !== "move" || d.now() >= handOffUntil) return us;
     await ex.mark();
     return { user: false, secure: false, maybe: true };
@@ -434,7 +437,7 @@ export function createCuService(d: ServiceDeps): CuService {
         d.shield?.arm(x === CURSOR ? null : { x, y });
         if (drawing && x !== CURSOR) d.pointer?.follow({ x, y });
       // Đã gửi xong chuột/phím: trả chuột cho bong bóng ngay, không đợi ổn định và chụp ảnh (người dùng bấm dừng đúng lúc đó).
-      }, () => d.shield?.release());
+      }, () => d.shield?.release(), yields);
       executor = ex; handOffUntil = 0;
       const guard = createGuard({
         session: () => session, executor: { ...ex, userState: () => userState(ex) }, limiter,

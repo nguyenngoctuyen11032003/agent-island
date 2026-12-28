@@ -221,3 +221,7 @@ html[data-motion="reduced"] :is(.ocb, .ocb-card), .stage.rm :is(.ocb, .ocb-card)
   .ocb-dot { background: CanvasText; box-shadow: none; }
   .ocb-stop, .ocb-bar > .ocb-stop, .ocb-bar > .ocb-mic[aria-pressed="true"] { background: ButtonText; color: ButtonFace; }
 }
+
+/* Lời dẫn bước đang làm có thể dài: một dòng, cắt bằng dấu ba chấm, nút dừng không bị đẩy ra ngoài. */
+button.ocb-pill .ocb-head { min-width: 0; }
+button.ocb-pill .ocb-state { display: block; max-width: 280px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

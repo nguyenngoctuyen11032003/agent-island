@@ -127,3 +127,12 @@ export const ORB_CHAT_FADE_MS_REDUCED = 120;
 export function withHotkey(label: string, accelerator: string, isMac = false): string {
   return accelerator ? `${label} (${prettyAccelerator(accelerator, isMac)})` : label;
 }
+
+/**
+ * Bấm nút mic trên bong bóng. Tắt mic là chuyển sang GÕ: bóng phải ở lại, kể cả khi nó tự hiện cạnh Orb (mở trợ lý trong island rồi thu về)
+ * chứ không mở bằng phím tắt; không "nhận" bóng thì Live vừa dừng là Orb thu luôn.
+ */
+export function micStep(o: { open: boolean; live: boolean; mode: OrbChatMode }): { action: "start" | "end"; patch?: { open?: true; mode: OrbChatMode }; releaseKeyboard: boolean } {
+  if (o.live) return { action: "end", patch: { open: true, mode: "text" }, releaseKeyboard: false };
+  return o.open ? { action: "start", patch: { mode: "live" }, releaseKeyboard: o.mode === "text" } : { action: "start", releaseKeyboard: false };
+}

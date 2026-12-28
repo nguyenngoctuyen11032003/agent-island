@@ -68,7 +68,7 @@ function DroppedNote({ type, reason }: { type: string; reason: string }) {
 function ActionCard({ a, lang, onDecide }: { a: ChatAction; lang: Lang; onDecide(d: "confirm" | "dismiss"): void }) {
   const t = useT();
   const icon = a.state === "done" ? "check" : a.state === "dismissed" ? "x" : a.state === "failed" ? "warn" : "bell";
-  const status = a.state === "pending" ? t(a.needsEnable ? "assistant.needsEnable" : "assistant.pending") : a.state === "done" ? a.note || t("assistant.done") : a.state === "dismissed" ? t("assistant.dismissed") : a.note || t("assistant.failed");
+  const status = a.state === "pending" ? t(a.needsEnable ? (a.action.type === "computer" ? "assistant.needsEnableCu" : "assistant.needsEnable") : "assistant.pending") : a.state === "done" ? a.note || t("assistant.done") : a.state === "dismissed" ? t("assistant.dismissed") : a.note || t("assistant.failed");
   return (
     <div className={`action-card aix-card ${a.state}`} role="group" aria-label={t("assistant.proposed")}>
       <div className="aix-card-top">

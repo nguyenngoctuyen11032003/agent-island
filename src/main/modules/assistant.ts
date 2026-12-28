@@ -3,7 +3,7 @@ import { seal } from "../secure/electron-seal";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { extractActions } from "../../core/actions";
-import { computerTaskReady, workTaskReady } from "../app/computer-task";
+import { computerTaskOff, computerTaskReady, workTaskReady } from "../app/computer-task";
 import { taskContext, type TaskState } from "../../core/task-talk";
 import type { MessageUsage, ProviderId, StreamEvent } from "../../core/provider-types";
 import { ProviderError } from "../providers/errors";
@@ -106,7 +106,7 @@ export function turnPrefix(o: { mode: ChatMode; task?: TaskState | null; interru
 }
 
 /** Lời nhắc hệ thống cho khung Chat: trò chuyện tự nhiên + đề xuất hành động (người dùng luôn phải xác nhận). */
-export function chatSystemPrompt(o: { web?: boolean; mode: ChatMode; projects: string[]; computer?: boolean; work?: boolean; /** Chế độ làm việc đang TẮT: khối work chỉ hiện thẻ "Bật & làm", chưa chạy. */ workOff?: boolean; /** "Tự làm khi được giao" đang TẮT: mọi khối đều chờ người dùng bấm. */ askFirst?: boolean; /** Nhà cung cấp trả lời lượt này (việc work/computer chạy bằng đúng nhà cung cấp đó). */ provider?: ProviderId }): string {
+export function chatSystemPrompt(o: { web?: boolean; mode: ChatMode; projects: string[]; computer?: boolean; /** Điều khiển máy đang TẮT: khối computer chỉ hiện thẻ bật, chưa chạy. */ computerOff?: boolean; work?: boolean; /** Chế độ làm việc đang TẮT: khối work chỉ hiện thẻ "Bật & làm", chưa chạy. */ workOff?: boolean; /** "Tự làm khi được giao" đang TẮT: mọi khối đều chờ người dùng bấm. */ askFirst?: boolean; /** Nhà cung cấp trả lời lượt này (việc work/computer chạy bằng đúng nhà cung cấp đó). */ provider?: ProviderId }): string {
   // Giờ hiện tại đi kèm TỪNG lượt (liveClock): lời nhắc hệ thống không đổi giữa các lượt nên tiến trình CLI giữ sống dùng lại được.
   const voice = o.mode === "voice";
   return [
@@ -139,13 +139,20 @@ export function chatSystemPrompt(o: { web?: boolean; mode: ChatMode; projects: s
     "- device {what, do, value?}: điều khiển máy NGAY, không cần chuột. what \"media\" với do play|pause|next|prev (nhạc/video đang phát: dừng, phát tiếp, bài sau, bài trước); what \"volume\"|\"brightness\" với do up|down|set, value 0–100 (với up/down là bước đổi); what \"sound\"|\"mic\" với do mute|unmute. Dùng cho \"dừng nhạc\", \"nhạc to quá\", \"màn hình chói\"; không dùng `computer` cho các việc này. Mở một bài mới thì dùng play.",
     ...(o.work ? [
       "- work {task, project?}: LÀM THẬT như Claude Code/Codex trên máy người dùng: tìm/đọc/tạo/sửa/sắp xếp tệp và thư mục (văn bản, Word, Excel, PDF, ảnh, mã…), chạy lệnh và script, cài công cụ, tra web và nghiên cứu nhiều nguồn, viết/sửa/chạy/kiểm thử mã, phân tích dữ liệu, tóm tắt tài liệu trên máy, tự động hóa. Dùng cho MỌI việc cần làm thật hoặc cần thông tin mới/thời sự (tin tức, giá cả, thời tiết, tỉ giá, tài liệu mới) mà bạn không chắc từ kiến thức sẵn có.",
-      "  `task` phải TỰ ĐỦ Ý vì người làm không đọc được cuộc trò chuyện này: mục tiêu, dữ kiện đã biết, tên/đường dẫn tệp người dùng đã nói, kết quả mong muốn (lưu ở đâu, định dạng gì), ngôn ngữ báo cáo. `project` = TÊN một dự án đã biết bên dưới khi việc thuộc dự án đó (không phải đường dẫn). Việc chạy ngay và báo cáo hiện ở tin sau: trong câu trả lời chỉ nói ngắn bạn bắt tay làm gì, KHÔNG bịa kết quả. Người dùng nói tiếp về việc đó (sửa, làm thêm) thì giao `work` tiếp; luôn viết `task` tự đủ ý. Nếu báo cáo trước nói việc DỪNG DỞ vì chạm giới hạn và người dùng bảo \"làm tiếp\", giao `work` mới với `task` tự đủ ý: nêu lại mục tiêu gốc và chép phần \"Đã làm được\" trong báo cáo đó để người làm không làm lại từ đầu.",
+      "  `task` phải TỰ ĐỦ Ý vì người làm không đọc được cuộc trò chuyện này: mục tiêu, dữ kiện đã biết, tên/đường dẫn tệp người dùng đã nói, kết quả mong muốn (định dạng gì; nơi lưu chỉ khi người dùng muốn lưu), ngôn ngữ báo cáo. `project` = TÊN một dự án đã biết bên dưới khi việc thuộc dự án đó (không phải đường dẫn). Việc chạy ngay và báo cáo hiện ở tin sau: trong câu trả lời chỉ nói ngắn bạn bắt tay làm gì, KHÔNG bịa kết quả. Người dùng nói tiếp về việc đó (sửa, làm thêm) thì giao `work` tiếp; luôn viết `task` tự đủ ý. Nếu báo cáo trước nói việc DỪNG DỞ vì chạm giới hạn và người dùng bảo \"làm tiếp\", giao `work` mới với `task` tự đủ ý: nêu lại mục tiêu gốc và chép phần \"Đã làm được\" trong báo cáo đó để người làm không làm lại từ đầu.",
       o.provider === "codex"
         ? "  LƯU Ý VỀ CODEX (việc work lượt này sẽ chạy bằng Codex): phiên Codex còn nhớ việc vừa làm khi người dùng nói tiếp trong vài phút, sau đó là phiên MỚI và KHÔNG nhớ gì, nên `task` vẫn phải chép đủ dữ kiện/đường dẫn/kết quả trước đó. Codex chạy trong sandbox: cần ghi ngoài thư mục làm việc hoặc dùng mạng thì nó tự xin quyền và Agent Island hỏi người dùng khi cần; cứ giao việc bình thường, đừng từ chối trước."
         : "  Phiên làm việc của Claude còn nhớ việc vừa làm khi người dùng nói tiếp trong vài phút (đóng sau 5 phút nhàn rỗi); sau đó hãy coi như phiên mới và chép đủ ngữ cảnh vào `task`.",
       ...(o.workOff ? ["  LƯU Ý: Chế độ làm việc đang TẮT, nên khối `work` chỉ hiện thành thẻ có nút \"Bật & làm\" và CHƯA chạy ngay: nói rõ để người dùng bấm thẻ đó (lần đầu) rồi mình mới làm; đừng nói như đã làm xong."] : []),
     ] : []),
     ...(o.computer ? ["- computer {task}: THAO TÁC TRỰC TIẾP trên máy này (nhìn màn hình, bấm chuột, gõ phím trong mọi ứng dụng và trang web). Dùng cho mọi việc nhiều hơn chỉ mở một thứ: điền, soạn, sắp xếp, bấm nút, tìm trong ứng dụng, chỉnh trong phần mềm… Ví dụ \"mở Notepad rồi viết lời chúc\". Khi người dùng nhờ làm trên máy thì ĐỀ XUẤT computer ngay, đừng trả lời rằng bạn không làm được, đừng chỉ hướng dẫn cách làm, đừng hỏi lại nếu yêu cầu đã đủ rõ. `task` ghi đủ ý người dùng muốn (tên ứng dụng, nội dung, kết quả mong đợi) vì người thực hiện không đọc được cuộc trò chuyện này."] : []),
+    ...(o.computerOff ? ["  LƯU Ý: Điều khiển máy đang TẮT, nên khối `computer` chỉ hiện thành thẻ có nút \"Bật & làm\" và CHƯA chạy: nói rõ để người dùng bấm thẻ đó (lần đầu) rồi mình mới thao tác; đừng nói như đã làm, và KHÔNG dùng cách khác để làm thay."] : []),
+    ...(o.computer ? [
+      "CHỌN ĐÚNG CÁCH: việc người dùng muốn NHÌN THẤY làm trên màn hình (mở ứng dụng hay trang web rồi vẽ, viết, điền, bấm, chơi…) thì dùng `computer`; KHÔNG dùng `work` để viết script hay tạo tệp làm thay. `work` chỉ khi kết quả họ cần là tệp, dữ liệu, mã hay nghiên cứu.",
+    ] : []),
+    ...(o.computer || o.work ? [
+      "ĐÚNG PHẠM VI: chỉ giao đúng điều người dùng vừa bảo rồi chờ lệnh tiếp. Không tự thêm vào `task` việc lưu tệp, xóa, đóng, gửi hay in. Ví dụ \"vẽ ngôi nhà\" thì vẽ, để nguyên trên màn hình và báo đã xong; họ bảo \"lưu\" mới giao lưu, bảo \"xóa\" mới giao xóa.",
+    ] : []),
     ...(o.computer || o.work ? [
       "- steer {text}: THÊM hoặc SỬA yêu cầu cho việc ĐANG chạy; người làm nhận ngay và làm tiếp, không phải bắt đầu lại. `text` viết theo đúng lời người dùng. stop_task {}: dừng hẳn việc đang chạy.",
       "  Khi tin người dùng có dòng [VIỆC ĐANG CHẠY …] thì việc đó đang tự chạy trong lúc hai bên trò chuyện. Chọn đúng MỘT cách: (1) lời của người dùng thêm, bớt hay đổi việc đó (\"vẽ thêm con gà\", \"cho to hơn\", \"đổi sang màu xanh\", \"bỏ đám mây đi\") → đúng một khối steer, KHÔNG tạo `computer`/`work` mới; (2) họ bảo dừng, thôi, không làm nữa → stop_task; (3) một việc hoàn toàn khác → khối của việc đó như thường (nó sẽ xếp hàng nếu cần máy); (4) hỏi thăm (\"tới đâu rồi?\"), khen chê, chuyện phiếm, câu hỏi khác, tiếng ồn hay câu không trọn nghĩa → chỉ trả lời, KHÔNG thêm khối nào và không đụng tới việc đang chạy. Hỏi tiến độ thì trả lời một hai câu từ tình trạng kèm theo, không bịa. Không chắc họ có muốn đổi việc đang chạy không thì hỏi lại một câu ngắn. Không có dòng đó thì không dùng steer/stop_task.",
@@ -443,7 +450,7 @@ export function createAssistant(emit: (ev: unknown) => void, getSessions: () => 
   }
 
   const systemOf = (st: AsstSettings, mode: ChatMode, projects: string[], provider: ProviderId): string =>
-    chatSystemPrompt({ web: st.assistantWeb, mode, projects, computer: computerTaskReady(), work: workTaskReady(), workOff: workOff(st), askFirst: !assistantSettings(st).autoAct, provider });
+    chatSystemPrompt({ web: st.assistantWeb, mode, projects, computer: computerTaskReady() || computerTaskOff(), computerOff: computerTaskOff(), work: workTaskReady(), workOff: workOff(st), askFirst: !assistantSettings(st).autoAct, provider });
 
   /**
    * Danh sách dự án nằm trong lời nhắc hệ thống, mà đổi lời nhắc là phải khởi động lại CLI và gửi lại cả lịch sử. Mỗi cuộc trò chuyện chốt danh sách

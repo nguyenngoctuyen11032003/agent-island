@@ -65,7 +65,7 @@ describe("trang Cài đặt", () => {
   it("không còn giới hạn thời gian: không đếm ngược, không gia hạn, không số phút, không công tắc tự bắt đầu", () => {
     for (const html of [settings("vi"), settings("vi", { status: sstat({ canStart: false, session: sess() }) })])
       for (const s of ["Thời hạn", "Thời gian còn lại", "Gia hạn", "phút của phiên", "Bắt đầu điều khiển ngay"]) expect(html, s).not.toContain(s);
-    expect(Object.keys(CU_DEFAULTS).sort()).toEqual(["enabled", "hotkey", "level", "maxActionsPerMin", "showPointer"]);
+    expect(Object.keys(CU_DEFAULTS).sort()).toEqual(["enabled", "hotkey", "level", "maxActionsPerMin", "showPointer", "yieldToUser"]);
     expect(readCfg({ maxMinutes: 5, autoStart: false })).not.toHaveProperty("maxMinutes");
   });
   it("lý do dừng của phiên gần nhất và lỗi bắt đầu hiện bằng chữ thân thiện", () => {

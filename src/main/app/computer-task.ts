@@ -33,6 +33,8 @@ export interface ActiveChatTask {
 export interface ComputerRunner {
   /** Người dùng đã bật Điều khiển máy và hệ điều hành hỗ trợ. */
   ready(): boolean;
+  /** Máy hỗ trợ nhưng công tắc đang TẮT: chat vẫn đề xuất `computer`, thẻ có nút bật. */
+  canEnable?(): boolean;
   run(task: string, o: TaskFrom): Promise<TaskOutcome>;
   /** Có Claude Code/Codex để làm việc thật (không cần bật Chế độ làm việc). Không có = không đề xuất `work`. */
   workReady?(): boolean;
@@ -52,6 +54,7 @@ let runner: ComputerRunner | null = null;
 const listeners = new Set<(r: ChatTaskResult) => void>();
 export const setComputerRunner = (r: ComputerRunner | null): void => { runner = r; };
 export const computerTaskReady = (): boolean => { try { return !!runner?.ready(); } catch { return false; } };
+export const computerTaskOff = (): boolean => { try { return runner?.canEnable?.() === true; } catch { return false; } };
 export const workTaskReady = (): boolean => { try { return !!runner?.work && !!runner.workReady?.(); } catch { return false; } };
 export async function runComputerTask(task: string, o: TaskFrom): Promise<TaskOutcome> {
   return runner ? runner.run(task, o) : { ok: false, message: "Điều khiển máy chưa sẵn sàng trên máy này." };

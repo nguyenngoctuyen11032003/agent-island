@@ -1,5 +1,5 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { DEFAULT_ORB_CHAT, captionHoldMs, decideOrbChat, pickCaption, sameCaption, withHotkey, type Caption, type OrbChatMode, type OrbChatSettings } from "../../core/orb-chat";
+import { DEFAULT_ORB_CHAT, captionHoldMs, decideOrbChat, micStep, pickCaption, sameCaption, withHotkey, type Caption, type OrbChatMode, type OrbChatSettings } from "../../core/orb-chat";
 import { LangContext, type Lang } from "../i18n";
 import { runtimeText, type RuntimeStatus } from "../../core/voice-runtime";
 import orbChatNs from "../i18n/orbchat";
@@ -50,6 +50,8 @@ export interface OrbChatDeps {
   urgent?: boolean;
   /** Trợ lý đang điều khiển máy tới đâu: khác "idle" thì bong bóng luôn hiện, kể cả khi chưa từng mở bóng trò chuyện. */
   control?: CuControlPhase;
+  /** Lời dẫn bước đang làm ("Đang mở Paint", "Đang vẽ 12 nét"). */
+  step?: string;
 }
 
 export interface OrbChatCtl {
@@ -61,6 +63,7 @@ export interface OrbChatCtl {
   status: OrbChatStatus;
   /** Trợ lý đang điều khiển máy: chỉ còn viên trạng thái (và thẻ chờ duyệt), bấm vào là dừng hết. */
   control: CuControlPhase;
+  step?: string;
   caption: Caption | null;
   /** Bong bóng đang hiện (tự mờ sau khi chữ đứng yên đủ lâu). */
   captionShown: boolean;
@@ -270,20 +273,17 @@ export function useOrbChat(d: OrbChatDeps): OrbChatCtl {
     if (R.current.open) close(); else { setEnded(true); requestEndLive(); }
   };
 
-  // Tắt mic phải đổi sang chế độ gõ TRƯỚC, không thì "Live tự dừng" ở trên thu luôn cả bóng.
+  // Tắt mic phải đổi sang chế độ gõ (và nhận bóng nếu nó tự hiện) TRƯỚC, không thì "Live tự dừng" ở trên thu luôn cả bóng.
   const mic = () => {
     const r = R.current;
-    if (dRef.current.act.live) {
-      if (r.open) apply({ mode: "text", sawLive: false });
-      requestEndLive();
-      return;
-    }
-    if (r.open) {
-      if (r.mode === "text") keyboard(false);
-      apply({ mode: "live", sawLive: false });
+    const step = micStep({ open: r.open, live: dRef.current.act.live, mode: r.mode });
+    if (step.releaseKeyboard) keyboard(false);
+    if (step.patch) {
+      if (!r.open) dRef.current.prepare();
+      apply({ ...step.patch, closing: false, sawLive: false });
       setEndNote(null);
     }
-    requestLive({ fresh: false });
+    if (step.action === "end") requestEndLive(); else requestLive({ fresh: false });
   };
 
   // Thẻ Live (lỗi + nút sửa) nằm trong island đang ẩn: đọc trạng thái nhận dạng ở đây. Người chỉ dùng ô gõ (tắt "nghe ngay") thì không nhắc.
@@ -305,7 +305,7 @@ export function useOrbChat(d: OrbChatDeps): OrbChatCtl {
   // Tooltip nút Orb: gợi ý thao tác + phím tắt của bóng trò chuyện (nếu đang bật và đã gán phím).
   const keyPart = d.settings.enabled && d.settings.hotkey ? ` · ${withHotkey(labels.tipKey, d.settings.hotkey)}` : "";
   const tip = `${open ? labels.hint : orbLabels(lang).hint}${keyPart}`;
-  return { open, on, closing, mode, status, control, caption, captionShown, interrupt: () => stopFromPill(control), fix, canEnd: open || act.live, end, live: act.live, mic, dismiss: () => setDismissed(true), hold: setHeld, toggle: (o) => void toggle(o), close, release, handleEnd, submit, tip };
+  return { open, on, closing, mode, status, control, step: d.step, caption, captionShown, interrupt: () => stopFromPill(control), fix, canEnd: open || act.live, end, live: act.live, mic, dismiss: () => setDismissed(true), hold: setHeld, toggle: (o) => void toggle(o), close, release, handleEnd, submit, tip };
 }
 
 export { DEFAULT_ORB_CHAT };

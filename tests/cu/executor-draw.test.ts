@@ -55,6 +55,11 @@ describe("executor: draw", () => {
     const m = mk(); m.w.hook = (c, n) => (c === "pmove" && n === 1 ? undefined : c === "pmove" ? { ok: true, user: true } : undefined);
     await expect(m.ex.execute(draw(line(1, 1, 20, 20), line(100, 100, 900, 100)))).rejects.toMatchObject({ code: "paused", message: expect.stringMatching(/stroke 2 of 2/) }); expect(m.cmds().at(-1)).toBe("pup");
   });
+  it("tắt nhường: helper được bảo vẽ tiếp dù người dùng đụng chuột", async () => {
+    const m = mk({ yields: () => false }); await m.ex.execute(draw(line(1, 1, 90, 90)));
+    for (const c of m.calls.filter((q) => q[0] === "pmove")) expect(c[2]).toBe("0");
+    const k = mk(); await k.ex.execute(draw(line(1, 1, 90, 90))); expect(k.calls.find((q) => q[0] === "pmove")).toHaveLength(2);
+  });
   it("điểm đầu nằm trên cửa sổ khác: thử lại một lần (lớp phủ đang tránh ra), vẫn vậy thì báo rõ; cửa sổ trước nhất đổi thì dừng", async () => {
     const m = mk(); m.w.hook = (c, n) => (c === "pdown" && n === 1 ? { ok: false, why: "other-window" } : undefined); await m.ex.execute(draw(line(1, 1, 20, 20))); expect(m.cmds()).toEqual(["pdown", "pdown", "pmove", "pup"]);
     const k = mk(); k.w.hook = (c) => (c === "pdown" ? { ok: false, why: "other-window", title: "Chrome", exe: "chrome.exe" } : undefined);

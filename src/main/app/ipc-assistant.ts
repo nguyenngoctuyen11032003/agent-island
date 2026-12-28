@@ -20,7 +20,7 @@ import { safeSend } from "../integrate";
 import { chatStore, ctx, inTempDir, launcherIndex, memoryStore, mods, store } from "./context";
 import { runAction } from "./actions";
 import { appLabelOf, openAppByLabel, openTargetFor } from "./open-target";
-import { activeChatTask, onChatTaskResult } from "./computer-task";
+import { activeChatTask, computerTaskOff, onChatTaskResult } from "./computer-task";
 import { cueTaps } from "./cues";
 import { fragmentOf, mergeFeatures } from "../settings-fragments";
 import workFragment from "../settings-fragments/work";
@@ -106,6 +106,8 @@ export function registerAssistantIpc(): { stop: () => Promise<void> } {
     // Chế độ làm việc mặc định TẮT: work từ chat không tự chạy khi tắt; chỉ khi người dùng bấm "Bật & làm" trên thẻ thì mới bật (không có đường mã nào tự bật).
     workEnabled: () => fragmentOf(ctx.settings, workFragment).enabled,
     enableWork: async () => { await applySettings({ ...ctx.settings, features: mergeFeatures(ctx.settings.features, { work: { enabled: true } }) }); },
+    computerEnabled: () => !computerTaskOff(),
+    enableComputer: async () => { await applySettings({ ...ctx.settings, features: mergeFeatures(ctx.settings.features, { cu: { enabled: true } }) }); },
     converse: (o) => assistantMod.converse(o),
     warmLive: async (o) => { await Promise.all([assistantMod.warmLive(o), o.mode !== "text" && ctx.settings.voiceLang === "vi" ? ttsMod.warm() : undefined]); },
     endLive: () => assistantMod.endLive(),

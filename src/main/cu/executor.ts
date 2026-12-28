@@ -26,6 +26,8 @@ export interface ExecutorDeps {
   now(): number;
   /** Phiên còn sống (để lệnh wait dừng sớm). */
   alive(): boolean;
+  /** false = người dùng đụng chuột giữa nét vẽ vẫn vẽ tiếp. Không có = nhường. */
+  yields?(): boolean;
   /** Gọi trước khi giả lập chuột tại (x,y) vật lý: overlay tự tránh khỏi điểm đó. */
   beforePoint?(x: number, y: number): void;
   /** Chuột/phím của hành động đã gửi xong, sắp đợi màn hình ổn định: cửa sổ của app nhận chuột lại được. */
@@ -171,7 +173,7 @@ export function createExecutor(d: ExecutorDeps): CuExecutor & { frame(): Frame |
           gate();
           const part: string[] = [];
           for (let ms = 0; k < rest.length && (part.length === 0 || ms + rest[k]!.dt <= PEN_CHUNK_MS); k++) { const q = rest[k]!; ms += q.dt; part.push(`${q.x},${q.y},${q.dt}`); }
-          const m = await need("pmove", [part.join(";")], 4000);
+          const m = await need("pmove", d.yields?.() === false ? [part.join(";"), "0"] : [part.join(";")], 4000);
           if (m.user === true) throw new ExecError("paused", `The user took over the mouse, so drawing stopped ${where}.`);
         }
       } catch (e) {
