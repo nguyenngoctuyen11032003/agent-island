@@ -18,7 +18,7 @@ Một "Dynamic Island" nhỏ ở giữa mép trên màn hình Windows. Island ch
 
 - Windows 10/11 (đã kiểm chứng trên Windows 11). Có mã cho macOS nhưng **chưa kiểm chứng** và chưa có bản `.dmg`.
 - Claude Code và/hoặc Codex CLI nếu bạn muốn theo dõi chúng hoặc dùng làm trợ lý (đã thử với Claude Code 2.1.347–2.1.348 và Codex CLI 0.166.0).
-- Hook của agent là script Node.js, nên cần **Node.js** trên PATH (bản 22 trở lên là bản được kiểm thử) để island nhận được sự kiện.
+- Hook của agent là script Node.js (**Node.js** bản 22 trở lên là bản được kiểm thử). Riêng Claude Code và Codex trên Windows **không cần Node.js**: khi không có, app cài hook chạy bằng Windows PowerShell 5.1 có sẵn (chậm hơn: mỗi lần hook mất khoảng một giây để PowerShell khởi động). Hook Gemini, Cursor, Copilot và hook từ xa (WSL/SSH/container) vẫn cần Node.js.
 
 ## Cài đặt
 

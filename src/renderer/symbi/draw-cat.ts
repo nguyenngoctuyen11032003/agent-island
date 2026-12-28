@@ -3,7 +3,7 @@ import { SLAP, TAIL, type Beast } from "../../core/symbi/beast";
 import { Blob } from "../../core/symbi/blob";
 import { CAT_BODY } from "../../core/symbi/cat-body";
 import { STICKER, SYMBI_ENERGY, SYMBI_INK, SYMBI_TONGUE, type Rgb } from "../../core/symbi/types";
-import { bolt, castShadow, css, pats, ripple, shakes, speech, taper, TAU, zap, type C2, type DrawOptions } from "./kit";
+import { castShadow, css, pats, ripple, shakes, speech, taper, TAU, type C2, type DrawOptions } from "./kit";
 
 const BLACK: Rgb = [3, 3, 4], FOLD: Rgb = [128, 130, 138];
 const blob = new Blob(120);
@@ -84,9 +84,13 @@ function stage(c: Beast, s: number): number {
 function build(c: Beast, s: number, fine: boolean, face: number): Path2D {
   const r = c.head.r, fx = Math.cos(c.yaw), fy = Math.sin(c.yaw) * 0.42;
   blob.begin((c.hip.x + c.head.x) / 2, (c.hip.y + c.head.y) / 2 - 2 * s, (fine ? 0.94 : 1.02) * s); // thú to thì lưới mịn hơn, đường viền không lộ đoạn gãy
-  blob.add(HIP.x, HIP.y, HIP.r, c.chest.x, c.chest.y, c.chest.r, 1);
+  // Làm tròn thân, giữ bụng trên mặt đất khi nằm.
+  const hip = HIP.r + 1.45 * s, chest = c.chest.r + 1.1 * s;
+  const hipY = Math.min(HIP.y, c.ground - hip);
+  const chestY = Math.min(c.chest.y, c.ground - chest);
+  blob.add(HIP.x, hipY, hip, c.chest.x, chestY, chest, 1);
   // bụng đầy: đáy thân trũng nhẹ giữa hai cặp chân, chân lộ ngắn
-  blob.add(HIP.x, HIP.y + 2 * s, HIP.r * 0.82, c.chest.x, c.chest.y + 2 * s, c.chest.r * 0.82, 2 * s);
+  blob.add(HIP.x, hipY + 2 * s, hip * 0.87, c.chest.x, chestY + 2 * s, chest * 0.87, 2 * s);
   // sống lưng thẳng một mạch từ gáy tới gốc đuôi, mông không gồ lên
   blob.add(TX[0]!, TY[0]!, 3.7 * s, c.chest.x, c.chest.y, c.chest.r * 0.98, 2 * s);
   // cổ liền, đầy, chảy vào ngực
@@ -147,13 +151,23 @@ function ringEye(g: C2, r: number, up: number, down: number): void {
 }
 function eye(g: C2, c: Beast, side: number, s: number, color: Rgb): void {
   c.onHead(side * EYE_A + rollFace(c), EYE, FACE, D);
-  const r = (3.9 + 0.5 * c.pupil) * s, dizzy = c.dizzy > 0.5;
+  const r = (4.1 + 0.5 * c.pupil) * s, dizzy = c.dizzy > 0.5;
   const z = D.z; placeOnFace(c, side * EYE_A, EYE);
   // vòng xa dẹt dần theo mặt cầu nhưng nằm trọn trong mép mặt; sắp thành vệt mảnh thì tắt nhanh, còn hiện là còn ra một vòng
   const least = Math.max(0.21, 0.7 / r), thin = Math.hypot(M.a, M.c), seen = ramp(0.15, 0.22, z - 0.2 * c.ball) * ramp(least, least + 0.04, thin); if (seen < 0.35) return;
   const wide = Math.max(thin, 0.32), flat = Math.min(1, wide), room = c.head.r * 0.9 - (r + 0.8 * s) * wide, dx = M.x - c.head.x; if (Math.abs(dx) > room) M.x = c.head.x + Math.sign(dx) * room;
   g.save(); g.lineCap = "round"; g.lineJoin = "round"; g.strokeStyle = css(color); g.beginPath();
   g.save(); g.transform(M.a * wide / thin, M.b, M.c * wide / thin, M.d, M.x, M.y);
+  if (!dizzy) {
+    g.save();
+    g.globalAlpha *= seen * (0.68 + 0.3 * c.happy);
+    g.fillStyle = "#ffa1b3";
+    g.beginPath();
+    g.ellipse(side * 1.1 * s, 6.3 * s, 2.3 * s, 1.15 * s, 0, 0, TAU);
+    g.fill();
+    g.restore();
+    g.beginPath();
+  }
   // cỡ nhỏ: xoáy ít vòng hơn, khe giữa hai vòng còn thấy được
   const turns = s < 0.8 ? 15 : 24;
   if (dizzy) for (let i = 0; i <= turns; i++) { const a = i * 0.55 * side + c.time * 7 * side, q = (0.2 + (i * 3.96) / turns) * s; g.lineTo(Math.cos(a) * q, Math.sin(a) * q); }
@@ -214,21 +228,6 @@ function overFace(g: C2, c: Beast, p: Beast["paws"][number], s: number, a: numbe
   g.restore();
 }
 
-/** tia chớp ở sườn, gần mông: hiện ở sườn đang quay về người xem, xoay nhẹ theo thân. Nhìn thẳng mặt, lưng, cuộn tròn hay đầu sắp che tới thì tắt; bật tắt có đà, không nhấp nháy, không lưng chừng thành vệt đục */
-const lit = new WeakMap<Beast, { v: number; w: number; on: boolean; t: number }>();
-function mark(g: C2, c: Beast, s: number, body: Path2D, color: Rgb, glow: Rgb): void {
-  const q = Math.cos(c.yaw), was = lit.get(c), dt = was ? c.time - was.t : -1, live = was && dt >= 0 && dt < 0.25 ? was : null;
-  // đổi sườn chỉ khi dấu đã tắt hẳn, khỏi nhảy chỗ
-  const side = q >= 0 ? 1 : -1, w = live && live.v > 0.02 ? live.w : side, dx = c.chest.x - HIP.x, dy = c.chest.y - HIP.y;
-  const x = HIP.x + dx * 0.12 - w * (1.5 + 2.2 * ramp(3, 9, -dy / s)) * s, y = HIP.y + dy * 0.12 + s; // ngồi thì lùi thêm, khỏi đè nét đùi
-  const open = (w === side ? 1 : 0) * ramp(0.6, 0.72, Math.abs(q)) * (1 - c.ball) * ramp(2, 5, (Math.hypot(x - c.head.x, y - c.head.y) - c.head.r) / s), on = open > (live?.on ? 0.35 : 0.65);
-  const seen = live ? live.v + Math.max(-8 * dt, Math.min(8 * dt, Number(on) - live.v)) : Number(on);
-  lit.set(c, { v: seen, w, on, t: c.time }); if (seen < 0.02) return;
-  g.save(); g.clip(body);
-  bolt(g, x, y, Math.max(s, 0.7) * 1.2, Math.max(-0.2, Math.min(0.2, Math.atan2(dy, Math.abs(dx)) * 0.35)) * w, seen, zap(c.paws), css(color), css(glow));
-  g.restore();
-}
-
 /** đuôi: thêm điểm giữa các đốt (Catmull-Rom) cho đường cong mượt */
 const tx = new Float32Array(TAIL * 2 - 1), ty = new Float32Array(TAIL * 2 - 1);
 function tailPath(ra: number, rb: number): Path2D {
@@ -258,7 +257,6 @@ export function drawCat(g: C2, c: Beast, o: DrawOptions): void {
   g.strokeStyle = css(STICKER); g.lineWidth = 4.5 * s; for (const p of parts) g.stroke(p);
   g.fillStyle = css(BLACK); for (const p of parts) g.fill(p);
   creases(g, c, s);
-  mark(g, c, s, parts[0]!, o.energy === "white" ? light : deep, light);
   // đuôi vắt trước thân (nhìn từ sau lưng): một nét mảnh cho thấy nó nằm trên
   if (c.tailNear && c.ball < 0.5) { const a = 0.45 * ramp(0.35, 0.8, -Math.sin(c.yaw)) * (1 - ramp(5, 11, Math.abs(c.tail.x[4]! - c.tail.x[0]!) / s)); if (a > 0.02) { const x = TX, y = TY, k = 2.3 * s * (c.look.x < 0 ? 1 : -1); g.beginPath(); g.moveTo(x[1]! + k, y[1]!); g.quadraticCurveTo(x[2]! + k, y[2]!, x[4]! + k, y[4]!); g.strokeStyle = css(FOLD, a); g.lineWidth = 0.62 * s; g.stroke(); } }
 

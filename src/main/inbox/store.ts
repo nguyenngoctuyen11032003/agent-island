@@ -9,6 +9,7 @@ import type {
   InboxKind, InboxPayload, ItemState, Reliability, Sensitivity, SourceHealth, Verdict,
 } from "../../core/inbox-types";
 import type { Priority } from "../../core/activity";
+import { bareRoute } from "../../core/inbox-normalize";
 import type { InboxCounts, InboxQuery } from "../../core/inbox-ipc";
 import { openSqlite, isBusyError, isCorruptError, type SqliteDb, type SqlValue } from "./sqlite";
 import { migrate, userVersion, MigrationError, type Migration } from "./migrations";
@@ -424,7 +425,8 @@ export class InboxStore {
         "SELECT id, routes FROM items WHERE dedupe_key = ? AND sensitivity = 'none' AND received_at BETWEEN ? AND ? ORDER BY received_at ASC, id ASC",
         k.dedupeKey, k.receivedAt - MERGE_WINDOW_MS, k.receivedAt + MERGE_WINDOW_MS,
       );
-      const cand = cands.find((c) => !(JSON.parse(c.routes) as string[]).includes(k.route));
+      // Hai trang web trên cùng một trình duyệt vẫn là CÙNG một đường (không gộp theo nội dung).
+      const cand = cands.find((c) => !(JSON.parse(c.routes) as string[]).some((r) => bareRoute(r) === bareRoute(k.route)));
       if (cand) {
         this.mergeInto(cand.id, d, k, now);
         this.inc(src, day, "merged");

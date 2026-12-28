@@ -9,6 +9,9 @@ import type { MainModule, ModuleContext, ModuleHost } from "./host";
 import { spawnPs, writeScript } from "./ps";
 import { builtinIconKey, iconKeyOf, isSelfToast, validAumid } from "../../core/app-identity";
 import { appIcons, ICON_CS } from "../aumid-icons";
+import { winSenderDb } from "../win-sender-db";
+import { launchAumid, needsSenderRow, parseWebSender, resolveWebSender } from "../../core/web-sender";
+import { isBareDomain, siteName, siteOfHost } from "../../core/web-sites";
 import { settingsListeners } from "../app/context";
 import { createSelfRemoved } from "../inbox/self-removed";
 import { createHelperSupervisor, type HelperSupervisor } from "../../core/recovery-supervisor";
@@ -21,6 +24,8 @@ import { createHelperSupervisor, type HelperSupervisor } from "../../core/recove
  *    "Cho phép ứng dụng truy cập thông báo"; đọc + xóa toast được; sự kiện NotificationChanged KHÔNG dùng được
  *    (0x80070490) → đọc lại 100–300 ms/lần (xem NOTIF_POLL_*). Windows chỉ cho đọc phần hiển thị (app, chữ): KHÔNG trả lời/bấm nút thay
  *    được → bấm thông báo chỉ MỞ app gửi nó. Không ghi đĩa, không ghi log nội dung. Chi tiết: NOTES/peeks-media.md.
+ *    Thông báo của trang web (trình duyệt): đọc thêm CHỈ ĐỌC cơ sở dữ liệu thông báo của Windows để biết trang nào
+ *    (main/win-sender-db.ts, core/web-sender.ts).
  */
 /** Chu kỳ đọc: ngắn khi vừa có thay đổi/đang hoạt động (toast hiện nhanh trong hộp thư), dài hơn khi rảnh lâu để tiết kiệm CPU. */
 export const NOTIF_POLL_ACTIVE_MS = NOTIF_POLL_MS.active;
@@ -67,9 +72,13 @@ function EmitAdd($n,$replay){
     $b=$n.Notification.Visual.GetBinding([Windows.UI.Notifications.KnownNotificationBindings]::ToastGeneric)
     $tx=@(); if($b){ $tx=@($b.GetTextElements()|%{ [string]$_.Text }) }
     $app=''; $aumid=''
-    try { $app=[string]$n.AppInfo.DisplayInfo.DisplayName; $aumid=[string]$n.AppInfo.AppUserModelId } catch {}
+    # Đọc riêng: sender theo trang của Edge có thể không có DisplayInfo, AUMID vẫn phải tới.
+    try { $aumid=[string]$n.AppInfo.AppUserModelId } catch {}
+    try { $app=[string]$n.AppInfo.DisplayInfo.DisplayName } catch {}
+    # Chromium ghi nguồn gốc trang thành dòng chữ cuối (attribution): vẫn nằm trong body, kèm riêng khi có ít nhất 3 dòng.
+    $tail=''; if($tx.Count -ge 3){ $tail=$tx[$tx.Count-1] }
     EmitIcon $aumid
-    Out @{add=@{id=[int64]$n.Id;app=$app;aumid=$aumid;title=($tx|Select-Object -First 1);body=(($tx|Select-Object -Skip 1) -join [string][char]10);at=$n.CreationTime.ToUnixTimeMilliseconds();replay=$replay}}
+    Out @{add=@{id=[int64]$n.Id;app=$app;aumid=$aumid;title=($tx|Select-Object -First 1);body=(($tx|Select-Object -Skip 1) -join [string][char]10);at=$n.CreationTime.ToUnixTimeMilliseconds();replay=$replay;tail=$tail}}
   } catch {}
 }
 while(-not [AiNIn]::Closed){
@@ -134,7 +143,25 @@ export interface IslandNotification {
   iconKey?: string;
 }
 /** Bản ghi nội bộ: giữ thêm id Windows + AUMID + mã OTP (không gửi xuống renderer). */
-interface Entry extends Omit<IslandNotification, "hasCode"> { winId?: number; aumid?: string; code?: string; recvAt?: number; /** Nhắc việc do chính người dùng đặt giờ. */ reminder?: boolean }
+interface Entry extends Omit<IslandNotification, "hasCode"> {
+  winId?: number; aumid?: string; code?: string; recvAt?: number; /** Nhắc việc do chính người dùng đặt giờ. */ reminder?: boolean;
+  /** Thông báo của trang web: `app` là tên trang, `via` là tên trình duyệt (vẫn khớp danh sách ưu tiên), `site` là host. */
+  via?: string;
+  site?: string;
+}
+
+/**
+ * Nội dung đang ẩn (riêng tư, tắt "Hiện nội dung", đang họp / tập trung): miền của trang NGOÀI bảng có thể nhạy cảm, nên
+ * hiện trình duyệt thay cho trang. Trang trong bảng giữ tên như một app.
+ */
+function discreet<T extends Omit<Entry, "id">>(e: T, lang: "vi" | "en"): T {
+  if (!e.site || siteOfHost(e.site)) return e;
+  const key = e.aumid ? appIcons.register(e.aumid) : undefined;
+  // Với sender theo trang, Windows có thể đặt tên app chính là miền: không dùng.
+  const app = [key ? appIcons.nameOf(key) : undefined, e.via].find((n) => n && !isBareDomain(n)) || (lang === "en" ? "Browser" : "Trình duyệt");
+  const { iconKey: _k, ...rest } = e;
+  return { ...rest, app, title: e.title === e.app ? app : e.title, ...(key ? { iconKey: key } : {}) } as T;
+}
 
 /** "Nhắc lại sau" (phút) và thời gian giữ mã OTP trước khi che (ms). */
 export const SNOOZE_MIN = 15;
@@ -145,7 +172,15 @@ const clip = (v: unknown, n: number) => (typeof v === "string" ? v.replace(/[\u0
 
 export { validAumid };
 
-export type WinAdd = { winId: number; app: string; aumid?: string; title: string; body: string; at: number; replay?: boolean };
+export type WinAdd = {
+  winId: number; app: string; aumid?: string; title: string; body: string; at: number; replay?: boolean;
+  /** Host của trang web gửi. */
+  site?: string;
+  /** Dòng chữ cuối khi toast có ít nhất 3 dòng (chỗ trình duyệt ghi nguồn gốc); chỉ dùng để suy trang. */
+  tail?: string;
+  /** AUMID tiến trình đọc báo, khi `aumid` được đổi ("!App", ID theo trang) hoặc bổ sung từ cơ sở dữ liệu. */
+  idAumid?: string;
+};
 export type WinLine = { access: string } | { gone: number[] } | { add: WinAdd } | { icon: { aumid: string; name: string; png: string } };
 
 /** Một dòng JSON từ tiến trình đọc thông báo (dữ liệu từ app khác: không tin cậy). */
@@ -171,7 +206,14 @@ export function parseWinLine(line: string, now = Date.now()): WinLine | undefine
     const at = typeof a.at === "number" && Number.isFinite(a.at) && a.at > 0 ? Math.min(a.at, now) : now;
     const title = clip(a.title, 200), body = clip(a.body, 600), app = clip(a.app, 80);
     if (!title && !body) return undefined;
-    return { add: { winId, app, ...(validAumid(a.aumid) ? { aumid: a.aumid } : {}), title, body, at, ...(a.replay === true ? { replay: true } : {}) } };
+    // Sender theo trang của Edge không phải AUMID mở được: giữ host, mở bằng Edge.
+    const per = parseWebSender(a.aumid);
+    const seen = validAumid(a.aumid) ? a.aumid : undefined;
+    const aumid = per ? per.hostAumid : seen ? launchAumid(seen) : undefined;
+    // Id ngoài của hộp thư phải như bản cũ đã lưu: bản cũ dùng đúng chuỗi "!App", còn ID theo trang thì bỏ (rỗng).
+    const idAumid = per ? "" : seen !== aumid ? seen : undefined;
+    const tail = clip(a.tail, 300);
+    return { add: { winId, app, ...(aumid ? { aumid } : {}), ...(idAumid !== undefined ? { idAumid } : {}), ...(per ? { site: per.host } : {}), ...(tail ? { tail } : {}), title, body, at, ...(a.replay === true ? { replay: true } : {}) } };
   }
   return undefined;
 }
@@ -181,7 +223,8 @@ export class NotificationCenter {
   private items: Entry[] = [];
   private seq = 0;
   add(n: Omit<Entry, "id">): Entry {
-    const e: Entry = { ...n, id: `${n.source === "windows" ? "w" : "i"}${++this.seq}`, ...(isSelfToast(n.aumid, n.app) ? { iconKey: builtinIconKey("island") } : validAumid(n.aumid) ? { iconKey: iconKeyOf(n.aumid) } : {}) };
+    // Thông báo của trang web mang sẵn iconKey của trang (không lấy icon trình duyệt đè lên).
+    const e: Entry = { ...n, id: `${n.source === "windows" ? "w" : "i"}${++this.seq}`, ...(isSelfToast(n.aumid, n.app) ? { iconKey: builtinIconKey("island") } : !n.iconKey && validAumid(n.aumid) ? { iconKey: iconKeyOf(n.aumid) } : {}) };
     this.items = [e, ...this.items].slice(0, MAX_ITEMS);
     return e;
   }
@@ -189,12 +232,21 @@ export class NotificationCenter {
   remove(id: string): Entry | undefined { const e = this.get(id); if (e) this.items = this.items.filter((x) => x !== e); return e; }
   removeSource(src: NotifSource): number { const before = this.items.length; this.items = this.items.filter((x) => x.source !== src); return before - this.items.length; }
   removeWin(winIds: readonly number[]): number { const set = new Set(winIds); const before = this.items.length; this.items = this.items.filter((x) => x.winId === undefined || !set.has(x.winId)); return before - this.items.length; }
+  findWin(winId: number): Entry | undefined { return this.items.find((x) => x.winId === winId); }
+  /** Biết trang / icon trang muộn (thử lại): đổi tên và icon của mục đang giữ; không có gì đổi → false. */
+  setSite(winId: number, host: string, iconKey: string): boolean {
+    const e = this.findWin(winId);
+    if (!e || (e.site === host && e.iconKey === iconKey)) return false;
+    e.via ??= e.app; e.site = host; e.app = siteName(host); e.iconKey = iconKey;
+    return true;
+  }
   clear(): Entry[] { const all = this.items; this.items = []; return all; }
   size(): number { return this.items.length; }
   /** Bản công khai cho renderer: không có AUMID / id Windows / mã OTP (chỉ cờ hasCode). */
-  list(showBody = true): IslandNotification[] {
-    return this.items.map(({ winId: _w, aumid: _a, code, recvAt: _r, reminder: _m, ...x }) => {
-      const pub: IslandNotification = showBody ? x : { ...x, body: "" };
+  list(showBody = true, lang: "vi" | "en" = "vi"): IslandNotification[] {
+    return this.items.map((e) => {
+      const { winId: _w, aumid: _a, code, recvAt: _r, reminder: _m, via: _v, site: _s, ...x } = showBody ? e : { ...discreet(e, lang), body: "" };
+      const pub: IslandNotification = x;
       return code ? { ...pub, hasCode: true } : pub;
     });
   }
@@ -225,6 +277,10 @@ interface Run {
   /** Giám sát tiến trình đọc thông báo Windows (chết → chạy lại có backoff); có mặt = phần chép thông báo đang bật. */
   sup?: HelperSupervisor; accessReal?: AccessStatus; wake?: NodeJS.Timeout; unlisten?: () => void;
   missed: MissedTracker; snoozed: Set<NodeJS.Timeout>; codeTimers: Set<NodeJS.Timeout>; offDnd?: () => void;
+  /** Hẹn thử tra lại trang web gửi (retrySender). */
+  senderTimers: Set<NodeJS.Timeout>;
+  /** Mục của thẻ "latest" đang giữ (để chỉ gỡ đúng thẻ của mục đó). */
+  latestId?: string;
   publish(): void; announce(e: Entry): void;
 }
 let run: Run | undefined;
@@ -238,7 +294,7 @@ const dndNow = (ctx: ModuleContext) => Date.now() < ctx.settings().dndUntil || !
 /** Thêm một thông báo (đã kiểm dữ liệu): đánh dấu ưu tiên, nhận ra mã OTP, báo lên island. */
 function ingest(r: Run, n: Omit<Entry, "id" | "vip" | "code" | "recvAt">): Entry {
   const f = fragmentOf(r.ctx.settings(), notifFragment);
-  const vip = vipMatch(f.vipList, n) !== undefined;
+  const vip = vipMatch(f.vipList, n) !== undefined || (!!n.via && vipMatch(f.vipList, { app: n.via, title: n.title }) !== undefined);
   const code = detectOtp(`${n.title}\n${n.body}`);
   const e = r.center.add({ ...n, ...(vip ? { vip: true } : {}), ...(code ? { code } : {}), recvAt: Date.now() });
   // Che mã OTP đúng lúc hết hạn (không cần nhịp nền).
@@ -247,7 +303,8 @@ function ingest(r: Run, n: Omit<Entry, "id" | "vip" | "code" | "recvAt">): Entry
     t.unref?.(); r.codeTimers.add(t);
   }
   // Tra icon trước ở nền để thẻ có ảnh sớm (renderer hỏi lại bằng iconKey).
-  if (e.aumid) { const key = appIcons.register(e.aumid, e.app); if (key) appIcons.warm(key); }
+  // (Thông báo của trang đã có icon của trang; `app` là tên trang, không được ghi thành tên trình duyệt.)
+  if (e.aumid && e.via === undefined) { const key = appIcons.register(e.aumid, e.app); if (key) appIcons.warm(key); }
   r.announce(e);
   r.publish();
   return e;
@@ -273,6 +330,7 @@ function tick(r: Run) {
     const { text, sub } = missedText(s, langOf(r.ctx));
     const now = Date.now();
     // key "latest" + data.id: bấm vào thì island mở tab Thông báo (App.tsx: notifOf).
+    r.latestId = undefined;
     r.ctx.emit({ key: "latest", priority: 2, persistent: false, createdAt: now, expiresAt: now + 12_000,
       summary: { icon: "bell", text, sub, tone: "info" }, data: { id: "missed", source: "island" } });
   }
@@ -290,13 +348,13 @@ export function pushNotification(n: { app?: string; title: string; body?: string
   if (!title) return false;
   const tone = n.tone && ["info", "done", "warn", "danger"].includes(n.tone) ? n.tone : undefined;
   const e = ingest(run, { source: "island", app: clip(n.app, 80) || "Agent Island", title, body, at: Date.now(), ...(tone ? { tone } : {}), ...(n.reminder ? { reminder: true } : {}) });
-  const { code, recvAt: _r, winId: _w, aumid: _a, reminder: _m, ...pub } = e;
+  const { code, recvAt: _r, winId: _w, aumid: _a, reminder: _m, via: _v, site: _s, ...pub } = e;
   return code ? { ...pub, hasCode: true } : pub;
 }
 
 export function notifList(): IslandNotification[] {
   if (!run) return [];
-  return run.center.list(fragmentOf(run.ctx.settings(), notifFragment).showBody && !run.ctx.settings().privacyMode);
+  return run.center.list(fragmentOf(run.ctx.settings(), notifFragment).showBody && !run.ctx.settings().privacyMode, langOf(run.ctx));
 }
 
 export function notifAccess(): { status: AccessStatus; running: boolean; mirror: boolean; count: number } {
@@ -398,6 +456,54 @@ export function accessForPhase(phase: string, real: AccessStatus | undefined, pr
   return prev;
 }
 
+/** Cơ sở dữ liệu có thể chưa kịp ghi lúc tiến trình đọc đã thấy toast: thử lại đúng một lần sau ngần này (ms). */
+export const WEB_RETRY_MS = 500;
+
+/**
+ * Bổ sung trang web gửi (và AUMID khi thiếu) cho một thông báo vừa chép, kèm khóa icon của trang. Đọc đồng bộ, vài ms,
+ * không chặn việc nhận tin; `missed` = cần tra mà chưa thấy bản ghi.
+ */
+function withSender(a: WinAdd): { add: WinAdd; siteKey?: string; missed: boolean } {
+  const { tail: _t, ...add } = a;
+  if (!needsSenderRow(a) || isSelfToast(a.aumid, a.app)) return { add, missed: false };
+  const row = winSenderDb.read(a.winId);
+  const r = resolveWebSender(a, row);
+  const png = r.icon ? winSenderDb.icon(r.icon) : undefined;
+  return {
+    add: { ...add, ...(r.aumid ? { aumid: r.aumid } : {}), ...(r.site ? { site: r.site } : {}), ...(r.aumid !== a.aumid && a.idAumid === undefined ? { idAumid: a.aumid ?? "" } : {}) },
+    ...(r.site ? { siteKey: appIcons.site(r.site, png) } : {}),
+    missed: !row,
+  };
+}
+
+/**
+ * Trang biết muộn: sửa mục đang giữ. Luật tắt tiếng / chặn khi tập trung theo trang áp dụng lại cho tin mới
+ * (lượt đầu chưa biết trang nên mục đã lỡ hiện: gỡ cả mục lẫn thẻ).
+ */
+function applySite(r: Run, a: WinAdd, host: string, siteKey: string) {
+  const e = r.center.findWin(a.winId);
+  if (!e) return;
+  const name = siteName(host);
+  if (!a.replay && (isMuted(r.ctx, name) || suppressFocusNotification([a.app, a.aumid ?? "", name]))) {
+    r.center.remove(e.id);
+    if (r.latestId === e.id) r.ctx.remove("latest");
+    r.publish();
+  } else if (r.center.setSite(a.winId, host, siteKey)) r.publish();
+}
+
+/** Thử lại một lần: biết thêm trang / AUMID thì phát lại cho hộp thư (nhập lũy đẳng); trang hoặc icon mới thì sửa mục đang giữ. */
+function retrySender(r: Run, a: WinAdd, before: WinAdd) {
+  const t = setTimeout(() => {
+    r.senderTimers.delete(t);
+    if (run !== r) return;
+    const { add, siteKey, missed } = withSender(a);
+    if (missed) return;
+    if (add.site !== before.site || add.aumid !== before.aumid) { try { notifTap.add?.({ ...add, replay: true }); } catch { /* hộp thư lỗi không được làm hỏng island */ } }
+    if (add.site && siteKey) applySite(r, add, add.site, siteKey);
+  }, WEB_RETRY_MS);
+  t.unref?.(); r.senderTimers.add(t);
+}
+
 function startMirror(r: Run) {
   if (process.platform !== "win32") { r.access = "unsupported"; return; }
   r.access = "starting";
@@ -419,15 +525,18 @@ function startMirror(r: Run) {
         }
         if ("gone" in m) { const byUser = selfRemoved.filterGone(m.gone); if (byUser.length) notifTap.gone?.(byUser); if (r.center.removeWin(m.gone)) r.publish(); return; }
         if ("icon" in m) { appIcons.prime(m.icon.aumid, m.icon); return; }
-        const a = m.add;
-        // Trước notifTap: hộp thư cần tên đúng chữ hoa của app ngay khi dựng danh sách.
-        if (a.aumid) appIcons.register(a.aumid, a.app);
+        const { add: a, siteKey, missed } = withSender(m.add);
+        const site = a.site ? siteName(a.site) : undefined;
+        // Trước notifTap: hộp thư cần tên đúng chữ hoa của app ngay khi dựng danh sách. Tên của sender theo trang
+        // ("www.facebook.com") không phải tên trình duyệt nên không ghi lại.
+        if (a.aumid) appIcons.register(a.aumid, a.site ? undefined : a.app);
         try { notifTap.add?.(a); } catch { /* hộp thư lỗi không được làm hỏng island */ }
+        if (missed) retrySender(r, m.add, a);
         if (a.replay) return; // phát lại để bù tin: chỉ hộp thư nhận, island không báo lại
-        if (isMuted(r.ctx, a.app)) return;
+        if (isMuted(r.ctx, a.app) || (site && isMuted(r.ctx, site))) return;
         // Đang tập trung và ứng dụng nằm trong danh sách chặn: chỉ không hiện trên island (hộp thư đã nhận ở trên nên không mất tin).
-        if (suppressFocusNotification([a.app, a.aumid ?? ""])) return;
-        ingest(r, { source: "windows", app: a.app, title: a.title || a.app, body: a.title ? a.body : "", at: a.at, winId: a.winId, ...(a.aumid ? { aumid: a.aumid } : {}) });
+        if (suppressFocusNotification([a.app, a.aumid ?? "", ...(site ? [site] : [])])) return;
+        ingest(r, { source: "windows", app: site ?? a.app, title: a.title || site || a.app, body: a.title ? a.body : "", at: a.at, winId: a.winId, ...(a.aumid ? { aumid: a.aumid } : {}), ...(site ? { via: a.app, site: a.site, iconKey: siteKey } : {}) });
       });
       r.proc = proc;
       // Tiết kiệm pin: báo tiến trình đọc để nó giãn nhịp (≤ 1 s); đổi trạng thái pin thì báo lại.
@@ -485,7 +594,7 @@ export const mainModule: MainModule | null = {
   start(ctx: ModuleContext) {
     const center = new NotificationCenter();
     const r: Run = {
-      ctx, center, access: "off", missed: new MissedTracker(), snoozed: new Set(), codeTimers: new Set(),
+      ctx, center, access: "off", missed: new MissedTracker(), snoozed: new Set(), codeTimers: new Set(), senderTimers: new Set(),
       publish: () => { if (run === r) ctx.setData({ items: notifList(), access: r.access, pending: r.missed.pending() }); },
       announce: (e) => {
         const s = ctx.settings();
@@ -495,19 +604,21 @@ export const mainModule: MainModule | null = {
         // Nhắc việc của chính mình thì phiên tập trung không che; cuộc gọi/họp (có thể đang chia sẻ màn hình) vẫn che.
         const rem = !!e.reminder && f.remindersBreakDnd;
         const hideBody = !f.showBody || s.privacyMode || (e.reminder ? (hostRef?.dndOwners() ?? []).some((o) => o === "calls" || o === "calendar") : !!hostRef?.dndRequested());
+        const shown = hideBody ? discreet(e, langOf(ctx)) : e;
         // Không làm phiền: tin thường chỉ được đếm ("N tin chờ" + tóm tắt khi hết); tin ưu tiên vẫn bung.
         if (dndNow(ctx)) {
           r.missed.observe(true, dndReason(hostRef?.dndOwners() ?? []));
-          if (!rem) { r.missed.record(e.app); showPending(r); }
+          if (!rem) { r.missed.record(shown.app); showPending(r); }
           if (!vip && !rem) return;
         }
         if (e.reminder) ctx.chime("done");
         const now = Date.now();
+        r.latestId = e.id;
         ctx.emit({ key: "latest", priority: 2, persistent: false, createdAt: now, expiresAt: now + (e.reminder ? 30_000 : vip ? 10_000 : 6000),
           ...(vip || rem ? { breakThrough: true } : {}),
           // Người gửi là tiêu đề, tên app đi riêng (nhãn nhỏ), dòng phụ chỉ là xem trước. Ẩn nội dung: chỉ tên app và icon.
-          summary: { icon: "bell", text: hideBody ? e.app || (langOf(ctx) === "en" ? "Notification" : "Thông báo") : e.title, sub: hideBody ? (vip ? vipHint(langOf(ctx)) : undefined) : e.body.split("\n")[0] || undefined, tone: e.tone ?? (vip ? "wait" : "info"),
-            ...(!hideBody && e.app && e.app !== e.title ? { source: e.app } : {}), ...(e.iconKey ? { iconKey: e.iconKey } : {}) },
+          summary: { icon: "bell", text: hideBody ? shown.app || (langOf(ctx) === "en" ? "Notification" : "Thông báo") : e.title, sub: hideBody ? (vip ? vipHint(langOf(ctx)) : undefined) : e.body.split("\n")[0] || undefined, tone: e.tone ?? (vip ? "wait" : "info"),
+            ...(!hideBody && e.app && e.app !== e.title ? { source: e.app } : {}), ...(shown.iconKey ? { iconKey: shown.iconKey } : {}) },
           data: { id: e.id, source: e.source, ...(e.code ? { hasCode: true } : {}) } });
       },
     };
@@ -535,6 +646,8 @@ export const mainModule: MainModule | null = {
     r.offDnd?.();
     for (const t of r.codeTimers) clearTimeout(t);
     r.codeTimers.clear();
+    for (const t of r.senderTimers) clearTimeout(t);
+    r.senderTimers.clear();
     if (r.wake) clearTimeout(r.wake);
     r.unlisten?.();
     for (const t of r.snoozed) clearTimeout(t);

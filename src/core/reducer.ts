@@ -104,7 +104,8 @@ export function reduce(prev: Session | undefined, e: AgentEvent): Session {
         // Không còn việc nền nào đang đợi: việc trước đã tổng kết xong. (Danh sách chưa trừ `finishedTasks` của chính sự kiện này.)
         if (!hasLiveBackground(s)) s.jobStartedAt = undefined;
       }
-      addItem(s, { kind: "prompt", ts: e.ts, label: e.message ?? "(prompt)", depth: 0 }, e);
+      dropInferred(s, "prompt", e);
+      addItem(s, { kind: "prompt", ts: e.ts, label: e.message ?? "(prompt)", depth: 0, ...(e.inferred ? { inferred: true } : {}) }, e);
       break;
 
     case "tool_start": {
@@ -241,7 +242,8 @@ export function reduce(prev: Session | undefined, e: AgentEvent): Session {
         else if (s.state === "waiting") answered(s, undefined);
         else { s.state = "done"; clearWait(s); }
       }
-      addItem(s, { kind: "stop", ts: e.ts, label: e.message ? `Xong: ${e.message}` : "Xong lượt", depth: 0 }, e);
+      dropInferred(s, "stop", e);
+      addItem(s, { kind: "stop", ts: e.ts, label: e.message ? `Xong: ${e.message}` : "Xong lượt", depth: 0, ...(e.inferred ? { inferred: true } : {}) }, e);
       break;
 
     case "interrupt":
@@ -337,6 +339,8 @@ export interface Probe {
   transcriptMtime?: number;
   /** Máy vừa ngủ dậy lúc này (ms): thời gian ngủ không phải "im lặng", đếm lại từ đây trước khi kết luận phiên không còn tín hiệu. */
   awakeSince?: number;
+  /** Sổ phiên của Claude Code đang báo bận: im lặng bao lâu cũng không phải "stale" (suy nghĩ lâu, lệnh dài, agent nền). */
+  busy?: boolean;
 }
 
 /** Sai lệch cho phép giữa đồng hồ của hook và của app trước khi coi là đồng hồ đã lùi. */
@@ -388,12 +392,12 @@ export function tick(s: Session, p: Probe): Session {
     clearWait(n);
     return n;
   }
-  if (s.state === "running" && p.now - quietFrom > staleMs) {
+  if (s.state === "running" && !p.busy && p.now - quietFrom > staleMs) {
     const n = clone(s);
     n.state = "stale";
     return n;
   }
-  if (s.state === "stale" && p.now - lastSign <= staleMs) {
+  if (s.state === "stale" && (p.busy || p.now - lastSign <= staleMs)) {
     const n = clone(s);
     n.state = "running";
     return n;
@@ -423,6 +427,12 @@ function fresh(e: AgentEvent): Session {
 
 function clone(s: Session): Session {
   return { ...s, timeline: s.timeline.map((t) => ({ ...t })), subagents: s.subagents.map((x) => ({ ...x })), stats: { ...s.stats }, seen: [...s.seen] };
+}
+
+/** Hook chậm tới sau khi island đã tự dựng mục cho đúng lượt đó (cách nhau không quá chừng này): bỏ mục tự dựng. */
+const INFERRED_MERGE_MS = 15_000;
+function dropInferred(s: Session, kind: "prompt" | "stop", e: AgentEvent) {
+  if (!e.inferred) s.timeline = s.timeline.filter((t) => !(t.kind === kind && t.inferred && Math.abs(e.ts - t.ts) <= INFERRED_MERGE_MS));
 }
 
 let counter = 0;

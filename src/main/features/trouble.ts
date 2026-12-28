@@ -3,6 +3,7 @@ import { statSync } from "node:fs";
 import { connect } from "node:net";
 import { globalShortcut, screen, shell } from "electron";
 import { evaluate, type DisplayFacts, type FullscreenFacts, type HooksFacts, type HotkeysFacts, type NotificationsFacts } from "../../core/trouble-eval";
+import { findNode } from "../../cli/node-detect";
 import { buildDisplayFacts, buildHotkeyFacts, hookAgentFacts, hotkeyList, sampleOnce } from "../../core/trouble-facts";
 import { isMainFix, isTroubleId, TROUBLE_CHANNELS, TROUBLE_IDS, type CheckResult, type MainFix, type TroubleId } from "../../core/trouble-model";
 import { isFocusing } from "../../core/focus-block";
@@ -59,9 +60,11 @@ function isOwnProcess(path: string, exe: string): boolean {
 
 function nodeWorks(): Promise<boolean> {
   return new Promise((done) => {
+    // PATH của app có thể cũ: thử thêm PATH trong registry trước khi kết luận là không có.
+    const end = (ok: boolean) => done(ok || findNode() !== null);
     try {
-      execFile("node", ["--version"], { timeout: 5000, windowsHide: true }, (err, out) => done(!err && /^v\d+/.test(String(out).trim())));
-    } catch { done(false); }
+      execFile("node", ["--version"], { timeout: 5000, windowsHide: true }, (err, out) => end(!err && /^v\d+/.test(String(out).trim())));
+    } catch { end(false); }
   });
 }
 
@@ -123,6 +126,7 @@ async function hooksFacts(f: FeatureContext): Promise<HooksFacts> {
     ...(st?.status === "error" && st.error ? { moduleError: st.error.slice(0, 160) } : {}),
     agents: hookAgentFacts(statuses),
     nodeOk, serverOk, port: s.port,
+    psFallback: process.platform === "win32",
     spoolBytes: spoolBytes(),
     ...(last > 0 ? { lastEventAt: last } : {}),
     now: Date.now(),

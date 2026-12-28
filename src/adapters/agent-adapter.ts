@@ -98,6 +98,8 @@ export interface AdapterHookState {
   permissions: boolean;
   /** Lệnh đã cài khác lệnh hiện tại (đổi đường dẫn): nên cài lại. */
   outdated?: boolean;
+  /** Claude Code/Codex: hook đã cài chạy bằng hook.ps1 (không cần Node.js). */
+  powershell?: boolean;
   /** Cấu hình của công cụ hỏng/không đọc được. */
   error?: string;
 }

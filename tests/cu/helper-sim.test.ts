@@ -102,7 +102,14 @@ describe.skipIf(process.platform !== "win32")("helper C# với chuột/phím gi�
     await s.h.call("raise", [100]); expect((await s.log()).keys).toEqual([]);
     expect((await s.h.call("raise", [200])).ok).toBe(true); const vk = (await s.log()).keys.map((k) => `${k.vk}${k.up ? "u" : "d"}`); expect(vk).toEqual(["18d", "232d", "232u", "18u"]);
   });
-  it("kéo 900 px không bị đồng hồ 15,6 ms của Windows kéo dài", { retry: 2 }, async () => {
-    await s.h.call("drag", [100, 300, 1000, 300, "l", "-"]); const { mouse } = await s.log(); const d = mouse.find((e) => e.k === "Dl")!, u = mouse.find((e) => e.k === "Ul")!; expect(u.t - d.t).toBeLessThan(900);
-  });
+  // Đo giờ thật nên máy bận (cả bộ test chạy song song) làm một lượt kéo chậm như thiếu timeBeginPeriod. Lấy lượt NHANH NHẤT trong nhiều lượt: tải chỉ làm chậm thêm,
+  // còn helper mất đồng hồ 1 ms thì không lượt nào xuống nổi 900 (90 bước × 15,6 ms = 1,4 s).
+  it("kéo 900 px không bị đồng hồ 15,6 ms của Windows kéo dài", async () => {
+    let best = Infinity;
+    for (const t0 = Date.now(); best >= 900 && Date.now() - t0 < 90_000; await sleep(best >= 900 ? 1000 : 0)) {
+      await s.set("x", 500); await s.set("y", 500); await s.h.call("mark"); await s.log();
+      await s.h.call("drag", [100, 300, 1000, 300, "l", "-"]); const { mouse } = await s.log(); const d = mouse.find((e) => e.k === "Dl")!, u = mouse.find((e) => e.k === "Ul")!; best = Math.min(best, u.t - d.t);
+    }
+    expect(best).toBeLessThan(900);
+  }, 120_000);
 });

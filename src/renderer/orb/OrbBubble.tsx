@@ -127,8 +127,10 @@ export function OrbBubble({ oc, spot, perms = [], ask, proposals = [], onProposa
   const simple = !!perm && !perm.truncated && !perm.questions?.length && !perm.danger;
   const prop = ask || perm ? undefined : proposals[0];
   const waiting = !!ask || !!perm || !!prop;
+  // Lỗi bộ nhận dạng nhường chỗ cho việc đang chờ duyệt.
+  const fix = controlling || waiting ? null : oc.fix ?? null;
   const cap = oc.captionShown && !controlling ? oc.caption : null;
-  const visible = oc.on && (controlling || (!oc.closing && (oc.open || text || cap !== null || oc.status !== "idle" || waiting)));
+  const visible = oc.on && (controlling || (!oc.closing && (oc.open || text || cap !== null || oc.status !== "idle" || waiting || !!fix)));
   const busy = oc.status === "thinking";
   const stateText = oc.status === "error" ? L.error : ask || perm ? L.propWait : prop ? (voice ? L.propVoice : L.propWait) : L[oc.status];
 
@@ -180,17 +182,17 @@ export function OrbBubble({ oc, spot, perms = [], ask, proposals = [], onProposa
   const said = waiting ? null : cap ?? lastCap.current;
   const body = said ? (said.who === "error" && !said.text ? L.micFailed : said.text) : "";
   const who = said?.who ?? "none";
-  const card = !!cap || waiting;
+  const card = !!cap || waiting || !!fix;
   const textRef = useHug(who, body);
   const scroll = useScroll(who, body, card, spot, oc.hold);
   // Khung rộng cố định khi có nút duyệt hoặc câu trả lời dài (đang chảy tới không co giãn), ôm sát chữ khi ngắn.
-  const wide = waiting || (who === "ai" && (body.length > 70 || body.includes("\n")));
+  const wide = waiting || !!fix || (who === "ai" && (body.length > 70 || body.includes("\n")));
   const grab = card && scroll.scrollable; // chỉ bắt chuột khi có gì để cuộn
   const stoppable = controlling || oc.status === "thinking" || oc.status === "speaking";
   // Nút hiện/mất dưới con trỏ ĐỨNG YÊN (không có mousemove): xét lại vùng bấm, kẻo cửa sổ trong suốt nuốt cú bấm tiếp theo hoặc để lọt cú bấm đầu.
   const canHide = !waiting && card && (who === "ai" || who === "you");
   useEffect(() => scheduleHitRetest(() => window.dispatchEvent(new Event(HIT_RETEST_EVENT)), [0, 60, 160, 320, 480]),
-    [visible, stoppable, canHide, grab, text, oc.live, oc.canEnd, ask?.id, perm?.id, prop?.text, spot]);
+    [visible, stoppable, canHide, grab, text, oc.live, oc.canEnd, ask?.id, perm?.id, prop?.text, fix?.text, fix?.busy, spot]);
   // Yêu cầu vừa hiện (hoặc vừa thay yêu cầu khác) thì bỏ qua cú bấm trong chốc lát: bấm đúp không được duyệt luôn cái chưa kịp đọc.
   const askId = perm ? `p${perm.id}` : prop ? `a${prop.text}` : "", asked = useRef({ id: "", at: 0 });
   if (asked.current.id !== askId) asked.current = { id: askId, at: performance.now() };
@@ -246,6 +248,14 @@ export function OrbBubble({ oc, spot, perms = [], ask, proposals = [], onProposa
                 {(who === "you" || who === "ai") && <span className="ocb-who">{`${who === "you" ? L.you : L.ai}: `}</span>}
                 {who === "ai" ? <Markdown text={body} copyLabel="" copiedLabel="" /> : <span className="ocb-plain">{body}</span>}
               </div>
+            </div>
+          )}
+          {fix && (
+            <div className="ocb-fix" data-hit="" role="alert">
+              <p className="ocb-fix-t">{fix.text}</p>
+              {fix.busy
+                ? <p className="ocb-fix-t ocb-fix-busy" role="status">{fix.busy}</p>
+                : <div className="ocb-perm-b"><button type="button" className="ocb-btn on" onMouseDown={keep} onClick={() => void window.island.invoke("voice:repair")}>{fix.button}</button></div>}
             </div>
           )}
           {ask && <CuApproval key={ask.id} prompt={ask} />}

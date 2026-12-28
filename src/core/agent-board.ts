@@ -57,6 +57,8 @@ export interface BoardItem {
   unseen?: boolean;
   /** Lượt xong có câu hỏi/lỗi nhưng bạn đã xem (status "done"). */
   asked?: boolean;
+  /** Phiên rảnh nhưng đã từng được giao việc (bảng không ghi "chưa giao việc"). */
+  worked?: true;
   failed?: boolean;
   /** Yêu cầu quyền đang chờ trong broker của phiên (cũ nhất trước). */
   permIds: number[];
@@ -161,7 +163,7 @@ function itemOf(s: BoardSessionInput, rs: RosterSession | undefined, opts: Board
     }
     return { ...base, status: "done", since: doneAt, unseen, ...(asked ? { asked: true, ...(s.followUp?.excerpt ? { detail: s.followUp.excerpt } : {}) } : {}), ...(failed ? { failed: true, ...(s.failure?.message ? { detail: s.failure.message } : {}) } : {}) };
   }
-  return base;
+  return s.taskTitle || s.turnStartedAt !== undefined ? { ...base, worked: true } : base;
 }
 
 function compare(a: BoardItem, b: BoardItem): number {

@@ -1,9 +1,13 @@
 import { iconKeyOf, validAumid } from "../core/app-identity";
+import { sha256Hex } from "../core/inbox-normalize";
+import { launchAumid } from "../core/web-sender";
+import { siteName, siteTileUrl } from "../core/web-sites";
 import { runPs, writeScript } from "./modules/ps";
 
 /**
  * Icon THẬT và tên app theo AUMID, hỏi shell của Windows (shell:AppsFolder\<AUMID>): đúng cho app Win32, app gói và PWA.
  * Chỉ đọc trên máy, không tải gì từ mạng, không ghi đĩa (nhớ trong RAM). Không import electron để test được.
+ * Trang web gửi thông báo cũng có khóa icon ở đây (`site`): icon Edge đã lưu, không thì ô hình tự vẽ.
  */
 export interface AppIconInfo { url?: string; name?: string }
 
@@ -127,6 +131,9 @@ export function createAumidIcons(d: AumidIconsDeps) {
   const pending = new Map<string, { p: Promise<void>; done: () => void }>();
   const queue = new Map<string, { aumid: string; done: () => void }>();
   const listeners = new Set<() => void>();
+  /** Khóa icon của trang web → ảnh và tên; `sitePng` nhớ icon thật đã thấy cho từng host. */
+  const sites = new Map<string, AppIconInfo>();
+  const sitePng = new Map<string, { url: string; key: string }>();
   let chain: Promise<void> = Promise.resolve();
   let timer: NodeJS.Timeout | undefined;
 
@@ -188,8 +195,9 @@ export function createAumidIcons(d: AumidIconsDeps) {
 
   return {
     /** Ghi nhớ khóa → AUMID (không chạy gì). `toastName` = tên trên chính toast (đúng chữ hoa), được ưu tiên. */
-    register(aumid: string, toastName?: string): string | undefined {
-      if (!validAumid(aumid)) return undefined;
+    register(raw: string, toastName?: string): string | undefined {
+      if (!validAumid(raw)) return undefined;
+      const aumid = launchAumid(raw);
       const key = iconKeyOf(aumid);
       const name = cleanName(toastName) || ids.get(key)?.toastName;
       keep(ids, key, { aumid, ...(name ? { toastName: name } : {}) }, MAX_IDS);
@@ -201,7 +209,8 @@ export function createAumidIcons(d: AumidIconsDeps) {
      * không phải chạy thêm PowerShell. Ảnh rỗng cũng nhớ (app không có icon: vẽ biểu tượng ngay, 10 phút sau tra lại).
      */
     prime(aumid: string, raw: { name?: unknown; png?: unknown }): void {
-      if (!validAumid(aumid)) return;
+      // Mục "!App" ẩn của Edge: ảnh shell trả là trang giấy trắng, không nhận.
+      if (!validAumid(aumid) || launchAumid(aumid) !== aumid) return;
       const key = iconKeyOf(aumid), url = pngUrl(raw.png), name = cleanName(raw.name);
       if (!url && cache.get(key)?.url) return;
       if (!ids.has(key)) keep(ids, key, { aumid }, MAX_IDS);
@@ -212,14 +221,31 @@ export function createAumidIcons(d: AumidIconsDeps) {
       pending.delete(key);
       if (before === undefined && nameOf(key) !== undefined) notifyNames();
     },
+    /**
+     * Khóa icon của một trang web. `png` (data URL, icon Edge đã lưu) thay ô hình tự vẽ và cho khóa KHÁC,
+     * để giao diện đã nhớ ô hình vẫn tải ảnh mới.
+     */
+    site(host: string, png?: string): string {
+      // Băm ảnh một lần lúc nhận (hàm này được gọi lại mỗi lần vẽ danh sách hộp thư).
+      const changed = !!png?.startsWith("data:image/png;base64,") && sitePng.get(host)?.url !== png;
+      if (changed) keep(sitePng, host, { url: png!, key: iconKeyOf(`web:${host}:${sha256Hex(png!)}`) }, MAX_CACHE);
+      const real = sitePng.get(host);
+      const key = real?.key ?? iconKeyOf(`web:${host}`);
+      keep(sites, key, { url: real?.url ?? siteTileUrl(host), name: siteName(host) }, MAX_IDS);
+      // Ảnh thật vừa có (có thể đến muộn): hộp thư vẽ lại để đổi khóa icon.
+      if (changed) notifyNames();
+      return key;
+    },
     /** Tra trước ở nền (không chờ). */
     warm(key: string): void { void resolve(key); },
     async get(key: string): Promise<AppIconInfo> {
+      const site = sites.get(key);
+      if (site) return { ...site };
       await resolve(key);
       const url = cache.get(key)?.url, name = nameOf(key);
       return { ...(url ? { url } : {}), ...(name ? { name } : {}) };
     },
-    /** Gọi khi một lô vừa cho thêm tên app (để hộp thư vẽ lại nhãn). Trả hàm hủy. */
+    /** Gọi khi vừa có thêm tên app hoặc icon trang (để hộp thư vẽ lại). Trả hàm hủy. */
     onNames(f: () => void): () => void { listeners.add(f); return () => { listeners.delete(f); }; },
   };
 }

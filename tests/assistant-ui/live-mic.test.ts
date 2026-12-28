@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { orbAction, routeProblem, routeTranscript } from "../../src/renderer/assistant/live-mic";
+import { orbAction, routeProblem, routeTranscript, silenceHint } from "../../src/renderer/assistant/live-mic";
 
 describe("routeTranscript: chữ nhận dạng về tới thì làm gì", () => {
   it("phiên thu đã bị hủy (bấm Kết thúc lúc đang chép lời) → bỏ, không gửi", () => {
@@ -32,6 +32,26 @@ describe("routeProblem: mic báo lỗi / không nghe thấy gì", () => {
   });
   it("nói trực tiếp: im lặng KHÔNG tự tắt theo số lượt (hạn im lặng tính theo thời gian, có báo trước: core/activity-holds liveIdle)", () => {
     for (const n of [1, 2, 3, 10, 100]) expect(routeProblem("live", false, n)).toBe("retry");
+  });
+});
+
+describe("routeProblem: lỗi nhận dạng / mic đứng không được nuốt", () => {
+  it("nói trực tiếp: lỗi nhận dạng báo ngay; lần thứ 3 liên tiếp thì kết thúc", () => {
+    expect(routeProblem("live", false, 1, "stt")).toBe("warn");
+    expect(routeProblem("live", false, 2, "stt")).toBe("warn");
+    expect(routeProblem("live", false, 3, "stt")).toBe("end");
+  });
+  it("mic đứng: mở lại một lần, lần thứ 2 liên tiếp thì kết thúc", () => {
+    expect(routeProblem("live", false, 1, "stalled")).toBe("warn");
+    expect(routeProblem("live", false, 2, "stalled")).toBe("end");
+  });
+  it("ngoài Live → thông báo; phiên đã hủy → im lặng", () => {
+    expect(routeProblem("oneshot", false, 9, "stt")).toBe("toast");
+    expect(routeProblem(null, false, 9, "stt")).toBe("drop");
+  });
+  it("2 lượt liền không nghe ra gì thì nhắc kiểm tra micro", () => {
+    expect(silenceHint(1)).toBe(false);
+    expect(silenceHint(2)).toBe(true);
   });
 });
 

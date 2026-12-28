@@ -30,7 +30,7 @@ describe("sổ danh mục tệp dữ liệu", () => {
     expect(classifyData("perm-log/decisions.1.ndjson").export).toBe("ndjson");
     expect(classifyData("perm-log/zzz").export).toBe("none");
     expect(classifyData("config.json").export).toBe("settings");
-    for (const n of ["hook.js", "codex-hook.js", "agent-island-cursor-hook.js"]) expect(classifyData(n).keep, n).toBe(true);
+    for (const n of ["hook.js", "codex-hook.js", "agent-island-cursor-hook.js", "hook.ps1"]) expect(classifyData(n).keep, n).toBe(true);
     expect(classifyData("audio-helper.ps1").keep).toBe(false);
   });
 });

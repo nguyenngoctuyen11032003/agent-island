@@ -37,6 +37,8 @@ const UNHEARD = 3, HOLD = 250;
 export const WINDOW = 300;
 /** nhịp hỏi chuột khi thú cưng đang nghỉ: đủ nhanh để cử động đầu tiên không thấy trễ */
 const REST_POLL = 48, DEEP_POLL = 110, /** thú cưng làm con trỏ: chuột vừa nhúc nhích là phải đi ngay */ CURSOR_POLL = 16;
+/** tiến trình phụ báo chuột vừa nhúc nhích: hỏi dày chừng này ms, lỡ tin tới trước khi Windows kịp dời con trỏ */
+const STIRRED = 200;
 /** khung trễ tới mấy cũng chỉ bước chừng này (giây): thà chậm lại một chút còn hơn phóng đi */
 const LONGEST = 0.13;
 /** Góc cửa sổ chỉ nằm ở điểm chẵn cả DIP lẫn điểm ảnh thật (125%: mỗi 4 DIP): Windows khỏi làm tròn, cửa sổ khỏi dao động ±1 điểm, hình khỏi rung. */
@@ -48,18 +50,20 @@ export function createSymbiController(env: SymbiEnv): SymbiController {
   let set: SymbiSettings | null = null, brain: SymbiBrain | null = null, win: SymbiWin | null = null;
   /** at: chỗ cửa sổ đang đứng; stamp: dấu giờ của nhịp trước, null khi khung vừa rồi do hẹn giờ vẽ */
   let timer: unknown = null, drawn = 0, at: Box | null = null, /** chỗ của vài khung vừa gửi, đợi lớp phủ vẽ xong khung nào thì dời tới chỗ khung đó */ sent: Box[] = [], stamp: number | null = null, hidden = false, leaving = false, beating = false, /** thú cưng đang né cửa sổ hệ thống mà lớp phủ không vẽ đè được */ away = false;
-  const shade = createShade(); let unheard = 0;
+  const shade = createShade(); let unheard = 0, stirred = -Infinity;
   let scale = 1, grow: { from: number; to: number; t: number } | null = null;
 
   const options = (s: SymbiSettings) => ({ scale, sleepSec: s.sleepSec, mode: s.mode, calm: env.calm(), kind: s.kind, asCursor: petAsCursor(s) });
   const look = (s: SymbiSettings): SymbiLook => ({ kind: s.kind, energy: s.energy, tendrils: s.tendrils, sound: s.sound, say: PET_SAYS[s.kind][env.lang()] });
   const stop = () => { if (timer !== null) env.clearTimer(timer); timer = null; };
   const arm = (ms: number) => { stop(); timer = env.setTimer(() => tick(), ms); };
+  /** vừa có thao tác: nghĩ và vẽ ngay trong lúc nhận tin, không đợi hẹn giờ (Windows làm tròn lên chừng 15,6 ms). Đang chạy theo lớp phủ hay vừa vẽ xong thì tick tự hoãn */
+  const atOnce = () => { stop(); tick(); };
 
   /** đã né xong: không vẽ, không kêu, không hẹn giờ cho tới khi con trỏ ra khỏi vùng */
   const gone = () => away && brain!.frame.life <= 0;
 
-  function close(): void { stop(); if (win?.alive()) win.destroy(); win = null; brain = null; at = stamp = null; sent = []; beating = hidden = leaving = away = false; }
+  function close(): void { stirred = -Infinity; stop(); if (win?.alive()) win.destroy(); win = null; brain = null; at = stamp = null; sent = []; beating = hidden = leaving = away = false; }
 
   function open(s: SymbiSettings): boolean {
     const p = env.cursor(), t = env.now(), room = env.display(p); scale = petScale(s); grow = null;
@@ -131,9 +135,9 @@ export function createSymbiController(env: SymbiEnv): SymbiController {
   /** hẹn lần xem kế tiếp; trừ thời gian đã dùng để giữ đều nhịp */
   function rest(t: number): void {
     if (gone()) { doze(t); return; }
-    const next = brain!.pace();
+    const next = brain!.pace(), eager = t - stirred < STIRRED;
     if (next !== 16) beating = false;
-    arm(next === 0 ? DEEP_POLL : next === 16 ? (beating ? BEAT_LOST : SPIN) : petAsCursor(set!) ? Math.max(4, Math.min(next, CURSOR_POLL) - (env.now() - t)) : next <= 33 ? Math.max(4, next - (env.now() - t)) : Math.min(next, REST_POLL));
+    arm(next === 16 ? (beating ? BEAT_LOST : SPIN) : eager || (next !== 0 && petAsCursor(set!)) ? Math.max(4, Math.min(next || CURSOR_POLL, CURSOR_POLL) - (env.now() - t)) : next === 0 ? DEEP_POLL : next <= 33 ? Math.max(4, next - (env.now() - t)) : Math.min(next, REST_POLL));
   }
   const arm2 = (s: SymbiSettings) => { if (open(s)) arm(16); };
 
@@ -150,15 +154,21 @@ export function createSymbiController(env: SymbiEnv): SymbiController {
     signal(s) {
       if (s.kind === "above") { shade.over(s.on, env.now()); if (brain && set && !hidden) { dodge(env.now()); arm(0); } return; }
       if (!brain) return;
+      // chuột vừa nhúc nhích sau một lúc yên: đang hẹn thưa thì xem luôn, khỏi đợi tới lần hỏi kế
+      if (s.kind === "moved") { if (!hidden && !away && !leaving && brain.pace() !== 16) { stirred = env.now(); atOnce(); } return; }
       // đang ẩn vẫn phải nhận trạng thái (hình con trỏ, nhả nút): tiến trình phụ chỉ báo khi có thay đổi.
       // Bấm, cuộn trong menu Start thì không phải chuyện của thú cưng
       if (s.kind === "shape") brain.shape(s.shape);
-      else if (s.kind === "button" && (!(hidden || away) || !s.down)) { if (s.down && !leaving) win?.press(); brain.button(s.button, s.down); }
+      else if (s.kind === "button" && (!(hidden || away) || !s.down)) {
+        // bấm xuống thì lấy chỗ con trỏ lúc này: dùng chỗ của lần hỏi trước, bấm ngay sau khi rê sẽ bị đọc thành kéo
+        if (s.down) { if (!leaving) win?.press(); if (!(hidden || away)) sense(env.now()); }
+        brain.button(s.button, s.down);
+      }
       else if (hidden || away) return;
-      else if (s.kind === "wheel") brain.wheel(s.notches);
+      else if (s.kind === "wheel") brain.wheel(s.notches, s.side);
       else if (s.kind === "volume") brain.volume();
       else return;
-      if (!hidden && brain.pace() === 16) arm(0);
+      if (!hidden && brain.pace() === 16) atOnce();
     },
     beat(now) {
       if (!brain || !win || !set || hidden || timer === null || brain.pace() !== 16) return null;

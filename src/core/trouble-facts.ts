@@ -90,6 +90,7 @@ export function hookAgentFacts(statuses: unknown): HookAgentFacts[] {
       canInstall: caps.install === true,
       installed: r.hooksInstalled === true,
       outdated: hs.outdated === true,
+      ...(hs.powershell === true ? { powershell: true } : {}),
       ...(typeof r.error === "string" && r.error ? { error: r.error.slice(0, 160) } : {}),
     });
   }

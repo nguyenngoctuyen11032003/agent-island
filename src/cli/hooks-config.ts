@@ -1,8 +1,11 @@
-import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { chainStatusLine, isOurStatusCommand, rebaseStatusLine, statusLineState, unchainStatusLine, type StatusLine, type StatusLineState } from "../core/statusline-chain";
+import { chainStatusLine, isOurStatusCommand, rebaseStatusLine, splitStatusCommand, statusLineState, unchainStatusLine, type StatusLine, type StatusLineState } from "../core/statusline-chain";
+import { nodeAvailable } from "./node-detect";
+import { isPsCommand, powershellCommand, PS_HOOK_TIMEOUT_S, psHookPath, psHookUsable } from "./ps-hook";
+
+export { nodeAvailable };
 
 /** Sự kiện cần theo dõi. Interrupt/PostToolUseFailure/StopFailure/SubagentStart có trong Claude Code >= 2.1.x (xem README). */
 export const EVENTS = [
@@ -30,6 +33,19 @@ const quote = (p: string) => `"${p.replace(/"/g, '\\"')}"`;
 export function hookCommand(hookJs: string): string {
   // `node "<đường dẫn>"`: đường dẫn có dấu cách và \ trên Windows đều ổn khi nằm trong dấu ngoặc kép.
   return `node ${quote(hookJs)}`;
+}
+
+/** Hook chạy bằng gì: Node.js (mặc định) hay PowerShell (máy Windows không có Node.js, xem hook/hook.ps1). */
+export type HookRuntime = "node" | "powershell";
+
+export function claudeHookCommand(hookJs: string, runtime: HookRuntime = "node"): string {
+  return runtime === "powershell" ? powershellCommand(psHookPath(hookJs)) : hookCommand(hookJs);
+}
+
+/** Có Node.js → như trước giờ. Không có → hook.ps1 nếu dùng được (đã chép cạnh hook.js); không thì vẫn ghi lệnh Node kèm cảnh báo. */
+function pickRuntime(hookJs: string, hasNode: () => boolean, platform: NodeJS.Platform): { runtime: HookRuntime; broken: boolean } {
+  if (hasNode()) return { runtime: "node", broken: false };
+  return psHookUsable(psHookPath(hookJs), platform) ? { runtime: "powershell", broken: false } : { runtime: "node", broken: true };
 }
 
 const isOurStatus = (s: Settings["statusLine"]) => isOurStatusCommand(s?.command, MARK);
@@ -64,7 +80,7 @@ export function addHooks(data: Settings, command: string, withPermission: boolea
     const groups = [...(hooks[ev] ?? [])];
     const entry: HookEntry = { type: "command", command };
     if (ev === PERMISSION_EVENT) entry.timeout = 600;
-    else entry.timeout = 5;
+    else entry.timeout = isPsCommand(command) ? PS_HOOK_TIMEOUT_S : 5;
     if (BACKGROUND_EVENTS.has(ev)) entry.async = true;
     groups.push({ matcher: "*", hooks: [entry] });
     hooks[ev] = groups;
@@ -109,6 +125,14 @@ export function isInstalled(data: Settings): boolean {
   return isOurStatus(data.statusLine) || Object.values(data.hooks ?? {}).some((gs) => gs.some((g) => g.hooks?.some(isOurs)));
 }
 
+/** Hook của Claude Code đã cài chạy bằng gì: "node" nếu còn bất kỳ lệnh nào gọi node, null nếu chưa cài. */
+export function installedRuntime(data: Settings): HookRuntime | null {
+  const ours = Object.values(data.hooks ?? {}).flatMap((gs) => gs.flatMap((g) => (g.hooks ?? []).filter(isOurs))).map((h) => h.command as string);
+  if (isOurStatus(data.statusLine)) ours.push(splitStatusCommand(data.statusLine!.command!).base);
+  if (ours.length === 0) return null;
+  return ours.every(isPsCommand) ? "powershell" : "node";
+}
+
 const RETRYABLE = new Set(["EPERM", "EBUSY", "EACCES"]);
 const sleepSync = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
@@ -149,19 +173,14 @@ function write(file: string, raw: string | null, data: Settings, next: Settings)
   return writeSettingsAtomic(file, raw, next);
 }
 
-/** Hook chạy bằng `node`; bản cài native của Claude Code không kèm Node nên phải kiểm tra. */
+/** Hook (của agent không có hook.ps1, hoặc khi hook.ps1 không dùng được) chạy bằng `node`; bản cài native của Claude Code không kèm Node. */
 export const NODE_MISSING_WARNING = "Không tìm thấy Node.js trên PATH: hook sẽ không chạy. Cài Node.js 20+ rồi bấm Cài lại.";
-export function nodeAvailable(): boolean {
-  try {
-    const r = spawnSync("node", ["--version"], { timeout: 5000, windowsHide: true, encoding: "utf8" });
-    return r.status === 0 && /^v\d+/.test((r.stdout ?? "").trim());
-  } catch { return false; }
-}
 
-export function install(file: string, hookJs: string, withPermission: boolean, hasNode: () => boolean = nodeAvailable, opts: { chainStatus?: boolean } = {}): { backup: string | null; warning?: string } {
+export function install(file: string, hookJs: string, withPermission: boolean, hasNode: () => boolean = nodeAvailable, opts: { chainStatus?: boolean; platform?: NodeJS.Platform } = {}): { backup: string | null; warning?: string; runtime?: "powershell" } {
   const { data, raw } = readSettings(file);
-  const backup = write(file, raw, data, addHooks(data, hookCommand(hookJs), withPermission, opts));
-  return hasNode() ? { backup } : { backup, warning: NODE_MISSING_WARNING };
+  const { runtime, broken } = pickRuntime(hookJs, hasNode, opts.platform ?? process.platform);
+  const backup = write(file, raw, data, addHooks(data, claudeHookCommand(hookJs, runtime), withPermission, opts));
+  return { backup, ...(broken ? { warning: NODE_MISSING_WARNING } : {}), ...(runtime === "powershell" ? { runtime } : {}) };
 }
 
 /** Trạng thái status line của settings.json (để giao diện biết có số hạn mức Claude hay không và có thể nối được không). */
@@ -180,10 +199,10 @@ export type StatusChainResult =
  * Bật nhận số hạn mức Claude (người dùng đã xác nhận): chưa có status line → đặt của ta; có status line riêng → NỐI (lệnh gốc được giữ
  * nguyên trong --chain, gỡ là khôi phục); đã là của ta → chỉ cập nhật đường dẫn. Sao lưu settings.json trước khi ghi; ghi nguyên tử.
  */
-export function enableStatusChain(file: string, hookJs: string): StatusChainResult {
+export function enableStatusChain(file: string, hookJs: string, hasNode: () => boolean = nodeAvailable, platform: NodeJS.Platform = process.platform): StatusChainResult {
   try {
     const { data, raw } = readSettings(file);
-    const base = `${hookCommand(hookJs)} --status`;
+    const base = `${claudeHookCommand(hookJs, pickRuntime(hookJs, hasNode, platform).runtime)} --status`;
     const st = statusLineState(data.statusLine as StatusLine | undefined, MARK);
     if (st === "unsupported") return { ok: false, error: "unsupported", message: "statusLine không phải dạng lệnh" };
     let next: Settings;

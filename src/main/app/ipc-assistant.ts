@@ -15,7 +15,7 @@ import { registerChatIpc } from "../chat";
 import { ChatController } from "../chat-controller";
 import { resolveProject } from "../launch";
 import { refreshKeyState, setKey } from "../modules/assistant";
-import { defaultVocab, VOICE_DIR } from "../modules/voice";
+import { defaultVocab, VOICE_DIR, VoiceError } from "../modules/voice";
 import { safeSend } from "../integrate";
 import { chatStore, ctx, inTempDir, launcherIndex, memoryStore, mods, store } from "./context";
 import { runAction } from "./actions";
@@ -33,6 +33,7 @@ import { logRenderer, traceEnabled, traceFor } from "../chat-trace";
 
 /** Giọng đọc tiếng Việt offline (Piper). Sự kiện đi chung kênh voice:event, type "tts"; trạng thái sẵn sàng đi kèm snapshot. */
 let ensuring = false;
+const haveVoiceFiles = (s: { hasBinary: boolean; hasModel: boolean }) => s.hasBinary && s.hasModel;
 /**
  * Tự cài giọng nói khi cần (gọi nhiều lần cũng chỉ chạy một lượt).
  * Nhận dạng: tải bản Nhanh (~190 MB) trước để dùng được sớm; máy mới cài lần đầu thì tải tiếp phần nặng hơn
@@ -46,9 +47,10 @@ function ensureVoice(basicOnly = false) {
   const jobs: Array<Promise<unknown>> = [];
   // Piper (giọng đọc tiếng Việt nâng cao) chỉ tải khi người dùng mở trò chuyện; tự tải nền lúc khởi động chỉ lấy phần nhận dạng.
   if (!basicOnly && ctx.settings.voiceLang === "vi" && !ttsMod.status().ready && !ttsMod.status().installing) jobs.push(ttsMod.install());
+  // Xét theo "đủ tệp" chứ không theo "ready": thiếu thư viện Visual C++ (ready = false) không được làm dừng việc tải, và không tự cài thư viện ở đây.
   jobs.push((async () => {
-    if (voiceMod.status().ready || voiceMod.status().installing) return;
-    if (!(await voiceMod.install("fast", false)).ready) return;
+    if (haveVoiceFiles(voiceMod.status()) || voiceMod.status().installing) return;
+    if (!haveVoiceFiles(await voiceMod.install("fast", false))) return;
     if (!basicOnly && voiceMod.plan(ctx.settings.voiceQuality, ctx.settings.voiceGpu).length) await voiceMod.install(ctx.settings.voiceQuality, ctx.settings.voiceGpu);
   })());
   void Promise.allSettled(jobs).then(() => { ensuring = false; });
@@ -67,13 +69,13 @@ function autoFetchVoice(): void {
   const mark = join(DATA_DIR, "voice-autofetch.json");
   if (existsSync(mark) || ctx.settings.voiceEngine === "windows") return;
   const t = setTimeout(() => {
-    if (mods.voiceMod.status().ready || mods.voiceMod.status().installing) { try { mkdirSync(DATA_DIR, { recursive: true }); writeFileSync(mark, "{}"); } catch { /* không ghi được dấu */ } return; }
+    if (haveVoiceFiles(mods.voiceMod.status()) || mods.voiceMod.status().installing) { try { mkdirSync(DATA_DIR, { recursive: true }); writeFileSync(mark, "{}"); } catch { /* không ghi được dấu */ } return; }
     ensureVoice(true);
     const poll = setInterval(() => {
       const st = mods.voiceMod.status();
       if (st.installing) return;
       clearInterval(poll);
-      if (st.ready) { try { mkdirSync(DATA_DIR, { recursive: true }); writeFileSync(mark, "{}"); } catch { /* không ghi được dấu */ } }
+      if (haveVoiceFiles(st)) { try { mkdirSync(DATA_DIR, { recursive: true }); writeFileSync(mark, "{}"); } catch { /* không ghi được dấu */ } }
     }, 5000);
     poll.unref?.();
   }, 30_000);
@@ -168,7 +170,9 @@ export function registerAssistantIpc(): { stop: () => Promise<void> } {
     const total = mb >= 1000 ? `≈ ${(mb / 1000).toFixed(1)} GB` : `≈ ${Math.round(mb)} MB`;
     return { ...voiceMod.status(), active: voiceMod.active(voicePrefs()), info: { items, dir: VOICE_DIR, total } };
   });
-  h("voice:install", () => voiceMod.install(ctx.settings.voiceQuality, ctx.settings.voiceGpu));
+  // Người dùng bấm Tải về: thiếu thư viện Visual C++ thì cài luôn. "Sửa ngay" trên thẻ Live / Cài đặt / Thử mic đi qua voice:repair.
+  h("voice:install", () => voiceMod.install(ctx.settings.voiceQuality, ctx.settings.voiceGpu, { repair: true }));
+  h("voice:repair", () => voiceMod.repair());
   // Mic đã chọn (theo tên thiết bị — mã thiết bị của Chromium có thể đổi) và có bật lọc ồn của trình duyệt không.
   h("voice:prefs", () => ({ mic: ctx.settings.voiceMic, noise: ctx.settings.voiceNoise }));
   h("voice:uninstall", () => voiceMod.uninstall());
@@ -205,7 +209,7 @@ export function registerAssistantIpc(): { stop: () => Promise<void> } {
   // Kết quả gồm `lowTrust` (nghe không chắc → giao diện nên hỏi lại, đừng tự làm), xem core/stt-trust.ts.
   h("voice:transcribe", async (_e, wav: ArrayBuffer) => {
     try { const r = await voiceMod.transcribe(Buffer.from(wav), voicePrefs()); return { ok: true, ...r }; }
-    catch (e) { return { ok: false, message: (e as Error).message }; }
+    catch (e) { return { ok: false, code: e instanceof VoiceError ? e.code : "stt-failed", message: (e as Error).message }; }
   });
   /* ---- đọc chính tả bằng engine Windows + chọn engine (xem core/voice-engine.ts) ---- */
   const sttPlan = async () => {

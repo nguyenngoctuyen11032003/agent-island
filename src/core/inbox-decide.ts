@@ -124,13 +124,24 @@ function ruleMatches(r: InboxRule, it: DecideItem, text: string): boolean {
   return true;
 }
 
+/**
+ * Tắt tiếng lưu từ bản trước, khi Cốc Cốc / Firefox còn là "app:<tên>" và toast không AUMID dồn vào "windows-toast": vẫn áp đúng
+ * cho những tin đó (không lan sang trình duyệt hay app khác).
+ */
+function legacyMute(target: string, it: DecideItem): boolean {
+  if (target === fold("windows-toast")) return it.sourceId === "windows-toast" && it.aumid === undefined;
+  if (it.logicalSource !== "browser") return false;
+  if (target === fold("app:Cốc Cốc")) return /^browser($|\.)/i.test(it.aumid ?? "");
+  return target === fold("app:Firefox") && /^(308046b0af4a39cb|e7cf176e110c211b)$/i.test(it.aumid ?? "");
+}
+
 function activeMute(it: DecideItem, ctx: DecideContext): ReasonCode | undefined {
   for (const m of ctx.mutes ?? []) {
     if (m.until !== undefined && m.until <= ctx.at) continue;
     const t = fold(m.target);
     if (m.scope === "conversation" && it.conversationId === m.target) return "muted-conversation";
     if (m.scope === "source" && it.sourceId === m.target) return "muted-source";
-    if (m.scope === "logical_source" && fold(it.logicalSource) === t) return "muted-source";
+    if (m.scope === "logical_source" && (fold(it.logicalSource) === t || legacyMute(t, it))) return "muted-source";
     if (m.scope === "account" && it.accountId === m.target) return "muted-account";
     if (m.scope === "app" && it.aumid !== undefined && fold(it.aumid) === t) return "muted-app";
   }

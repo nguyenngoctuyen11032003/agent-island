@@ -6,6 +6,17 @@
 
 ## [Chưa phát hành]
 
+### Trợ lý giọng nói, trạng thái agent, clipboard, hộp thư và thú cưng (2026-12-28)
+
+Kiểm bằng test tự động (15.416 đạt). Chưa thử trên máy sạch; chưa thử micro thật, thông báo thật và thao tác chuột thật trên bản build này.
+
+- **Trợ lý giọng nói hết "Đang nghe..." mãi:** nguyên nhân là máy thiếu thư viện Microsoft Visual C++ nên bộ nhận dạng không chạy, còn lỗi thì bị nuốt. Bộ cài và bản zip nay kèm sẵn các DLL cần thiết, có nút "Sửa ngay" dự phòng. Lỗi nhận dạng được hiện ra, micro treo hay câu đọc kẹt đều tự thoát.
+- **Agent Claude hiện đúng trạng thái kể cả khi không có hook:** trước đây phiên mở sẵn cứ ở "chưa giao việc" dù đang chạy hoặc đã trả lời.
+- **Máy không có Node.js vẫn dùng được hook:** thêm `hook.ps1` chạy bằng PowerShell. Máy đang cài hook cũ sẽ được hỏi cập nhật.
+- **Clipboard không còn tự thêm chữ khi gõ tiếng Việt:** nội dung do UniKey, EVKey, OpenKey... ghi vào được bỏ qua.
+- **Hộp thư nhận ra website gửi thông báo** (Facebook, Zalo, Gmail... qua Edge, Cốc Cốc, Chrome, Firefox) và hiện biểu tượng tương ứng. Để làm việc này, app đọc (chỉ đọc) cơ sở dữ liệu thông báo của Windows, xem `docs/privacy.md`.
+- **Thú cưng phản ứng nhanh hơn và đúng thao tác hơn:** đang ngủ vẫn nhận cuộn, kéo, âm lượng, chờ máy ngay; nhấn giữ nhanh hơn; lắc nhẹ dễ nhận hơn.
+
 ### Mèo và chó tỉ lệ gọn hơn, chân không chéo, tiếng trong và êm (2026-12-27)
 
 Kiểm bằng test tự động, bảng khung hình và số đo âm thanh. Chưa nghe thử trên loa, chưa thử trên app thật.

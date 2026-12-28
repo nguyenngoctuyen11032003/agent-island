@@ -61,6 +61,12 @@ describe("packaging/installer.nsh (kiểm tĩnh; chạy thật cần máy sạch
     for (const r of rm) expect(r).toMatch(/\.agent-island|\$\{PRODUCT_NAME\}/);
     expect(un).not.toMatch(/RMDir \/r "\$(PROFILE|APPDATA|SMPROGRAMS)"/);
   });
+  it("Codex trỏ tới codex-hook.js: cũng để lại bia mộ cùng nội dung, chỉ khi hook không bị gỡ", () => {
+    expect(un).toContain('FileOpen $2 "$PROFILE\\.agent-island\\codex-hook.js" w');
+    const written = [...un.matchAll(/FileWrite \$2 "([^"]*)\$\\r\$\\n"/g)].map((m) => m[1]);
+    expect(written).toEqual([...TOMBSTONE_LINES]);
+    expect(un.indexOf('$aiHooksGone != "1"')).toBeLessThan(un.indexOf("codex-hook.js\" w"));
+  });
   it("giữ hook mà xóa dữ liệu → để lại bia mộ hook.js đúng nội dung TOMBSTONE_HOOK_JS", () => {
     expect(un).toContain('FileOpen $0 "$PROFILE\\.agent-island\\hook.js" w');
     const written = [...un.matchAll(/FileWrite \$0 "([^"]*)\$\\r\$\\n"/g)].map((m) => m[1]);

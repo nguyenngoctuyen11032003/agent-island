@@ -7,7 +7,7 @@
  *  - Menu Start, Tìm kiếm, bảng thông báo nằm ở lớp cao hơn mọi cửa sổ thường: lớp phủ không vẽ đè được nên báo khi con trỏ
  *    tới gần đó để thú cưng né đi.
  * Không đọc bàn phím, không đọc nội dung cửa sổ, không gửi thao tác nào ra ngoài.
- * In ra: "R" sẵn sàng; "L1/L0 R1/R0 M1/M0"; "W <nấc>"; "C a|t|w|h"; "V"; "K 1|0" (con trỏ đã thành bóng / đã trả lại); "A 1|0" (con trỏ ở gần cửa sổ lớp cao);
+ * In ra: "R" sẵn sàng; "L1/L0 R1/R0 M1/M0"; "W <nấc>" (lăn dọc), "H <nấc>" (lăn ngang); "P" (chuột vừa đi sau một lúc yên: main đang nghỉ thì dậy ngay); "C a|t|w|h"; "V"; "K 1|0" (con trỏ đã thành bóng / đã trả lại); "A 1|0" (con trỏ ở gần cửa sổ lớp cao);
  * "E <mã>".
  */
 export const INPUT_SCRIPT = String.raw`
@@ -62,7 +62,10 @@ public static class AiSymbi {
   [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
   interface IDevEnum { int EnumAudioEndpoints(int f, int m, out IntPtr c); [PreserveSig] int GetDefaultAudioEndpoint(int flow, int role, out IDev d); }
   [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-  interface IDev { [PreserveSig] int Activate(ref Guid iid, int ctx, IntPtr p, [MarshalAs(UnmanagedType.IUnknown)] out object o); }
+  interface IDev {
+    [PreserveSig] int Activate(ref Guid iid, int ctx, IntPtr p, [MarshalAs(UnmanagedType.IUnknown)] out object o);
+    int OpenPropertyStore(int access, out IntPtr store); [PreserveSig] int GetId([MarshalAs(UnmanagedType.LPWStr)] out string id);
+  }
   [ComImport, Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
   interface IVol {
     int RegisterControlChangeNotify(IntPtr p); int UnregisterControlChangeNotify(IntPtr p); int GetChannelCount(out int c);
@@ -76,7 +79,7 @@ public static class AiSymbi {
   static readonly byte[] buf = new byte[256];
   static readonly bool[] down = new bool[3];
   static WndProc proc; static IntPtr win; static bool watching, cursorsOn; static volatile bool gone;
-  static char shape = 'a'; static int tick; static IVol vol; static float lastVol = -1; static bool lastMute;
+  static char shape = 'a'; static int tick, lastMove; static IVol vol; static float lastVol = -1; static bool lastMute; static string lastDev;
   static IntPtr hWait, hBusy, hText;
   // tên tệp tạm, cùng thứ tự với Ids
   static readonly string[] Names = { "Arrow", "Hand", "IBeam", "Wait", "AppStarting", "Crosshair", "SizeAll", "SizeNS", "SizeWE", "SizeNWSE", "SizeNESW", "No", "Help", "UpArrow" };
@@ -97,6 +100,10 @@ public static class AiSymbi {
     uint size = (uint)buf.Length, head = (uint)(8 + 2 * IntPtr.Size);
     uint got = GetRawInputData(l, 0x10000003, buf, ref size, head);
     if (got == uint.MaxValue || got < head + 8 || BitConverter.ToInt32(buf, 0) != 0) return;
+    // lLastX, lLastY: chỉ báo nhịp đầu tiên sau 0,1 giây yên, lúc đang đi liên tục thì main tự hỏi chỗ con trỏ
+    if (got >= head + 20 && (BitConverter.ToInt32(buf, (int)head + 12) | BitConverter.ToInt32(buf, (int)head + 16)) != 0) {
+      int now = Environment.TickCount; if (unchecked(now - lastMove) > 100) Say("P"); lastMove = now;
+    }
     int f = BitConverter.ToUInt16(buf, (int)head + 4);
     if (f == 0) return;
     bool swap = GetSystemMetrics(23) != 0; int a = swap ? 1 : 0, b = swap ? 0 : 1;
@@ -104,6 +111,7 @@ public static class AiSymbi {
     if ((f & 4) != 0) Button(b, true); if ((f & 8) != 0) Button(b, false);
     if ((f & 16) != 0) Button(2, true); if ((f & 32) != 0) Button(2, false);
     if ((f & 0x400) != 0) Say("W " + BitConverter.ToInt16(buf, (int)head + 6));
+    if ((f & 0x800) != 0) Say("H " + BitConverter.ToInt16(buf, (int)head + 6));
   }
   static void Poll() {
     // bàn di chuột và phần mềm giả lập có thể không qua Raw Input: đối chiếu với trạng thái phím thật
@@ -115,17 +123,18 @@ public static class AiSymbi {
       if (s != shape) { shape = s; Say("C " + s); }
     }
     Above(c.x, c.y);
-    // âm lượng hỏi dày hơn thì tiếng kêu đáp lại mới kịp; đổi giao diện Windows, đổi cỡ con trỏ thì bộ gốc hiện lại: đặt lại
-    if (++tick % 2 == 0) Volume();
-    if (cursorsOn && tick % 30 == 0 && Print() != worn) Dress();
+    // âm lượng hỏi mỗi nhịp thì thú cưng đáp mới kịp; đổi giao diện Windows, đổi cỡ con trỏ thì bộ gốc hiện lại: đặt lại
+    ++tick; Volume();
+    if (cursorsOn && tick % 45 == 0 && Print() != worn) Dress();
   }
   static void Volume() {
     try {
-      if (vol == null || tick % 150 < 2) {
+      // chừng 7 giây lấy lại thiết bị một lần; vẫn loa cũ thì giữ số cũ, không thì một lần vặn rơi đúng nhịp này bị mất
+      if (vol == null || tick % 225 == 0) {
         if (vol != null) Marshal.ReleaseComObject(vol); vol = null;
-        IDev d; object o; Guid iid = typeof(IVol).GUID; var en = (IDevEnum)(object)new DevEnum();
-        if (en.GetDefaultAudioEndpoint(0, 0, out d) == 0 && d != null) { if (d.Activate(ref iid, 23, IntPtr.Zero, out o) == 0) vol = (IVol)o; Marshal.ReleaseComObject(d); }
-        Marshal.ReleaseComObject(en); lastVol = -1;
+        IDev d; object o; string id = null; Guid iid = typeof(IVol).GUID; var en = (IDevEnum)(object)new DevEnum();
+        if (en.GetDefaultAudioEndpoint(0, 0, out d) == 0 && d != null) { d.GetId(out id); if (d.Activate(ref iid, 23, IntPtr.Zero, out o) == 0) vol = (IVol)o; Marshal.ReleaseComObject(d); }
+        Marshal.ReleaseComObject(en); if (id != lastDev) { lastDev = id; lastVol = -1; }
       }
       float v; bool m;
       if (vol == null || vol.GetMasterVolumeLevelScalar(out v) != 0 || vol.GetMute(out m) != 0) { vol = null; return; }
@@ -138,7 +147,8 @@ public static class AiSymbi {
     var d = new[] { new RawDev { page = 1, usage = 2, flags = on ? 0x100u : 1u, target = on ? win : IntPtr.Zero } };
     if (!RegisterRawInputDevices(d, 1, (uint)Marshal.SizeOf(typeof(RawDev))) && on) Say("E " + Marshal.GetLastWin32Error());
     watching = on; vol = null; lastVol = -1;
-    if (on) SetTimer(win, (IntPtr)1, 33, IntPtr.Zero); else KillTimer(win, (IntPtr)1);
+    // 30 ms: Windows làm tròn thành hai nhịp 15,6 ms (33 thì thành ba nhịp, gần 47 ms)
+    if (on) SetTimer(win, (IntPtr)1, 30, IntPtr.Zero); else KillTimer(win, (IntPtr)1);
   }
   static int pad = 80;
   static bool High(int x, int y) {

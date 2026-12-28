@@ -69,6 +69,7 @@ export function ClipSettings({ vi, settings, onSettings, api }: ClipSettingsProp
         <SettingRow label={t("skipOtp")} description={t("skipOtpDesc")} disabled={!s.enabled} control={<Toggle label={t("skipOtp")} checked={s.skipOtp} disabled={!s.enabled} onChange={(v) => set({ skipOtp: v })} />} />
         <SettingRow label={t("skipSecret")} description={t("skipSecretDesc")} disabled={!s.enabled} control={<Toggle label={t("skipSecret")} checked={s.skipSecretLike} disabled={!s.enabled} onChange={(v) => set({ skipSecretLike: v })} />} />
         <p className="clp-set-note">{t("alwaysNote")}</p>
+        <p className="clp-set-note">{t("imeNote")}</p>
       </Section>
 
       <Section title={t("apps")} description={t("appsDesc")}>

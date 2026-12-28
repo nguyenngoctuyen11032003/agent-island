@@ -30,7 +30,8 @@ export function appIconState(key: string | undefined): string | null | undefined
 }
 
 export function primeAppIcon(key: string, info: { url?: string } | undefined): void {
-  const url = typeof info?.url === "string" && info.url.startsWith("data:image/png;base64,") ? info.url : undefined;
+  // PNG của app, hoặc ô hình SVG của trang web do main dựng (core/web-sites.ts). Không nhận địa chỉ mạng.
+  const url = typeof info?.url === "string" && /^data:image\/(png|svg\+xml);base64,/.test(info.url) ? info.url : undefined;
   endWait(key);
   cache.set(key, { ...(url ? { url } : {}), at: Date.now() });
   notify();

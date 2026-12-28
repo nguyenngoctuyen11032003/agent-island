@@ -108,9 +108,9 @@ export function CodexSettings({ settings, t, lang, setFeature, setMsg }: Setting
         {noCodex && <Row title={t("codex.notInstalledTitle")} desc={t("codex.notInstalledDesc")} />}
         <Row title={t("codex.cli")}>{st.cliVersion ? <Mark ok>{st.cliVersion}</Mark> : <span className="muted">{t("codex.cliMissing")}</span>}</Row>
         <Row title={t("codex.folder")} desc={st.dirExists ? <span className="kbd">{st.codexDir}</span> : t("codex.folderMissing")}>{st.dirExists ? <Mark ok>{t("codex.stOn")}</Mark> : null}</Row>
-        <Row title={t("codex.node")}>{st.node ? <Mark ok>{t("codex.nodeOk")}</Mark> : <Mark ok={false}>{t("codex.nodeMissing")}</Mark>}</Row>
+        <Row title={t("codex.node")}>{st.node ? <Mark ok>{t("codex.nodeOk")}</Mark> : st.psHook ? <Mark ok>{t("codex.psHook")}</Mark> : <Mark ok={false}>{t(st.psAvailable ? "codex.psReinstall" : "codex.nodeMissing")}</Mark>}</Row>
         <Row title={t("codex.status")} desc={h.error ?? t("codex.statusDesc")}>
-          {h.outdated ? <Mark ok={false}>{t("codex.stOutdated")}</Mark> : h.state === "on" ? <Mark ok>{t("codex.stOnTrust")}</Mark> : h.state === "off" || h.state === "missing" ? <span className="muted">{t(STATE_KEY[h.state])}</span> : <Mark ok={false}>{t(STATE_KEY[h.state])}</Mark>}
+          {h.outdated ? <Mark ok={false}>{t(st.needsNode ? "codex.stNeedsNode" : "codex.stOutdated")}</Mark> : h.state === "on" ? <Mark ok>{t("codex.stOnTrust")}</Mark> : h.state === "off" || h.state === "missing" ? <span className="muted">{t(STATE_KEY[h.state])}</span> : <Mark ok={false}>{t(STATE_KEY[h.state])}</Mark>}
         </Row>
       </Group>
 
@@ -132,7 +132,7 @@ export function CodexSettings({ settings, t, lang, setFeature, setMsg }: Setting
             <div className="stx">
               <div className="st">{test.ok ? <Mark ok>{t("codex.testOk")}</Mark> : <Mark ok={false}>{t("codex.testFail")}</Mark>}</div>
               <ul className="srcs">
-                {test.steps.map((s) => <li key={s.id}><Mark ok={s.ok}>{t(STEP_KEY[s.id])}</Mark>{s.detail === "spool" ? ` — ${t("codex.stepSpool")}` : s.detail ? ` — ${s.detail}` : ""}</li>)}
+                {test.steps.map((s) => <li key={s.id}><Mark ok={s.ok}>{t(s.detail === "powershell" ? "codex.stepPs" : STEP_KEY[s.id])}</Mark>{s.detail === "spool" ? ` — ${t("codex.stepSpool")}` : s.detail === "not-received" ? ` — ${t("codex.stepNotReceived")}` : s.detail && s.detail !== "powershell" ? ` — ${s.detail}` : ""}</li>)}
               </ul>
             </div>
           </div>

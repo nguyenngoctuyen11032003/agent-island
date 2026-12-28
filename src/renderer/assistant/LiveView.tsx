@@ -5,10 +5,11 @@ import type { ChatMessage } from "../../core/chat-types";
 import { useT, type Lang } from "../i18n";
 import { Icon } from "../icons";
 import { orbModeOf } from "../../core/orb-model";
+import { runtimeText, type RuntimeStatus } from "../../core/voice-runtime";
 import { VoiceSphere } from "./VoiceSphere";
 import { fmt } from "./hooks";
 
-export interface VoiceStatus { ready: boolean; installing: boolean; progress?: { step: string; pct: number }; error?: string; info?: { items: Array<{ name: string; size: string; from: string }> } }
+export interface VoiceStatus { ready: boolean; runtime?: RuntimeStatus; installing: boolean; progress?: { step: string; pct: number }; error?: string; info?: { items: Array<{ name: string; size: string; from: string }> } }
 export type LivePhase = "listening" | "transcribing" | "thinking" | "speaking" | "waiting";
 
 /** Kho mức mic (voiceClient.LevelStore). */
@@ -22,9 +23,11 @@ function LiveSphere({ phase, micFailed, fixed, source = NO_LEVEL, stateText, onO
 }
 
 /** Màn "nói trực tiếp" (giữ nguyên hành vi cũ, chỉ tách khỏi khung chat). */
-export function LiveView({ idleSeconds = null, perms = null, voice, phase, level, levelSource, micFailed = false, caption, canSpeak, ttsLoading, barge, last, lang, onOrb, onEnd, onDecide }: {
+export function LiveView({ idleSeconds = null, hint, perms = null, voice, phase, level, levelSource, micFailed = false, caption, canSpeak, ttsLoading, barge, last, lang, onOrb, onEnd, onDecide }: {
   /** Còn bao nhiêu giây nữa Live tự kết thúc vì im lặng (null = chưa gần hạn). */
   idleSeconds?: number | null;
+  /** Nhắc kiểm tra micro sau vài lượt không nghe ra gì. */
+  hint?: string;
   /** Hộp quyền đang chờ (PermQueue): vẫn hiện ngay trên màn Live, KHÔNG ngắt âm thanh, không bao giờ tự duyệt. */
   perms?: ReactNode;
   voice: VoiceStatus | null; phase: LivePhase; /** Mức mic cố định (harness); app dùng `levelSource`. */ level?: number; levelSource?: LevelSource; micFailed?: boolean; caption: { you: string; ai: string; md?: string }; canSpeak: boolean; ttsLoading: number | null; barge: boolean;
@@ -45,17 +48,26 @@ export function LiveView({ idleSeconds = null, perms = null, voice, phase, level
   useLayoutEffect(() => { const el = feedRef.current; if (el && stick.current) el.scrollTop = el.scrollHeight; }, [caption.you, caption.ai, pending, ttsLoading]);
   const onFeedScroll = () => { const el = feedRef.current; if (!el) return; stick.current = stickAfterScroll(stick.current, lastTop.current, el); lastTop.current = el.scrollTop; };
   const stateText = micFailed ? t("assistant.micDenied") : phase === "listening" ? t("assistant.listening") : phase === "transcribing" ? t("assistant.transcribing") : phase === "thinking" ? t("assistant.thinking") : phase === "speaking" ? (barge ? t("assistant.speaking") : t("assistant.speakingTap")) : t("assistant.waiting");
+  // Bộ nhận dạng không chạy được (thiếu Visual C++…): phải nói rõ và có nút, không được đứng ở "Đang chuẩn bị…".
+  const broken = runtimeText(voice?.runtime, lang);
   return (
     <div className={`ai-live aix-live ${talk ? "has-feed" : ""}`}>
       {voice && !voice.ready ? (
         <div className="ai-setup">
+          {broken ? <>
+            <div className="banner warn" role="alert">{broken.text}</div>
+            {broken.busy
+              ? <div className="sub wrap" role="status">{broken.busy}</div>
+              : <button type="button" className="btn primary small" onClick={() => void window.island.invoke("voice:repair")}>{broken.button}</button>}
+          </> : <>
           <div className="sub wrap">{t("assistant.voiceNotReady")}</div>
           {voice.installing
             ? <div><div className="m-bar"><i style={{ transform: `scaleX(${Math.min(100, Math.max(0, voice.progress?.pct ?? 0)) / 100})` }} /></div><div className="sub">{t("assistant.installing")}: {voice.progress?.step} {voice.progress?.pct ?? 0}%</div></div>
             : voice.error
               ? <button type="button" className="btn primary small" onClick={() => void window.island.invoke("voice:ensure")}><Icon name="download" size={14} /> {t("assistant.act_retry")}</button>
-              : <div className="sub">{t("assistant.preparing")}</div>}
+              : <><div className="sub">{t("assistant.preparing")}</div><button type="button" className="btn small" onClick={() => void window.island.invoke("voice:ensure")}>{t("assistant.install")}</button></>}
           {voice.error && <div className="banner warn">{voice.error}</div>}
+          </>}
           {perms && <div className="aix-live-perms" role="region" aria-label={t("assistant.livePerm")}><div className="sub">{t("assistant.livePerm")}</div>{perms}</div>}
         </div>
       ) : (
@@ -83,6 +95,7 @@ export function LiveView({ idleSeconds = null, perms = null, voice, phase, level
             <LiveSphere phase={phase} micFailed={micFailed} fixed={level} source={levelSource} stateText={stateText} onOrb={onOrb} />
             <div className="aix-live-state" aria-live="polite">{stateText}</div>
             {idleSeconds !== null && <div className="aix-live-idle sub" role="status">{fmt(t("assistant.idleWarn"), { s: idleSeconds })}</div>}
+            {hint && idleSeconds === null && <div className="aix-live-idle sub" role="status">{hint}</div>}
           </div>
         </>
       )}

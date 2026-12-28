@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { BrowserWindow } from "electron";
+import { app, BrowserWindow } from "electron";
 import { openRunStore } from "../focus/run-store";
 import { syncBox } from "../secure/boot";
 import { createClipForegroundApp } from "../clip/foreground-app";
@@ -15,6 +15,7 @@ import { createClipboard } from "../modules/clipboard";
 import { createAssistant } from "../modules/assistant";
 import { createSchedule } from "../modules/schedule";
 import { createVoice } from "../modules/voice";
+import { releaseLog } from "../features/release";
 import { cleanTtsOut, createTts } from "../modules/tts";
 import { createPowerModule, onWake } from "../power";
 import { createDoubleCtrlWatch } from "../key-tap";
@@ -46,9 +47,11 @@ export function initModules() {
     const b = (host.dataOf("system") as { battery?: { pct?: unknown } } | undefined)?.battery;
     return typeof b?.pct === "number" ? b.pct : undefined;
   }));
-  mods.voiceMod = createVoice((ev) => { for (const w of BrowserWindow.getAllWindows()) safeSend(w, "voice:event", ev); });
+  /** DLL Visual C++ đi kèm (scripts/fetch-vcrt.mjs): bản đóng gói ở resources/vcrt, chạy từ mã nguồn ở build/vcrt. */
+  const vcrtDir = app.isPackaged === true ? join(process.resourcesPath, "vcrt") : join(__dirname, "../../../../build/vcrt");
+  mods.voiceMod = createVoice((ev) => { for (const w of BrowserWindow.getAllWindows()) safeSend(w, "voice:event", ev); }, { log: (m) => releaseLog().write("warn", m), vcrtDir });
   /** Giọng đọc tiếng Việt offline (Piper). Sự kiện đi chung kênh voice:event, type "tts"; trạng thái sẵn sàng đi kèm snapshot. */
-  mods.ttsMod = createTts((ev) => { for (const w of BrowserWindow.getAllWindows()) safeSend(w, "voice:event", ev); pushState(); });
+  mods.ttsMod = createTts((ev) => { for (const w of BrowserWindow.getAllWindows()) safeSend(w, "voice:event", ev); pushState(); }, { vcrtDir });
   cleanTtsOut();
   for (const m of [mediaMod, callsMod, systemMod, pomodoroMod, notes, clipboardMod, assistantMod, scheduleMod, powerMod]) host.register(m);
   // Module của các tính năng mới (stub null chưa được đăng ký).

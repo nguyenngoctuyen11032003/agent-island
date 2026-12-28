@@ -181,6 +181,13 @@ describe("ClipSettings", () => {
     expect(s).toContain("50 mục");
     expect(s).toMatch(/<option value="1440" selected=""/);
   });
+  it("nói rõ chữ do bộ gõ tiếng Việt đặt vào khi gõ không được lưu, và tùy chọn UniKey vẫn ghi đè clipboard thật (vi và en)", () => {
+    for (const vi of [true, false]) {
+      const s = render({ enabled: true }, vi);
+      expect(s).toContain("UniKey");
+      expect(s).toContain("Luôn sử dụng clipboard cho unicode");
+    }
+  });
   it("ttl lạ vẫn chọn mục gần nhất; en hoạt động", () => {
     expect(render({ enabled: true, ttlMinutes: 1000 })).toMatch(/<option value="1440" selected=""/);
     const e = render({ enabled: true }, false);

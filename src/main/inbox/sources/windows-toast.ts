@@ -1,5 +1,6 @@
 import type { HealthReason, RawInboxItem, SourceHealth } from "../../../core/inbox-types";
-import { logicalSourceOf } from "../../../core/inbox-normalize";
+import { logicalSourceOf, WEB_MARK } from "../../../core/inbox-normalize";
+import { isBrowserSender } from "../../../core/web-sender";
 import type { BackoffPolicy, CatchUpRequest, CatchUpResult, SelfTestResult, Source, SourceContext, StopReason } from "../source";
 
 /**
@@ -7,7 +8,13 @@ import type { BackoffPolicy, CatchUpRequest, CatchUpResult, SelfTestResult, Sour
  * không tự chạy PowerShell thứ hai. Không import electron để test được.
  * Kênh: windows-toast (độ tin "best-effort": chỉ thấy tin khi app nguồn đang chạy và thông báo của nó chưa bị tắt trong Windows).
  */
-export interface ToastAdd { winId: number; app: string; aumid?: string; title: string; body: string; at: number; replay?: boolean }
+export interface ToastAdd {
+  winId: number; app: string; aumid?: string; title: string; body: string; at: number; replay?: boolean;
+  /** Host của trang web gửi (đã kiểm, core/web-sender.ts). */
+  site?: string;
+  /** AUMID mà tiến trình đọc báo, khi `aumid` được bổ sung sau từ cơ sở dữ liệu: id ngoài phải giữ nguyên. */
+  idAumid?: string;
+}
 
 export interface ToastHooks {
   /** Gắn các hàm nghe; trả hàm gỡ. */
@@ -26,19 +33,22 @@ const BACKOFF: BackoffPolicy = { baseMs: 2_000, capMs: 300_000, jitter: "full", 
 export function toastToRaw(a: ToastAdd, deepLinkOk: boolean): RawInboxItem {
   const aumid = a.aumid ?? "";
   // App lạ (không có trong bảng AUMID): lấy tên hiển thị của app làm nguồn logic, thay vì chuỗi AUMID khó đọc.
+  // Không có AUMID cũng giữ tên app: nếu không, mọi nơi gửi dồn hết vào một nguồn "Windows" (tắt một là tắt cả).
   const known = logicalSourceOf({ sourceId: "windows-toast", channel: "windows-toast", routeHint: aumid });
   const appName = a.app.replace(/[\u0000-\u001f]/g, "").trim().slice(0, 60);
+  const logical = a.site || isBrowserSender(aumid, appName) ? "browser" : appName && (!aumid || known.startsWith("app:")) ? `app:${appName}` : undefined;
   return {
-    ...(known.startsWith("app:") && appName ? { logicalSource: `app:${appName}` } : {}),
+    ...(logical ? { logicalSource: logical } : {}),
     sourceId: "windows-toast",
     channel: "windows-toast",
-    routeHint: aumid,
+    routeHint: a.site ? `${aumid}${WEB_MARK}${a.site}` : aumid,
     // winId một mình không đủ (Windows tái dùng số): thêm AUMID và giờ tạo.
-    externalId: `${aumid}|${a.winId}|${a.at}`,
+    externalId: `${a.idAumid ?? aumid}|${a.winId}|${a.at}`,
     kind: "message",
     receivedAt: a.at,
     senderName: a.title || a.app,
-    conversationKey: `${aumid || a.app}|${a.title || a.app}`,
+    // Cùng tên người gửi ở hai trang là hai cuộc trò chuyện.
+    conversationKey: `${aumid || a.app}|${a.site ? `${a.site}|` : ""}${a.title || a.app}`,
     conversationKind: "dm",
     conversationTitle: a.title || a.app,
     title: a.title || a.app,

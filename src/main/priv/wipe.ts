@@ -5,7 +5,7 @@
  *    (AGENT_ISLAND_HOME đặt sai không được làm mất dữ liệu người dùng), hoặc không có dấu hiệu là thư mục của app.
  *  - Không đi theo liên kết/junction: gặp liên kết chỉ GỠ liên kết, đích không bị đụng. Mỗi lần xuống thư mục con đều kiểm `realpath`
  *    còn nằm trong thư mục dữ liệu thật.
- *  - Giữ lại script hook (`hook.js`…) vì ~/.claude, ~/.codex của người dùng đang trỏ tới; KHÔNG sửa ~/.claude, ~/.codex.
+ *  - Giữ lại script hook (`hook.js`, `hook.ps1`…) vì ~/.claude, ~/.codex của người dùng đang trỏ tới; KHÔNG sửa ~/.claude, ~/.codex.
  *  - Ghi chú, ảnh chụp, tệp trên Kệ và mọi thứ ngoài thư mục dữ liệu không bị đụng (`wipePreview` liệt kê riêng).
  * Không import electron; `fs` truyền vào.
  */

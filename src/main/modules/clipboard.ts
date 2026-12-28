@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { BrowserWindow } from "electron";
+import { INPUT_METHOD_APPS } from "../../core/clip-decide";
 import type { ClipItem, ClipSettings } from "../../core/m8-types";
 import { DEFAULT_CLIP_SETTINGS } from "../../core/m8-types";
 import { DATA_DIR } from "../paths";
@@ -87,7 +88,9 @@ export function createClipboard(host: ModuleHost, deps: ClipboardDeps = {}): Cli
   const watcher = createClipWatcher({
     clip,
     controller,
-    excludedApps: () => cfg().excludedApps,
+    // Watcher chỉ dùng danh sách này để chọn THỜI GIAN CHỜ tên ứng dụng nguồn, không để loại trừ. Thêm bộ gõ tiếng Việt để luôn chờ đủ lâu
+    // (kể cả khi người dùng xóa hết danh sách) cho tiến trình hỏi tên khởi động nguội; đây không phải loại trừ người dùng thấy được.
+    excludedApps: () => [...cfg().excludedApps, ...INPUT_METHOD_APPS],
     busy: () => !!BrowserWindow?.getFocusedWindow?.(),
     ...(deps.foreground ? { foreground: deps.foreground } : {}),
     // Tiết kiệm pin: ecoMs nhân chu kỳ khi chạy pin; thêm hệ số thưa dần khi rảnh nằm trong watcher.

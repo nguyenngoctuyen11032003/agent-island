@@ -208,6 +208,7 @@ src/core/{reducer,activity,arbiter,barge,danger,redact,usage,permission-info,pat
 src/main/{server,spool,store,permissions,phone,shelf,launch,launcher-index,paths}.ts
 src/adapters/{hooks,transcript,desktop}.ts
 hook/hook.js
+hook/hook.ps1
 src/cli/{hooks-config,index}.ts
 src/platform/macos.ts
 tests/hardening/**

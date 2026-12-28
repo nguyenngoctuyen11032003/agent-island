@@ -235,7 +235,8 @@ describe("bảng mã CODE_LEVELS khớp với những gì evaluator trả", () =
     const h = (o: Partial<HooksFacts>) => take("hooks", evalHooks({ ...H, ...o }));
     const a0 = H.agents[0]!;
     [{}, { agentsOn: false, moduleError: "x", serverOk: false, nodeOk: false, spoolBytes: 9 }, { agents: [{ ...a0, installed: false }] }, { agents: [{ ...a0, outdated: true }] },
-      { agents: [{ ...a0, installed: false, found: false }] }, { agents: [{ ...a0, error: "e" }] }, { lastEventAt: undefined as unknown as number }].forEach((o) => h(o as Partial<HooksFacts>));
+      { agents: [{ ...a0, installed: false, found: false }] }, { agents: [{ ...a0, error: "e" }] }, { lastEventAt: undefined as unknown as number },
+      { nodeOk: false, psFallback: true, agents: [{ ...a0, powershell: true }] }].forEach((o) => h(o as Partial<HooksFacts>));
     const d = (o: Partial<DisplayFacts>) => take("display", evalDisplay({ ...D, ...o }));
     const two = [...D.displays, { id: 2, label: "B", primary: false, scale: 1, w: 1, h: 1, internal: false }];
     [{}, { choice: "cursor" as const }, { islandDisplayId: null }, { displays: two, choice: 2, fellBack: true }, { displays: two, choice: 1, islandDisplayId: 2, islandVisible: false }, { islandAlive: false }, { displays: [], islandDisplayId: null }].forEach(d);

@@ -1,5 +1,7 @@
 import { app, dialog, Notification } from "electron";
 import { copyFileSync, mkdirSync } from "node:fs";
+import { deployPsHook } from "../../cli/ps-hook";
+import { codexHookSource, syncHookFile } from "../../cli/codex-cli";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { exitSafe, enableOne, moduleLabel, safeNotice, syncSafeWithModules, type SafeInfo } from "../../core/startup-safe";
@@ -10,7 +12,7 @@ import { holdModules } from "../settings";
 import { fragmentOf } from "../settings-fragments";
 import codexSettings from "../settings-fragments/codex";
 import { hookJsSource } from "../app/windows";
-import { checkHooks, repairHook, type HookPaths } from "../hooks-repair/check";
+import { checkHooks, hookPathsFor, repairHook, type HookPaths } from "../hooks-repair/check";
 import { createDeclineStore, runHookCheck } from "../hooks-repair/flow";
 import type { FeatureContext } from "../ipc-registry";
 import { CLAUDE_SETTINGS, CODEX_HOOKS, DATA_DIR } from "../paths";
@@ -32,8 +34,14 @@ const tilde = (p: string) => { const h = homedir(); return h && p.toLowerCase().
 
 export function register(f: FeatureContext): void | Promise<void> {
   const vi = () => f.settings().language !== "en";
-  const hookPaths = (): HookPaths => ({ claudeSettings: CLAUDE_SETTINGS, codexHooks: CODEX_HOOKS, hookTarget: join(DATA_DIR, "hook.js") });
-  const copyHook = () => { const t = join(DATA_DIR, "hook.js"); mkdirSync(dirname(t), { recursive: true }); copyFileSync(hookJsSource(), t); };
+  const hookPaths = (): HookPaths => hookPathsFor(DATA_DIR, CLAUDE_SETTINGS, CODEX_HOOKS);
+  const copyHook = () => {
+    const t = join(DATA_DIR, "hook.js");
+    mkdirSync(dirname(t), { recursive: true });
+    copyFileSync(hookJsSource(), t);
+    syncHookFile(codexHookSource(), join(DATA_DIR, "codex-hook.js"));
+    if (process.platform === "win32") deployPsHook(hookJsSource(), DATA_DIR);
+  };
   let safe: SafeInfo | undefined;
 
   const wantPermission = () => {

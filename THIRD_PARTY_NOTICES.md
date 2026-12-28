@@ -26,7 +26,7 @@ Các thư viện dưới đây được đóng gói trong `app.asar` của trìn
 
 ## Bộ icon (icon set)
 
-Icon giao diện (`src/renderer/icons.tsx` và các `icons.tsx` của từng khu vực) là SVG **tự thiết kế** trong repo: lưới 24 px, nét 1,5–2 px, đầu nét bo tròn, phát hành cùng giấy phép của dự án. Không có gói icon bên thứ ba nào trong phụ thuộc, không dùng SF Symbols của Apple. Một số hình đơn giản (ví dụ đồng hồ lịch sử, bút soạn thảo, mở rộng/thu nhỏ) giống ý tưởng phổ biến ở các bộ như Lucide (ISC) hay Feather (MIT); nếu sau này sao chép đường nét từ bộ nào thì phải ghi tên bộ, phiên bản và giấy phép vào đây. Icon ứng dụng do `scripts/make-icon.mjs` sinh ra. Icon của ứng dụng/nguồn (Gmail, Zalo, Telegram…) lấy từ chính ứng dụng trên máy người dùng lúc chạy, không đóng gói logo thương hiệu vào repo.
+Icon giao diện (`src/renderer/icons.tsx` và các `icons.tsx` của từng khu vực) là SVG **tự thiết kế** trong repo: lưới 24 px, nét 1,5–2 px, đầu nét bo tròn, phát hành cùng giấy phép của dự án. Không có gói icon bên thứ ba nào trong phụ thuộc, không dùng SF Symbols của Apple. Một số hình đơn giản (ví dụ đồng hồ lịch sử, bút soạn thảo, mở rộng/thu nhỏ) giống ý tưởng phổ biến ở các bộ như Lucide (ISC) hay Feather (MIT); nếu sau này sao chép đường nét từ bộ nào thì phải ghi tên bộ, phiên bản và giấy phép vào đây. Icon ứng dụng do `scripts/make-icon.mjs` sinh ra. Icon của ứng dụng/nguồn (Gmail, Zalo, Telegram…) lấy từ chính ứng dụng trên máy người dùng lúc chạy, không đóng gói logo thương hiệu vào repo. Thông báo của trang web dùng icon trang mà Edge đã lưu trên máy (đọc lúc chạy); không có thì vẽ ô hình tự thiết kế (`src/core/web-sites.ts`: một màu gợi nhớ cùng chữ đầu hoặc hình chung như phong bì, bong bóng chat), không phải logo và không chép tệp hình của thương hiệu. Tên các dịch vụ là nhãn hiệu của chủ sở hữu, chỉ dùng để chỉ nơi gửi.
 
 ## Mẫu âm thanh của thú cưng
 
@@ -56,6 +56,14 @@ Giọng mèo và chó (`src/renderer/symbi/sounds/`) cắt từ các bản thu d
 | Thành phần | Phiên bản | Giấy phép | Nguồn |
 |---|---|---|---|
 | Electron (gồm Chromium, Node.js) | 38.8.6 | MIT; thành phần Chromium và Node.js theo giấy phép riêng, kèm trong `LICENSES.chromium.html` của bản cài | https://github.com/electron/electron |
+
+## Thư viện Microsoft Visual C++ (đi kèm bản phát hành)
+
+| Tệp (x64, trong `resources/vcrt`) | Phiên bản | Giấy phép | Nguồn |
+|---|---|---|---|
+| `vcomp140.dll`, `msvcp140.dll`, `vcruntime140.dll`, `vcruntime140_1.dll` | 14.x (≥ 14.40; lấy lúc build) | Microsoft Software License Terms cho Visual C++ 2015–2022 Redistributable / Visual Studio (độc quyền, không phải mã nguồn mở) | https://aka.ms/vs/17/release/vc_redist.x64.exe hoặc thư mục redist của Visual Studio; điều khoản: https://visualstudio.microsoft.com/license-terms/ |
+
+© Microsoft Corporation. Các tệp này được giữ nguyên byte và chữ ký của Microsoft (`scripts/fetch-vcrt.mjs` kiểm chữ ký khi build, không commit vào kho). Chúng không thuộc phạm vi GPL-3.0-or-later của Agent Island: app không liên kết với chúng, chỉ chép cạnh các chương trình nhận dạng và đọc được tải riêng (whisper.cpp, Piper) để Windows mới cài chạy được.
 
 ## Công cụ build (không đi kèm bản phát hành)
 

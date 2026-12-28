@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { failureOfReason } from "../core/voice-engine";
+import { runtimeText, sttErrorText, type RuntimeStatus } from "../core/voice-runtime";
 import { failureText } from "./assistant/voice-problems";
 import { useT } from "./i18n";
 import "./settings-tabs/assistant-settings.css";
-import { listMics, record, type RecordHandle, type TranscribeReply } from "./voiceClient";
+import { listMics, record, transcribeWithin, type RecordHandle, type TranscribeReply } from "./voiceClient";
 
 /** Chọn mic (lưu theo TÊN thiết bị; "" = mặc định của Windows). */
 export function MicSelect({ value, onChange, vi }: { value: string; onChange(v: string): void; vi: boolean }) {
@@ -31,7 +32,8 @@ type Phase = "idle" | "rec" | "work";
  * Thử mic ngay trong Cài đặt: nói một câu → xem chữ nhận được, mất bao lâu, chạy GPU hay CPU, và nghe lại
  * đúng những gì mic thu được (giữ trong bộ nhớ của cửa sổ này, không lưu ra đĩa).
  */
-export function MicTest({ mic, noise, vi, ready }: { mic: string; noise: boolean; vi: boolean; ready: boolean }) {
+export function MicTest({ mic, noise, vi, ready, runtime }: { mic: string; noise: boolean; vi: boolean; ready: boolean; runtime?: RuntimeStatus }) {
+  const broken = runtimeText(runtime, vi ? "vi" : "en");
   const [phase, setPhase] = useState<Phase>("idle");
   const [level, setLevel] = useState(0);
   const [res, setRes] = useState<(TranscribeReply & { heard: boolean }) | null>(null);
@@ -79,15 +81,13 @@ export function MicTest({ mic, noise, vi, ready }: { mic: string; noise: boolean
     h.current = null; setLevel(0);
     if (!rec) { setPhase("idle"); return; }
     setUrl(URL.createObjectURL(new Blob([rec.wav], { type: "audio/wav" })));
+    if (rec.stalled && !rec.heard) { setPhase("idle"); setRes({ ok: false, heard: false, message: vi ? "Mic không đưa âm thanh về. Chọn mic khác hoặc cắm lại rồi thử." : "The mic sent no audio. Pick another one or reconnect it, then try again." }); return; }
     if (!rec.heard) { setPhase("idle"); setRes({ ok: true, heard: false, text: "" }); return; }
     setPhase("work");
-    // Kênh nhận dạng lỗi (tiến trình whisper chết…): trước đây nút kẹt mãi ở "Đang nhận dạng…".
-    try {
-      const r = await window.island.invoke<TranscribeReply>("voice:transcribe", rec.wav);
-      setRes({ ...r, heard: true });
-    } catch (e) {
-      setRes({ ok: false, heard: true, message: String((e as Error)?.message ?? e) });
-    } finally { setPhase("idle"); }
+    // Kênh nhận dạng lỗi hay treo (tiến trình whisper chết…): nút không được kẹt ở "Đang nhận dạng…".
+    const r = await transcribeWithin(window.island.invoke<TranscribeReply>("voice:transcribe", rec.wav));
+    setRes({ ...r, ...(!r.ok && (r.code === "timeout" || r.code?.startsWith("runtime")) ? { message: sttErrorText(r.code, vi ? "vi" : "en") } : {}), heard: true });
+    setPhase("idle");
   };
   const play = () => { if (!url) return; audio.current?.pause(); audio.current = new Audio(url); void audio.current.play(); };
 
@@ -104,7 +104,9 @@ export function MicTest({ mic, noise, vi, ready }: { mic: string; noise: boolean
         <div className="mt-meter" role="meter" aria-label={vi ? "Mức âm" : "Level"} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(level * 100)}><i style={{ transform: `scaleX(${level.toFixed(2)})` }} /></div>
         {url && phase === "idle" && <button onClick={play}>{vi ? "Nghe lại" : "Play back"}</button>}
       </div>
-      {!ready && engine !== "windows" && phase === "idle" && !res && <div className="muted mt-note">{vi ? "Cần tải nhận dạng giọng nói ở trên trước khi thử." : "Download speech recognition above before testing."}</div>}
+      {broken && engine !== "windows" && phase === "idle"
+        ? <div className="err mt-note" role="alert">{broken.busy ?? broken.text} {!broken.busy && <button type="button" onClick={() => void window.island.invoke("voice:repair")}>{broken.button}</button>}</div>
+        : !ready && engine !== "windows" && phase === "idle" && !res && <div className="muted mt-note">{vi ? "Cần tải nhận dạng giọng nói ở trên trước khi thử." : "Download speech recognition above before testing."}</div>}
       {phase === "rec" && <div className="muted mt-note" role="status">{vi ? "Nói một câu, ví dụ “Nhắc tôi ba giờ chiều mai họp nhóm”. Tự dừng khi bạn ngừng nói." : "Say a sentence. It stops when you stop talking."}</div>}
       {phase === "rec" && live && <div className="mt-out" role="status"><q>{live}</q></div>}
       {res?.ok && res.text && (

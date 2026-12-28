@@ -9,7 +9,7 @@ Trình gỡ (NSIS, cài theo từng người dùng) chỉ dọn những gì Agen
 | Xóa mục "khởi động cùng Windows" | Luôn làm | `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` và `...\Explorer\StartupApproved\Run`, giá trị tên `vn.ics.agent-island`. |
 | Gỡ hook khỏi Claude Code (`~/.claude/settings.json`) và Codex (`~/.codex/hooks.json`) | **Hỏi, mặc định Không** | Chỉ gỡ đúng mục của Agent Island, có bản sao lưu `*.bak-…` cạnh tệp. Mục của người dùng/công cụ khác giữ nguyên. |
 | Xóa dữ liệu `~/.agent-island` và `%APPDATA%\Agent Island` | **Hỏi, mặc định Không** | Gồm cài đặt, lịch sử, nhật ký. |
-| Giữ hook nhưng xóa dữ liệu | — | Để lại "bia mộ" `~/.agent-island/hook.js` (một dòng `process.exit(0);`) để agent không báo lỗi ở mỗi sự kiện. Cài lại sẽ ghi đè bia mộ bằng hook thật. |
+| Giữ hook nhưng xóa dữ liệu | — | Để lại "bia mộ" `~/.agent-island/hook.js` (một dòng `process.exit(0);`), `codex-hook.js` (cũng vậy) và `hook.ps1` (một dòng `exit 0`) để agent không báo lỗi ở mỗi sự kiện. Cài lại sẽ ghi đè bia mộ bằng hook thật. |
 
 Khi **cập nhật** (trình gỡ của bản cũ chạy với `--updated`) trình gỡ không đụng tự khởi động, hook hay dữ liệu.
 

@@ -1,12 +1,14 @@
 import { readDesktopSessions } from "../../adapters/desktop";
 import { codexThreadNames } from "../../adapters/codex-titles";
 import { readCodexRollout } from "../../adapters/codex-discover";
-import { isInstalled, readSettings } from "../../cli/hooks-config";
+import { isInstalled, readSettings, installedRuntime } from "../../cli/hooks-config";
+import { nodeAvailableCached } from "../../cli/node-detect";
 import { CLAUDE_SETTINGS } from "../paths";
 import { fragmentOf } from "../settings-fragments";
 import codexSettings from "../settings-fragments/codex";
 import { codexSessionsToEnd } from "../features/codex";
 import { turnHint } from "../../adapters/transcript";
+import { newestTranscriptMtime } from "../../adapters/claude-live";
 import { ctx, log, modOn, store, transcripts } from "./context";
 
 /** Đọc transcript để lấy token/tiêu đề cho các phiên; và nhãn desktop. */
@@ -29,7 +31,10 @@ async function enrichOnce() {
       if (t.title && t.title !== s.title) store.patch(s.id, { title: t.title });
       // Lượt đã dừng mà không có hook báo (Esc, từ chối ở terminal, mất Stop): transcript là bằng chứng. Chỉ đổi trạng thái, không kích hoạt việc tự động nào.
       const now = store.get(s.id);
-      const hint = now && turnHint(now, t, Date.now());
+      const busy = store.busy.has(s.id);
+      // Duyệt thư mục agent phụ chỉ khi cần: sổ còn bận mà transcript đã ghi lượt xong.
+      const activityAt = busy && t.turnEndAt !== undefined ? newestTranscriptMtime(s.transcriptPath) : undefined;
+      const hint = now && turnHint(now, t, Date.now(), busy, activityAt || undefined);
       if (hint) store.apply(hint);
     }
   }
@@ -42,13 +47,18 @@ async function enrichOnce() {
   }
   for (const d of readDesktopSessions()) {
     const s = store.get(d.cliSessionId);
-    if (s && s.source !== "desktop") store.patch(s.id, { source: "desktop", title: d.title });
+    if (s && (s.source !== "desktop" || (!s.title && d.title))) store.patch(s.id, { source: "desktop", title: d.title });
   }
 }
 
 /** Hook của Claude Code. Codex có trang riêng (Cài đặt › Codex: codex:status / codex:hooks-install / codex:hooks-uninstall). */
-export function hooksStatus(): { installed: boolean; error?: string } {
-  try { return { installed: isInstalled(readSettings(CLAUDE_SETTINGS).data) }; }
+export function hooksStatus(): { installed: boolean; error?: string; powershell?: true; needsNode?: true } {
+  try {
+    const { data } = readSettings(CLAUDE_SETTINGS);
+    const runtime = installedRuntime(data);
+    // needsNode: hook gọi `node` mà máy không có Node.js, tức là đã "cài" nhưng không chạy được.
+    return { installed: isInstalled(data), ...(runtime === "powershell" ? { powershell: true as const } : {}), ...(runtime === "node" && !nodeAvailableCached() ? { needsNode: true as const } : {}) };
+  }
   catch (e) { return { installed: false, error: (e as Error).message }; }
 }
 

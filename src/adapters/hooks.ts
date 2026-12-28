@@ -57,9 +57,17 @@ const EVENT_MAP: Record<string, EventType> = {
 };
 
 /** Tóm tắt đầu vào của tool thành một dòng ngắn, đã che dữ liệu nhạy cảm. */
+/** Khối chữ DÁN vào ô nhập. Claude Code gắn thuộc tính ở cả thẻ mở lẫn thẻ đóng: `<pasted_content id="…">…</pasted_content id="…">`. */
+const PASTED = /<pasted_content\b[^>]*>([\s\S]*?)<\/pasted_content\b[^>]*>/g;
+/** Ưu tiên câu người dùng gõ quanh khối dán; chỉ dán không thì lấy phần dán. Thẻ (kể cả thẻ lẻ do bị cắt) bỏ hết. */
+export function unpaste(raw: string): string {
+  const typed = raw.replace(PASTED, " ").trim();
+  return (typed || raw.replace(PASTED, "$1")).replace(/<\/?pasted_content\b[^>]*>/g, " ").trim();
+}
+
 /** Prompt do hệ thống chèn (thông báo tác vụ nền, system-reminder...) không phải việc người dùng giao: tóm tắt gọn, bỏ thẻ. */
 export function promptSummary(raw: string): string {
-  const t = raw.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, " ").trim();
+  const t = unpaste(raw.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, " "));
   if (/^<task-notification>/.test(t)) return "Tác vụ nền báo kết quả";
   return t.replace(/<\/?[a-z][\w-]*>/gi, " ").replace(/\s+/g, " ").trim() || raw.trim();
 }

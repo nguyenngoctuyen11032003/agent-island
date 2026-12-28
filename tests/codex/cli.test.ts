@@ -34,7 +34,9 @@ describe("installCodex / CLI install-codex, uninstall-codex (CODEX_HOME tạm)",
 
   it("thiếu Node → vẫn cài nhưng báo", () => {
     mkdirSync(paths.codexDir);
-    expect(installCodex({ permissions: false, paths, source: SOURCE, platform: "win32", hasNode: () => false }).nodeMissing).toBe(true);
+    // Windows: chuyển sang hook.ps1 nên không còn là "thiếu Node"; nơi khác vẫn báo.
+    expect(installCodex({ permissions: false, paths, source: SOURCE, platform: "win32", hasNode: () => false }).nodeMissing).toBe(false);
+    expect(installCodex({ permissions: false, paths, source: SOURCE, platform: "linux", hasNode: () => false }).nodeMissing).toBe(true);
   });
 
   it("đường dẫn hook đổi → trạng thái outdated", () => {

@@ -2,6 +2,7 @@ import { globalShortcut, ipcMain, screen } from "electron";
 import { copyFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { install, uninstall } from "../../cli/hooks-config";
+import { deployPsHook } from "../../cli/ps-hook";
 import { displayLabel, hookInstalledText, hookRemovedText } from "../../core/labels";
 import { CLAUDE_SETTINGS, DATA_DIR } from "../paths";
 import { hasKeyCached } from "../modules/assistant";
@@ -68,8 +69,10 @@ export function registerSettingsIpc() {
       mkdirSync(DATA_DIR, { recursive: true });
       const target = join(DATA_DIR, "hook.js");
       copyFileSync(hookJsSource(), target);
+      if (process.platform === "win32") deployPsHook(hookJsSource(), DATA_DIR);
       const r = install(CLAUDE_SETTINGS, target, permissions);
-      return { ok: true, message: hookInstalledText(ctx.settings.language, r.backup, r.warning) };
+      // Có cảnh báo = hook đã ghi nhưng KHÔNG chạy được: không báo thành công.
+      return { ok: !r.warning, message: hookInstalledText(ctx.settings.language, r.backup, r.warning, r.runtime) };
     } catch (e) { return { ok: false, message: (e as Error).message }; }
   });
   h("hooks:uninstall", () => {

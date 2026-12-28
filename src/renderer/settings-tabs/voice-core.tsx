@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { runtimeText, voiceRemovable } from "../../core/voice-runtime";
 import { MicSelect, MicTest } from "../MicTest";
 import { ConfirmButton, Group, Ok, Progress, Row, Toggle } from "../settings-ui";
 import type { S, SettingsCtx } from "./ctx";
@@ -17,12 +18,14 @@ export function VoiceCore(c: SettingsCtx): ReactNode {
   const notInstalled = <span className="muted">{vi ? "Chưa cài" : "Not installed"}</span>;
   const sub = (text: string) => <h4 className="asx-sub">{text}</h4>;
   const needVoiceDl = !!voice?.info?.items.length;
+  const broken = runtimeText(voice?.runtime, vi ? "vi" : "en");
   return (
     <Group title={vi ? "Giọng nói" : "Voice"}>
       {sub(vi ? "Nghe" : "Listening")}
-      <Row title={vi ? "Nhận dạng giọng nói" : "Speech recognition"} desc={voice?.error ? <span className="err">{voice.error}</span> : (vi ? "Chạy hoàn toàn trên máy (whisper.cpp). Âm thanh không gửi đi và bị xóa ngay sau khi nhận dạng." : "Runs fully on this PC (whisper.cpp). Audio is never sent and deleted right after.")}>
+      <Row title={vi ? "Nhận dạng giọng nói" : "Speech recognition"} desc={broken ? <span className="err" role="alert">{broken.text}{broken.busy ? ` ${broken.busy}` : ""}</span> : voice?.error ? <span className="err">{voice.error}</span> : (vi ? "Chạy hoàn toàn trên máy (whisper.cpp). Âm thanh không gửi đi và bị xóa ngay sau khi nhận dạng." : "Runs fully on this PC (whisper.cpp). Audio is never sent and deleted right after.")}>
         <span className="inline">
-          {voice === null ? checking : voice.ready ? <Ok>{voice.active ? `${voice.active.model} · ${voice.active.gpu ? "GPU" : "CPU"}` : (vi ? "Đã cài" : "Installed")}</Ok> : voice.installing ? downloading : notInstalled}
+          {broken && <button className="pri" disabled={!!broken.busy} onClick={() => { void window.island.invoke("voice:repair").then(refreshVoice).catch((e: unknown) => setMsg(failText(e))); }}>{broken.button}</button>}
+          {voice === null ? checking : broken ? <span className="muted">{vi ? "Không chạy được" : "Can't run"}</span> : voice.ready ? <Ok>{voice.active ? `${voice.active.model} · ${voice.active.gpu ? "GPU" : "CPU"}` : (vi ? "Đã cài" : "Installed")}</Ok> : voice.installing ? downloading : notInstalled}
           {needVoiceDl && <button className="pri" disabled={voice?.installing} onClick={() => { void window.island.invoke("voice:install").catch((e: unknown) => setMsg(failText(e))); }}>{voice?.installing ? (vi ? "Đang tải…" : "Downloading…") : `${voice?.error ? (vi ? "Thử lại" : "Retry") : (vi ? "Tải về" : "Download")}${voice?.info?.total ? ` (${voice.info.total})` : ""}`}</button>}
         </span>
       </Row>
@@ -31,7 +34,7 @@ export function VoiceCore(c: SettingsCtx): ReactNode {
       <VoiceEngineRows engine={s.voiceEngine} onChange={(v) => set({ voiceEngine: v })} vi={vi} ready={!!voice?.ready} installing={!!voice?.installing} def={dv("voiceEngine", undefined, { auto: vi ? "Tự động" : "Automatic" })} />
       <Row title={vi ? "Micro" : "Microphone"} def={dv("voiceMic")} desc={vi ? "Chọn mic gần miệng nhất (tai nghe có mic, mic rời). Mic ảo của phần mềm ghi màn hình hay “Stereo Mix” không thu giọng bạn." : "Pick the mic closest to your mouth. Virtual mics from screen recorders or “Stereo Mix” don't capture your voice."}><MicSelect value={s.voiceMic} onChange={(v) => void set({ voiceMic: v })} vi={vi} /></Row>
       <Row title={vi ? "Lọc tiếng ồn" : "Noise filter"} def={dv("voiceNoise")} desc={vi ? "Nên tắt: bộ lọc làm méo giọng nên nhận sai dấu hơn, whisper vốn chịu ồn tốt. Chỉ bật khi phòng rất ồn." : "Best off: the filter distorts speech and causes more mistakes; whisper handles noise well. Turn on only in very loud rooms."}><Toggle on={s.voiceNoise} onChange={(v) => void set({ voiceNoise: v })} label="noise" /></Row>
-      <Row title={vi ? "Thử mic" : "Test the mic"} stack desc={vi ? "Nói thử một câu để xem nhận dạng đúng chưa; bấm “Nghe lại” để nghe đúng những gì mic thu được." : "Say a sentence to check recognition; “Play back” lets you hear exactly what the mic captured."}><MicTest mic={s.voiceMic} noise={s.voiceNoise} vi={vi} ready={!!voice?.ready} /></Row>
+      <Row title={vi ? "Thử mic" : "Test the mic"} stack desc={vi ? "Nói thử một câu để xem nhận dạng đúng chưa; bấm “Nghe lại” để nghe đúng những gì mic thu được." : "Say a sentence to check recognition; “Play back” lets you hear exactly what the mic captured."}><MicTest mic={s.voiceMic} noise={s.voiceNoise} vi={vi} ready={!!voice?.ready} runtime={voice?.runtime} /></Row>
       <Row title={vi ? "Ngôn ngữ nói" : "Spoken language"} def={dv("voiceLang", undefined, { vi: "Tiếng Việt", en: "English" })} desc={vi ? "Ngôn ngữ bạn nói với trợ lý." : "The language you speak to the assistant."}><select aria-label={vi ? "Ngôn ngữ nói" : "Spoken language"} value={s.voiceLang} onChange={(e) => set({ voiceLang: e.target.value as "vi" | "en" })}><option value="vi">Tiếng Việt</option><option value="en">English</option></select></Row>
 
       {sub(vi ? "Nói" : "Speaking")}
@@ -69,7 +72,7 @@ export function VoiceCore(c: SettingsCtx): ReactNode {
         </select>
       </Row>
       {voice?.gpu?.nvidia && <Row title={vi ? "Tăng tốc bằng GPU NVIDIA" : "NVIDIA GPU acceleration"} def={dv("voiceGpu")} desc={voice.gpu.failed ? <span className="err">{vi ? "GPU vừa lỗi, đang tạm dùng CPU (cập nhật driver NVIDIA rồi mở lại app)." : "The GPU failed; using CPU for now (update the NVIDIA driver, then restart the app)."}</span> : (vi ? "Dùng bản whisper.cpp CUDA khi đã tải." : "Uses the CUDA build of whisper.cpp once downloaded.")}><Toggle on={s.voiceGpu} onChange={(v) => void set({ voiceGpu: v }).then(refreshVoice)} label="gpu" /></Row>}
-      {voice?.ready && <Row title={vi ? "Gỡ nhận dạng giọng nói" : "Remove speech recognition"} desc={vi ? "Xóa toàn bộ ~/.agent-island/voice (whisper và mô hình đã tải)." : "Deletes all of ~/.agent-island/voice (whisper and the downloaded model)."}><ConfirmButton label={vi ? "Gỡ" : "Remove"} confirm={vi ? "Xóa các tệp đã tải?" : "Delete downloaded files?"} onConfirm={async () => { try { await window.island.invoke("voice:uninstall"); } catch (e) { setMsg(failText(e)); } void refreshVoice(); }} /></Row>}
+      {voiceRemovable(voice) && <Row title={vi ? "Gỡ nhận dạng giọng nói" : "Remove speech recognition"} desc={vi ? "Xóa toàn bộ ~/.agent-island/voice (whisper và mô hình đã tải)." : "Deletes all of ~/.agent-island/voice (whisper and the downloaded model)."}><ConfirmButton label={vi ? "Gỡ" : "Remove"} confirm={vi ? "Xóa các tệp đã tải?" : "Delete downloaded files?"} onConfirm={async () => { try { await window.island.invoke("voice:uninstall"); } catch (e) { setMsg(failText(e)); } void refreshVoice(); }} /></Row>}
     </Group>
   );
 }

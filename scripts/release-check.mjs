@@ -17,6 +17,7 @@ import { createPublicKey, verify } from "node:crypto";
 import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { pathToFileURL } from "node:url";
+import { VCRT_DLLS } from "./fetch-vcrt.mjs";
 import { canonicalPayload, SCHEME_V1, SCHEME_V2 } from "./make-update-manifest.mjs";
 import { readTemplates, validateManifests } from "./make-winget-manifest.mjs";
 import { buildReport, DEFAULT_BUDGET_MB } from "./size-report.mjs";
@@ -248,6 +249,7 @@ export function checkReleaseWorkflow(root) {
   if (!existsSync(wf)) return ["Thiếu .github/workflows/release.yml"];
   const t = readFileSync(wf, "utf8");
   const errors = [];
+  if (!/node scripts\/fetch-vcrt\.mjs\b/.test(t)) errors.push("release.yml chưa lấy thư viện Visual C++ (node scripts/fetch-vcrt.mjs)");
   if (!/npm run dist:portable\b/.test(t)) errors.push("release.yml chưa dựng bản portable (npm run dist:portable)");
   if (!/release-check\.mjs --packaging\b/.test(t)) errors.push("release.yml chưa chạy release-check.mjs --packaging");
   if (!/release-check\.mjs --artifacts\b/.test(t)) errors.push("release.yml chưa chạy release-check.mjs --artifacts");
@@ -274,6 +276,7 @@ export function checkPackaging(root = process.cwd()) {
   if (!/^asar:\s*true\s*$/m.test(cfg)) errors.push("asar phải bật (asar: true)");
   if (!/^electronFuses:/m.test(cfg)) errors.push("electron-builder.yml thiếu khối electronFuses");
   if (!/from:\s*hook\b/.test(cfg)) errors.push("extraResources phải kèm thư mục hook");
+  if (!/from:\s*build\/vcrt\b/.test(cfg)) errors.push("extraResources phải kèm build/vcrt (DLL Visual C++ cho nhận dạng giọng nói)");
 
   const files = yamlTopList(cfg, "files") ?? [];
   if (!files.includes("!**/*.map")) errors.push('files phải loại bản đồ nguồn: "!**/*.map"');
@@ -327,6 +330,7 @@ export function checkArtifacts(dir, { capMB = 125, budgetMB = DEFAULT_BUDGET_MB,
     if (bundled.length) errors.push(`app.asar còn gói đã gộp vào renderer: ${bundled.join(", ")}`);
   }
   if (!existsSync(join(unpacked, "resources", "hook", "hook.js"))) errors.push("Thiếu resources/hook/hook.js");
+  for (const f of VCRT_DLLS) if (!existsSync(join(unpacked, "resources", "vcrt", f))) errors.push(`Thiếu resources/vcrt/${f} (máy mới cài sẽ không nhận dạng được giọng nói)`);
   if (r.installerBytes != null) {
     const mb = r.installerBytes / 1_000_000;
     if (mb > capMB) errors.push(`Bộ cài ${mb.toFixed(1)} MB vượt trần chống thoái lui ${capMB} MB`);

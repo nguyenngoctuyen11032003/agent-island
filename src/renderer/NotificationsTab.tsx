@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { isBareDomain } from "../core/web-sites";
 import { AppIconSlot } from "./AppIcon";
 import { Button, EmptyState, IconButton, Skeleton, useListMotion } from "./design";
 import { ConfirmButton } from "./settings-ui";
@@ -100,7 +101,7 @@ export function NotificationsTab({ snap, now, setToast }: IslandTabProps) {
                 <button type="button" className="ntf-main" onClick={() => open(x)} disabled={!win} title={win ? tk("notifications.openHint") : undefined}
                   aria-label={win ? [`${tk("notifications.open")}: ${x.app}`, x.title, x.body].filter(Boolean).join(" — ") : undefined}>
                   <span className="ntf-app">
-                    <span className="ntf-from"><FromIcon iconKey={x.iconKey} /><span className="ntf-name" title={x.app}>{x.app}</span>{x.vip && <em className="ntf-vip">{tk("notifications.vipTag")}</em>}</span>
+                    <span className="ntf-from"><FromIcon iconKey={x.iconKey} /><span className={isBareDomain(x.app) ? "ntf-name sens" : "ntf-name"} title={x.app}>{x.app}</span>{x.vip && <em className="ntf-vip">{tk("notifications.vipTag")}</em>}</span>
                     <i>{ago(x.at)}</i>
                   </span>
                   <b className="ntf-title sens" title={x.title}>{x.title}</b>

@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { isInputMethodApp } from "../../core/clip-decide";
 import { HISTORY_FORMAT, isPrivateClip, PRIVATE_FORMATS, type ClipFormatReader } from "../../core/clip-private";
 import type { ClipController } from "./controller";
 import type { ClipForeground } from "./types";
@@ -70,6 +71,8 @@ export function idleFactor(unchangedTicks: number): number {
 const APP_WAIT_EXCLUDED = 6_000;
 /** Clipboard bận lúc hỏi cờ riêng tư: thử lại tối đa chừng này nhịp rồi coi là riêng tư. */
 const MAX_BUSY_RETRIES = 3;
+/** Chữ dài tối đa bấy nhiêu ký tự mà chưa hỏi ra ứng dụng nguồn thì hỏi lại một lần: mẩu do bộ gõ đặt vào thường rất ngắn. */
+const SHORT_TEXT = 16;
 
 /** Tiền tố dấu nhận diện của ảnh (ký tự NUL: không trùng với chữ người dùng chép). */
 const IMG = "\u0000img:";
@@ -109,16 +112,18 @@ export function createClipWatcher(d: ClipWatcherDeps) {
 
   /** Lần hỏi trước không có câu trả lời (PowerShell bị chính sách công ty chặn…): đừng bắt mỗi bản copy chờ lâu nữa. */
   let appDead = false;
+  /** Hỏi lại cũng không ra: thôi hỏi lại cho tới khi có câu trả lời (máy chặn PowerShell khỏi chờ gấp đôi mỗi bản copy). */
+  let retryUseless = false;
   async function appOf(): Promise<string | undefined> {
     if (!d.foreground) return undefined;
     const to = !appDead && (d.excludedApps?.().length ?? 0) > 0 ? APP_WAIT_EXCLUDED : d.appTimeoutMs ?? 400;
     let t: unknown;
     let app: string | undefined, late = false;
     try {
-      app = await Promise.race([
-        d.foreground.appName(),
-        new Promise<undefined>((res) => { t = d.setTimer(() => { late = true; res(undefined); }, to); }),
-      ]);
+      // Đặt hạn chờ TRƯỚC khi hỏi: bộ hỏi thật tự hết hạn (nguội 6 s) rồi trả rỗng; cùng hạn thì đồng hồ đặt trước nổ trước,
+      // nên lần treo đó vẫn tính là "không trả lời" (appDead), không phải câu trả lời rỗng.
+      const timeout = new Promise<undefined>((res) => { t = d.setTimer(() => { late = true; res(undefined); }, to); });
+      app = await Promise.race([d.foreground.appName(), timeout]);
     } catch { /* không biết nguồn */ } finally { if (t !== undefined) d.clearTimer(t); }
     appDead = late;
     return app;
@@ -138,8 +143,25 @@ export function createClipWatcher(d: ClipWatcherDeps) {
     busy = 0;
     const same = async () => (await Promise.resolve(d.clip.readText())) === text;
     if (!formats.failed && !(await same())) return;
-    const app = formats.failed || isPrivateClip(formats) ? undefined : await appOf();
+    let app: string | undefined;
+    if (!formats.failed && !isPrivateClip(formats)) {
+      app = await appOf();
+      // Bộ hỏi tên trả rỗng (vd đang ấm nhưng trả chậm) thì mẩu của bộ gõ sẽ lọt: chữ rất ngắn được hỏi thêm một lần.
+      // Đã chờ hết hạn (appDead: khởi động nguội quá 6 s hoặc treo) thì không hỏi nữa, vì lúc chờ không thăm dò được, bản copy khác sẽ mất.
+      // Vẫn không biết nguồn → vẫn lưu, không bao giờ đoán theo độ dài.
+      // Clipboard bận quanh lần hỏi lại → coi như đã đổi: không được làm mất bản copy đang xét.
+      const still = () => same().catch(() => false);
+      if (!app && d.foreground && !appDead && !retryUseless && text.length <= SHORT_TEXT && alive() && (await still())) {
+        const again = await appOf();
+        retryUseless = !again;
+        // Câu trả lời chỉ thuộc bản copy này khi clipboard vẫn còn nguyên nó; đã đổi thì giữ chữ cũ như khi không biết nguồn.
+        if (again && (await still())) app = again;
+      }
+      if (app) retryUseless = false;
+    }
     if (app && !(await same())) return;
+    // Chữ do bộ gõ đặt vào khi đang gõ: không phải bản copy, bỏ im lặng (không lastSkip, không báo).
+    if (isInputMethodApp(app)) return;
     if (alive()) d.controller.ingest({ text, formats, ...(app ? { app } : {}) });
   }
 

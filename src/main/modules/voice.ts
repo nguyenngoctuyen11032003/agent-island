@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { availableParallelism } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { encodeWav16, parseWav16, prepareSpeech } from "../../core/audio";
@@ -15,6 +15,9 @@ import { isLongOnly, isLowTrust, nextUserPeak } from "../../core/stt-trust";
 import type { AppCandidate } from "../../core/app-match";
 import { otherLang, preferOther, shouldTryOtherLang } from "../../core/stt-lang";
 import { BASE_PROMPT, buildPrompt, isPromptEcho, type VocabItem } from "../../core/stt-vocab";
+import { formatExit, isMissingRuntimeExit, runtimeBroken, STT_DEADLINE_MS, type RuntimeState, type RuntimeStatus, type SttErrorCode } from "../../core/voice-runtime";
+import { seedVcrt } from "./vcrt";
+import { installVcRedist } from "./vcredist";
 import { DATA_DIR } from "../paths";
 import type { MainModule } from "./host";
 
@@ -166,7 +169,8 @@ export function cleanTranscript(raw: string, o: CleanOptions = {}): string {
 }
 
 export interface VoiceStatus {
-  ready: boolean; hasBinary: boolean; hasModel: boolean; installing: boolean;
+  /** Đủ tệp VÀ chạy được (runtime không "missing"/"broken"; chưa thử xong thì chưa chặn). */
+  ready: boolean; runtime: RuntimeStatus; hasBinary: boolean; hasModel: boolean; installing: boolean;
   progress?: { step: string; pct: number }; error?: string;
   models: Record<ModelKey, boolean>; vad: boolean;
   gpu: { nvidia: boolean; installed: boolean; failed: boolean };
@@ -191,13 +195,100 @@ export function defaultVocab(): VocabItem[] {
   return out;
 }
 
-export function createVoice(emit: (ev: unknown) => void) {
+/** Lỗi nhận dạng có kiểu: `code` đi qua IPC để giao diện báo đúng; `exit` chỉ để ghi log. */
+export class VoiceError extends Error {
+  constructor(readonly code: SttErrorCode, message: string, readonly exit?: string) { super(message); this.name = "VoiceError"; }
+}
+/** Một lần chạy whisper-cli không thành. */
+interface RunError extends Error { exit?: number | null; spawnCode?: string; timedOut?: boolean }
+
+export interface ProbeResult { state: RuntimeState; code?: string }
+const PROBE_TIMEOUT_MS = 20_000;
+/** Đang hỏng / chưa rõ thì thử lại sau ngần này (người dùng có thể vừa tự cài thư viện). */
+const REPROBE_MS = 10_000;
+
+/** Chạy thử `whisper-cli --help` (không đồng bộ, không nạp mô hình): tệp có đó chưa chắc Windows chạy được. */
+export function probeExe(exe: string, ms = PROBE_TIMEOUT_MS): Promise<ProbeResult> {
+  return new Promise((res) => {
+    let c: ChildProcess | undefined;
+    const end = (r: ProbeResult) => { clearTimeout(t); res(r); };
+    // Quá hạn (máy bận, phần mềm diệt virus đang quét): chưa kết luận, không chặn.
+    const t = setTimeout(() => { end({ state: "unknown" }); try { c?.kill(); } catch { /* đã thoát */ } }, ms);
+    t.unref?.();
+    try { c = spawn(exe, ["--help"], { cwd: dirname(exe), windowsHide: true, stdio: "ignore" }); }
+    catch (e) { end({ state: "broken", code: (e as NodeJS.ErrnoException).code ?? "spawn" }); return; }
+    c.on("error", (e: NodeJS.ErrnoException) => end({ state: "broken", code: e.code ?? "spawn" }));
+    c.on("close", (code, signal) => end(code === 0 ? { state: "ok" } : { state: isMissingRuntimeExit(code) ? "missing" : "broken", code: formatExit(code ?? signal) }));
+  });
+}
+
+function runtimeError(state: RuntimeState, code?: string): VoiceError {
+  return state === "missing"
+    ? new VoiceError("runtime-missing", "Không chạy được nhận dạng giọng nói: máy thiếu Microsoft Visual C++ 2015–2022 (x64). Mở Cài đặt › Trợ lý & Agent › Giọng nói rồi bấm “Sửa ngay”.", code)
+    : new VoiceError("runtime-broken", `Không chạy được bộ nhận dạng giọng nói trên máy này (mã ${code ?? "?"}).`, code);
+}
+
+const tooSlow = (exit?: string) => new VoiceError("timeout", "Nhận dạng giọng nói quá lâu, đã dừng.", exit);
+
+export interface VoiceDeps {
+  probe?: (exe: string) => Promise<ProbeResult>;
+  repairRuntime?: typeof installVcRedist;
+  /** Thư mục DLL Visual C++ đi kèm app (resources/vcrt). */
+  vcrtDir?: string;
+  /** Hạn tổng của một lượt nhận dạng (mặc định STT_DEADLINE_MS). */
+  sttDeadlineMs?: number;
+  /** Nhật ký main: chỉ mã lỗi và mã thoát, không bao giờ có nội dung lời nói. */
+  log?: (message: string) => void;
+}
+
+export function createVoice(emit: (ev: unknown) => void, deps: VoiceDeps = {}) {
   let installing = false;
   let progress: VoiceStatus["progress"];
   let lastError: string | undefined;
   /** Bản CUDA từng lỗi trên máy này (driver cũ…) → dùng CPU cho tới khi khởi động lại. */
   let gpuFailed = false;
   const nvidia = hasNvidia();
+  const log = (m: string) => { try { deps.log?.(m); } catch { /* log hỏng không chặn nhận dạng */ } };
+
+  /* ---- bộ nhận dạng có chạy được không (thiếu Visual C++…): thử một lần, nhớ kết quả ---- */
+  let rt: (ProbeResult & { exe: string; at: number }) | null = null;
+  let probing: { exe: string; p: Promise<void> } | null = null;
+  let repairing: RuntimeStatus["repairing"];
+  let repairProblem: RuntimeStatus["problem"];
+
+  function setRuntime(exe: string, r: ProbeResult): void {
+    const was = rt?.exe === exe ? rt : null;
+    rt = { ...r, exe, at: Date.now() };
+    // Chỉ báo giao diện khi điều người dùng thấy đổi: từ chạy được sang hỏng và ngược lại.
+    if ((runtimeBroken(rt) || runtimeBroken(was ?? undefined)) && (was?.state !== rt.state || was.code !== rt.code)) push();
+  }
+  /** Chép DLL Visual C++ còn thiếu vào cạnh whisper (cả bản CPU lẫn GPU); cũng sửa luôn bản đã cài từ trước. */
+  function seedRuntime(...exes: Array<string | null>): void {
+    let added = false;
+    for (const exe of exes) if (exe && seedVcrt(deps.vcrtDir, dirname(exe))) added = true;
+    if (!added) return;
+    // Kết quả thử và lỗi GPU trước đó có thể chỉ do thiếu DLL: bỏ đi để thử lại.
+    gpuFailed = false; probing = null; if (rt) rt.at = 0;
+  }
+  function probeRuntime(exe: string): Promise<void> {
+    seedRuntime(exe, findExe(GPU_DIR));
+    if (probing?.exe === exe) return probing.p;
+    const p: Promise<void> = (deps.probe ?? probeExe)(exe).catch((): ProbeResult => ({ state: "broken" })).then((r) => {
+      if (probing?.p !== p) return probing?.p; // đã bị lượt mới hơn thay thế: ai đang chờ thì chờ luôn lượt đó
+      probing = null;
+      setRuntime(exe, r);
+    });
+    probing = { exe, p };
+    return p;
+  }
+  /** Thử lại ngay, bỏ kết quả cũ (sau khi cài/sửa hoặc khi một lượt nhận dạng vừa hỏng). */
+  const probeFresh = (exe: string) => { probing = null; return probeRuntime(exe); };
+  const stateNow = (exe: string): ProbeResult | null => (rt?.exe === exe ? rt : null);
+  function runtimeStatus(exe: string | null): RuntimeStatus {
+    if (exe && !installing && !repairing && (rt?.exe !== exe || (rt.state !== "ok" && Date.now() - rt.at >= REPROBE_MS))) void probeRuntime(exe);
+    const cur = exe ? stateNow(exe) : null;
+    return { state: cur?.state ?? "unknown", ...(cur?.code ? { code: cur.code } : {}), ...(repairing ? { repairing } : {}), ...(repairProblem && cur?.state !== "ok" ? { problem: repairProblem } : {}) };
+  }
 
   const scan = () => {
     const m = (k: ModelKey) => { const f = join(VOICE_DIR, MODELS[k].file); return existsSync(f) && statSync(f).size > MODELS[k].minBytes; };
@@ -212,8 +303,9 @@ export function createVoice(emit: (ev: unknown) => void) {
   const status = (): VoiceStatus => {
     const d = installing && disk ? disk : (disk = scan());
     const hasModel = d.models.fast || d.models.accurate;
+    const runtime = runtimeStatus(d.cpuExe);
     return {
-      ready: !!d.cpuExe && hasModel, hasBinary: !!d.cpuExe, hasModel, installing, progress, error: lastError,
+      ready: !!d.cpuExe && hasModel && !runtimeBroken(runtime), runtime, hasBinary: !!d.cpuExe, hasModel, installing, progress, error: lastError,
       models: d.models, vad: d.vad, gpu: { nvidia, installed: !!d.gpuExe, failed: gpuFailed },
     };
   };
@@ -276,8 +368,9 @@ export function createVoice(emit: (ev: unknown) => void) {
     renameSync(part, dest);
   }
 
-  async function install(q: VoiceQuality = "auto", gpu = true): Promise<VoiceStatus> {
-    if (installing) return status();
+  /** `o.repair`: người dùng tự bấm tải → thiếu thư viện thì cài luôn (Windows hỏi quyền). Việc tự tải nền KHÔNG truyền cờ này. */
+  async function install(q: VoiceQuality = "auto", gpu = true, o: { repair?: boolean } = {}): Promise<VoiceStatus> {
+    if (installing || repairing) return status();
     const items = plan(q, gpu);
     stopServer(); // Windows khoá tệp đang chạy: không ghi đè được whisper/mô hình khi server còn mở
     installing = true; lastError = undefined; progress = { step: "Chuẩn bị", pct: 0 }; push();
@@ -291,13 +384,48 @@ export function createVoice(emit: (ev: unknown) => void) {
       }
       gpuFailed = false;
     } catch (e) { lastError = (e as Error).message; }
-    installing = false; progress = undefined; disk = undefined; push();
+    // Thử chạy bản vừa cài TRƯỚC khi báo xong, để giao diện không kịp thấy "sẵn sàng" giả.
+    disk = undefined;
+    const exe = findExe(CPU_DIR);
+    if (exe) await probeFresh(exe);
+    installing = false; progress = undefined; push();
+    if (o.repair && !lastError && exe && stateNow(exe)?.state === "missing") return repair();
+    return status();
+  }
+
+  /** Sửa bộ nhận dạng không chạy được. CHỈ gọi từ cú bấm của người dùng: có thể tải và chạy trình cài Visual C++ (hộp UAC = đồng ý). */
+  async function repair(): Promise<VoiceStatus> {
+    const exe = findExe(CPU_DIR);
+    // Đang tải mô hình vẫn sửa được: trình cài không đụng tới thư mục giọng nói, và trên máy mới việc tải kéo dài rất lâu.
+    if (repairing || !exe) return status();
+    repairing = { step: "download", pct: 0 }; repairProblem = undefined;
+    try {
+      push();
+      await probeFresh(exe);
+      // Đã chạy được (người dùng tự cài), hoặc hỏng vì lý do mà Visual C++ không sửa được: chỉ thử lại.
+      if (stateNow(exe)?.state !== "missing") { if (stateNow(exe)?.state === "ok") gpuFailed = false; return status(); }
+      const r = await (deps.repairRuntime ?? installVcRedist)((step, pct) => {
+        const changed = repairing?.step !== step || pct - (repairing?.pct ?? 0) >= 5;
+        if (changed) { repairing = { step, pct }; push(); }
+      });
+      if (!r.ok) { repairProblem = { kind: r.problem, ...(r.code ? { code: r.code } : {}) }; log(`voice: sửa thư viện không thành: ${r.problem}${r.code ? ` exit=${r.code}` : ""}`); }
+      else {
+        await probeFresh(exe);
+        const s = stateNow(exe);
+        if (s?.state === "ok") { gpuFailed = false; stopServer(); }
+        else repairProblem = { kind: r.reboot ? "reboot" : "still-broken", ...(s?.code ? { code: s.code } : {}) };
+      }
+    } catch (e) {
+      repairProblem = { kind: "install" };
+      log(`voice: sửa thư viện lỗi: ${(e as NodeJS.ErrnoException).code ?? (e as Error).name}`);
+    } finally { repairing = undefined; disk = undefined; push(); }
     return status();
   }
 
   /** Chọn mô hình + bản chạy theo thứ đã cài. "Tự động": có GPU dùng được → Chính xác; không → Nhanh (nếu có). */
   function pick(p: VoicePrefs) {
     const d = scan();
+    seedRuntime(d.cpuExe, d.gpuExe); // có thể được gọi trước lần thử đầu tiên
     const gpuOk = p.gpu && !!d.gpuExe && !gpuFailed;
     let m: ModelKey;
     if (p.quality === "fast") m = d.models.fast ? "fast" : "accurate";
@@ -306,16 +434,42 @@ export function createVoice(emit: (ev: unknown) => void) {
     return { model: m, exe: gpuOk ? d.gpuExe! : d.cpuExe, gpu: gpuOk, vad: d.vad, hasModel: d.models[m] };
   }
 
-  function run(exe: string, args: string[], gpu: boolean): Promise<string> {
+  function run(exe: string, args: string[], gpu: boolean, signal: AbortSignal): Promise<string> {
     return new Promise<string>((res, rej) => {
-      const c = spawn(exe, args, { cwd: join(exe, ".."), windowsHide: true });
-      let out = "", err = "";
-      const kill = setTimeout(() => c.kill(), 120_000);
-      c.stdout.on("data", (d: Buffer) => (out += d.toString("utf8")));
-      c.stderr.on("data", (d: Buffer) => (err += d.toString("utf8")));
-      c.on("error", rej);
-      c.on("close", (code) => { clearTimeout(kill); code === 0 ? res(out) : rej(new Error(`whisper${gpu ? " (GPU)" : ""} lỗi (${code}): ${err.slice(-160)}`)); });
+      if (signal.aborted) { rej(Object.assign(new Error("quá hạn"), { timedOut: true })); return; }
+      const spawnFail = (e: NodeJS.ErrnoException) => rej(Object.assign(new Error(`whisper không khởi chạy được (${e.code ?? "spawn"})`), { spawnCode: e.code ?? "spawn" }));
+      let c: ReturnType<typeof spawn>;
+      try { c = spawn(exe, args, { cwd: join(exe, ".."), windowsHide: true }); } catch (e) { spawnFail(e as NodeJS.ErrnoException); return; }
+      let out = "", err = "", timedOut = false;
+      const stop = () => { timedOut = true; c.kill(); };
+      const kill = setTimeout(stop, 120_000);
+      signal.addEventListener("abort", stop, { once: true });
+      const done = () => { clearTimeout(kill); signal.removeEventListener("abort", stop); };
+      c.stdout!.on("data", (d: Buffer) => (out += d.toString("utf8")));
+      c.stderr!.on("data", (d: Buffer) => (err += d.toString("utf8")));
+      c.on("error", (e) => { done(); spawnFail(e); });
+      c.on("close", (code) => { done(); code === 0 ? res(out) : rej(Object.assign(new Error(`whisper${gpu ? " (GPU)" : ""} lỗi (${formatExit(code)}): ${err.slice(-160)}`), { exit: code, timedOut })); });
     });
+  }
+
+  /** Lỗi của whisper-cli → lỗi có kiểu. Không phải mã "thiếu thư viện" thì chạy thử lại để biết exe hỏng hay chỉ lượt này hỏng. */
+  async function classify(e: unknown): Promise<VoiceError> {
+    const x = e as RunError;
+    const exit = x.spawnCode ?? (x.exit === undefined ? undefined : formatExit(x.exit));
+    if (x.timedOut) return tooSlow(exit);
+    const exe = findExe(CPU_DIR);
+    if (exe && (isMissingRuntimeExit(x.exit) || x.spawnCode)) {
+      const state: RuntimeState = isMissingRuntimeExit(x.exit) ? "missing" : "broken";
+      probing = null;
+      setRuntime(exe, { state, code: exit });
+      return runtimeError(state, exit);
+    }
+    if (exe) {
+      await probeFresh(exe);
+      const s = stateNow(exe);
+      if (s && runtimeBroken(s)) return runtimeError(s.state, s.code);
+    }
+    return new VoiceError("stt-failed", (e as Error).message, exit);
   }
 
   type Sel = ReturnType<typeof pick>;
@@ -379,7 +533,7 @@ export function createVoice(emit: (ev: unknown) => void) {
   /** Độ tin cậy do whisper-server báo (verbose_json); null nếu không có (whisper-cli). */
   interface Conf { avgLogprob: number; noSpeech: number; segments: number }
   interface Heard { text: string; conf: Conf | null }
-  async function inferServer(s: Server, wav: Uint8Array, lang: string, prompt: string): Promise<Heard> {
+  async function inferServer(s: Server, wav: Uint8Array, lang: string, prompt: string, signal: AbortSignal): Promise<Heard> {
     await s.ready;
     const legacy = LEGACY();
     const fd = new FormData();
@@ -387,7 +541,7 @@ export function createVoice(emit: (ev: unknown) => void) {
     fd.append("language", lang);
     if (prompt) fd.append("prompt", prompt);
     fd.append("response_format", legacy ? "json" : "verbose_json");
-    const r = await fetch(`http://127.0.0.1:${s.port}/inference`, { method: "POST", body: fd, signal: AbortSignal.timeout(120_000) });
+    const r = await fetch(`http://127.0.0.1:${s.port}/inference`, { method: "POST", body: fd, signal: AbortSignal.any([signal, AbortSignal.timeout(120_000)]) });
     const j = (await r.json().catch(() => ({}))) as { text?: string; error?: string; segments?: Array<{ text?: string; avg_logprob?: number; no_speech_prob?: number }> };
     if (!r.ok || j.error || typeof j.text !== "string") throw new Error(`whisper-server lỗi (${r.status}): ${j.error ?? ""}`.slice(0, 200));
     touch(s);
@@ -430,16 +584,36 @@ export function createVoice(emit: (ev: unknown) => void) {
   /** Bắt đầu nạp mô hình sẵn (gọi khi bấm mic) để lúc nói xong chỉ còn bước nhận dạng. */
   function warm(p: VoicePrefs): void {
     if (!LEGACY()) sendVad();
+    if (rt && runtimeBroken(rt)) return; // biết chắc không chạy được: khỏi dựng server để nó chết ngay
     try { ensureServer(pick(p), p.lang)?.ready.catch(() => { /* transcribe sẽ quay về whisper-cli */ }); } catch { /* bỏ qua */ }
   }
 
   /** Nhận WAV 16 kHz mono; cắt im lặng + chuẩn hoá âm lượng; nhận dạng. Qua server: không ghi ra đĩa; qua cli: file tạm xoá ngay. */
   async function transcribe(wav: Buffer, p: VoicePrefs): Promise<TranscribeResult> {
+    // Quá hạn: tắt đúng thứ đang chạy (cli qua signal, server thì tắt hẳn) để lượt nói sau không phải xếp hàng sau lượt này.
+    const limit = new AbortController();
+    const timer = setTimeout(() => { limit.abort(); stopServer(); }, deps.sttDeadlineMs ?? STT_DEADLINE_MS);
+    try { return await recognize(wav, p, limit.signal); }
+    catch (e) {
+      const err = limit.signal.aborted ? tooSlow() : e instanceof VoiceError ? e : new VoiceError("stt-failed", (e as Error).message, (e as NodeJS.ErrnoException).code);
+      log(`stt: ${err.code}${err.exit ? ` exit=${err.exit}` : ""}`);
+      throw err;
+    } finally { clearTimeout(timer); }
+  }
+
+  async function recognize(wav: Buffer, p: VoicePrefs, signal: AbortSignal): Promise<TranscribeResult> {
     const t0 = Date.now();
     let sel = pick(p);
-    if (!sel.exe || !sel.hasModel) throw new Error("Chưa cài giọng nói. Vào Cài đặt › Trợ lý & Agent › Giọng nói để tải.");
+    if (!sel.exe || !sel.hasModel) throw new VoiceError("not-installed", "Chưa cài giọng nói. Vào Cài đặt › Trợ lý & Agent › Giọng nói để tải.");
+    // Đã biết là không chạy được: thử lại một lần (rất nhanh) rồi báo đúng lỗi, khỏi dựng server và chạy cli vô ích.
+    const cpu = findExe(CPU_DIR);
+    if (cpu && runtimeBroken(stateNow(cpu) ?? undefined)) {
+      await probeFresh(cpu);
+      const s = stateNow(cpu);
+      if (s && runtimeBroken(s)) throw runtimeError(s.state, s.code);
+    }
     const pcm = parseWav16(new Uint8Array(wav.buffer, wav.byteOffset, wav.byteLength));
-    if (!pcm) throw new Error("Âm thanh không đúng định dạng");
+    if (!pcm) throw new VoiceError("bad-audio", "Âm thanh không đúng định dạng");
     const prep = prepareSpeech(pcm);
     const base = { model: MODELS[sel.model].label, gpu: sel.gpu, speechMs: prep.speechMs };
     /** Chữ cuối + cờ tin cậy (và học mức giọng từ câu tin được). */
@@ -465,7 +639,7 @@ export function createVoice(emit: (ev: unknown) => void) {
     const srv = ensureServer(sel, p.lang);
     if (srv) {
       try {
-        let h = await inferServer(srv, bytes, p.lang, prompt);
+        let h = await inferServer(srv, bytes, p.lang, prompt, signal);
         let text = finish(h.text, h.conf), retried = false, lang: VoicePrefs["lang"] = p.lang;
         // Whisper chép lại chính gợi ý (câu ngắn/âm yếu) → coi như không nghe ra.
         if (!legacy && text && isPromptEcho(text, prompt)) text = "";
@@ -476,39 +650,45 @@ export function createVoice(emit: (ev: unknown) => void) {
           const alt = otherLang(p.lang);
           const altPrompt = promptFor(alt);
           try {
-            const h2 = await inferServer(srv, bytes, alt, altPrompt);
+            const h2 = await inferServer(srv, bytes, alt, altPrompt, signal);
             let t2 = finish(h2.text, h2.conf, alt);
             if (t2 && isPromptEcho(t2, altPrompt)) t2 = "";
             if (preferOther({ text, logprob: h.conf?.avgLogprob ?? null }, { text: t2, logprob: h2.conf?.avgLogprob ?? null }, alt)) { text = t2; h = h2; lang = alt; retried = true; }
           } catch { /* ngôn ngữ thứ hai lỗi: giữ kết quả chính */ }
         }
         // Gợi ý từ vựng đôi khi làm whisper bỏ trắng cả câu dù rõ ràng có tiếng nói: chạy lại không gợi ý.
-        if (!text && prep.speechMs >= RETRY_NO_HINT_MS) { retried = true; h = await inferServer(srv, bytes, p.lang, ""); text = finish(h.text, h.conf); }
+        if (!text && prep.speechMs >= RETRY_NO_HINT_MS) { retried = true; h = await inferServer(srv, bytes, p.lang, "", signal); text = finish(h.text, h.conf); }
         return { ...said(echo.strip(text, Date.now()), h.conf), ms: Date.now() - t0, ...base, retried, lang };
       }
-      catch { if (server === srv) stopServer(); /* quay về whisper-cli bên dưới */ }
+      catch {
+        if (server === srv) stopServer();
+        if (signal.aborted) throw tooSlow(); // hết hạn tổng: không chạy lại bằng cli
+        /* còn lại: quay về whisper-cli bên dưới */
+      }
     }
     const tmp = join(VOICE_DIR, `utt-${Date.now()}.wav`);
     writeFileSync(tmp, bytes);
     const args = (s: Sel, hint = true) => [...flags(s, p.lang), ...(hint && prompt ? ["--prompt", prompt] : []), "-f", tmp, "-np"];
     try {
       let out: string;
-      try { out = await run(sel.exe!, args(sel), sel.gpu); }
+      try { out = await run(sel.exe!, args(sel), sel.gpu, signal); }
       catch (e) {
-        if (!sel.gpu) throw e;
-        gpuFailed = true; push(); // GPU lỗi (driver/VRAM): chạy lại bằng CPU
-        sel = pick(p);
+        if (!sel.gpu || signal.aborted) throw e;
+        sel = pick({ ...p, gpu: false });
         if (!sel.exe) throw e;
-        out = await run(sel.exe, args(sel), false);
+        out = await run(sel.exe, args(sel), false, signal);
+        // Chỉ đổ cho GPU khi CPU chạy được: thiếu thư viện thì cả hai cùng hỏng, không được khoá GPU sau khi sửa.
+        gpuFailed = true; push();
       }
       let text = finish(out, null), retried = false;
-      if (!text && prep.speechMs >= RETRY_NO_HINT_MS) { retried = true; text = finish(await run(sel.exe!, args(sel, false), sel.gpu), null); }
+      if (!text && prep.speechMs >= RETRY_NO_HINT_MS) { retried = true; text = finish(await run(sel.exe!, args(sel, false), sel.gpu, signal), null); }
       return { ...said(echo.strip(text, Date.now()), null), ms: Date.now() - t0, model: MODELS[sel.model].label, gpu: sel.gpu, speechMs: prep.speechMs, retried };
-    } finally { rmSync(tmp, { force: true }); }
+    } catch (e) { throw await classify(e); }
+    finally { rmSync(tmp, { force: true }); }
   }
 
   const mod: MainModule & {
-    status: typeof status; install: typeof install; transcribe: typeof transcribe; plan: typeof plan; uninstall(): void; cleanTemp(): void; warm: typeof warm; noteSpoken(text: string): void; setVocabProvider(f: VocabProvider): void; setAppProvider(f: AppProvider): void; active(p: VoicePrefs): { model: string; gpu: boolean } | null;
+    status: typeof status; install: typeof install; repair: typeof repair; transcribe: typeof transcribe; plan: typeof plan; uninstall(): void; cleanTemp(): void; warm: typeof warm; noteSpoken(text: string): void; setVocabProvider(f: VocabProvider): void; setAppProvider(f: AppProvider): void; active(p: VoicePrefs): { model: string; gpu: boolean } | null;
   } = {
     id: "voice",
     requiredPermissions: ["Micro (chỉ khi bạn bấm nút mic). Âm thanh được nhận dạng trên máy, không gửi đi và không lưu lại"],
@@ -517,13 +697,13 @@ export function createVoice(emit: (ev: unknown) => void) {
       // Dọn tệp ghi âm tạm còn sót nếu lần trước app bị tắt giữa chừng lúc đang nhận dạng.
       try { for (const f of readdirSync(VOICE_DIR)) if (/^utt-\d+\.wav$/.test(f)) rmSync(join(VOICE_DIR, f), { force: true }); } catch { /* chưa có thư mục */ }
     },
-    status, install, transcribe, plan, warm,
+    status, install, repair, transcribe, plan, warm,
     /** Gọi mỗi khi trợ lý bắt đầu đọc to một đoạn. */
     noteSpoken(text: string) { echo.said(text, Date.now()); },
     setVocabProvider(f: VocabProvider) { vocabProvider = f; vocabCache = null; },
     setAppProvider(f: AppProvider) { appProvider = f; vocabCache = null; },
     active(p) { const s = pick(p); return s.exe && s.hasModel ? { model: MODELS[s.model].label, gpu: s.gpu } : null; },
-    uninstall() { stopServer(); if (VOICE_DIR === join(DATA_DIR, "voice")) rmSync(VOICE_DIR, { recursive: true, force: true }); disk = undefined; push(); },
+    uninstall() { stopServer(); if (VOICE_DIR === join(DATA_DIR, "voice")) rmSync(VOICE_DIR, { recursive: true, force: true }); disk = undefined; rt = null; probing = null; repairProblem = undefined; push(); },
   };
   return mod;
 }

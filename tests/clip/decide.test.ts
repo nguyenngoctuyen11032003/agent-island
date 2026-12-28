@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decideClip, isExcludedApp, normalizeApp, type DecideInput } from "../../src/core/clip-decide";
+import { decideClip, isExcludedApp, isInputMethodApp, normalizeApp, type DecideInput } from "../../src/core/clip-decide";
 import { looksLikeOtp, looksLikePassword, looksLikeSecret } from "../../src/core/clip-detect";
 import { DEFAULT_CLIP_SETTINGS } from "../../src/core/m8-types";
 
@@ -121,5 +121,15 @@ describe("hiệu năng", () => {
     d(big);
     d("A".repeat(1_000_000));
     expect(performance.now() - t0).toBeLessThan(500);
+  });
+});
+
+// Bộ gõ tiếng Việt đặt chữ đang gõ vào clipboard: nhận theo TÊN tiến trình (không đoán theo độ dài/dấu).
+describe("isInputMethodApp: bộ gõ tiếng Việt", () => {
+  it.each(["UniKeyNT.exe", "UniKey.exe", "C:\\Tools\\UniKey\\UniKeyNT.exe", "EVKey.exe", "EVKey32.exe", "EVKey64.exe", "OpenKey.exe", "OpenKey32.exe", "OpenKey64.exe", "GoTiengViet.exe", "VietKey.exe", "vknt.exe"])("%s là bộ gõ", (app) => {
+    expect(isInputMethodApp(app)).toBe(true);
+  });
+  it.each(["Code.exe", "notepad.exe", "unikeyhelper.exe", "evkeyboard.exe", "openkeychain.exe", "myunikey.exe", "vkntool.exe", "", undefined])("%s không phải bộ gõ", (app) => {
+    expect(isInputMethodApp(app)).toBe(false);
   });
 });

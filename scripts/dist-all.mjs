@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { downloadArtifact } from "@electron/get";
+import { VCRT_DLLS } from "./fetch-vcrt.mjs";
 
 const require = createRequire(import.meta.url);
 const ROOT = resolve(fileURLToPath(import.meta.url), "..", "..");
@@ -37,6 +38,8 @@ if (!process.env.npm_execpath) throw new Error("Chạy bằng: npm run dist:all"
 const work = mkdtempSync(join(tmpdir(), "ai-dist-all-"));
 try {
   run(process.execPath, [process.env.npm_execpath, "run", "build"], "npm run build");
+  // DLL Visual C++ cho nhận dạng giọng nói (extraResources build/vcrt): thiếu là dừng, không phát bản không nghe được.
+  run(process.execPath, [join(ROOT, "scripts", "fetch-vcrt.mjs")], "lấy thư viện Visual C++");
 
   // 1. Bộ cài: cấu hình như `npm run dist`, chỉ đổi tên tệp và thư mục ra.
   const built = join(work, "installer");
@@ -70,7 +73,7 @@ try {
 
   const changed = binaries(stage).filter((f) => !originals.has(sha256(join(stage, f))));
   if (changed.length) throw new Error(`Tệp chạy khác bản Electron chính chủ: ${changed.join(", ")}`);
-  for (const f of [APP_EXE, "resources/app.asar", "resources/hook/hook.js", "resources/tray", "resources/icon.png"]) {
+  for (const f of [APP_EXE, "resources/app.asar", "resources/hook/hook.js", "resources/tray", "resources/icon.png", ...VCRT_DLLS.map((f) => `resources/vcrt/${f}`)]) {
     if (!existsSync(join(stage, f))) throw new Error(`Bản zip thiếu ${f}`);
   }
   const zip = join(work, ZIP_NAME);
