@@ -10,6 +10,18 @@ import { EFFORTS } from "../../core/provider-types";
  *   "--effort <level> (low, medium, high, xhigh, max)". "haiku" cũng chạy được (thử thật → claude-haiku-5-5).
  * Codex: đọc ~/.codex/models_cache.json do CLI tự làm mới; không có cache → chỉ "Mặc định của Codex" + nhập tay.
  */
+/**
+ * Mặc định của TRỢ LÝ khi người dùng không chọn gì (model "" / effort ""): model tầng cân bằng ở mức suy nghĩ vừa, để không tốn token
+ * theo mặc định của CLI (trên nhiều máy là model đắt nhất). Claude: alias "sonnet". Codex: dòng "-sol" đứng đầu cache của CLI.
+ * Người dùng chọn tay model/effort khác thì theo đúng lựa chọn đó.
+ */
+export const DEFAULT_CLAUDE_MODEL = "sonnet";
+export const DEFAULT_EFFORT = "medium";
+/** Model Codex tầng cân bằng trong danh sách đã sắp theo ưu tiên; không có → "" (để CLI tự chọn). */
+export const balancedCodexModel = (list: readonly { id: string }[]): string => list.find((m) => /-sol$/i.test(m.id))?.id ?? "";
+/** Tầng suy từ tên model Codex (cache của CLI không ghi tầng). */
+const codexTier = (slug: string): ModelTier | undefined => (/-sol$/i.test(slug) ? "balanced" : /-(luna|mini)$/i.test(slug) ? "fast" : /-astra$/i.test(slug) ? "deep" : undefined);
+
 export interface ModelSpec {
   id: string;
   label?: string;
@@ -43,7 +55,7 @@ export const DEFAULT_MODELS: Record<ProviderId, ModelSpec[]> = {
   codex: [],
 };
 
-const DEFAULT_LABEL: Record<ProviderId, string> = { claude: "Mặc định của Claude Code", codex: "Mặc định của Codex" };
+const DEFAULT_LABEL: Record<ProviderId, string> = { claude: "Mặc định (Sonnet · medium)", codex: "Mặc định (Sol · medium)" };
 const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:\-/[\]]{0,99}$/;
 export const isModelId = (s: unknown): s is string => typeof s === "string" && MODEL_ID.test(s);
 const EFFORT_LEVEL = /^[a-z]{2,12}$/;
@@ -86,7 +98,9 @@ export function parseCodexCache(raw: unknown): ModelSpec[] {
     .map((m) => {
       const levels = Array.isArray(m.supported_reasoning_levels) ? m.supported_reasoning_levels.map((l) => l?.effort).filter((e): e is string => typeof e === "string" && EFFORT_LEVEL.test(e)) : [];
       const cw = Number(m.context_window);
+      const tier = codexTier(m.slug as string);
       return {
+        ...(tier ? { tier } : {}),
         id: m.slug as string,
         label: typeof m.display_name === "string" ? m.display_name.slice(0, 60) : (m.slug as string),
         ...(typeof m.description === "string" ? { description: m.description.slice(0, 160) } : {}),
@@ -101,7 +115,7 @@ export function parseCodexCache(raw: unknown): ModelSpec[] {
  */
 export function buildModelList(provider: ProviderId, base: ModelSpec[], overrides: ModelSpec[] | undefined, custom: ModelSpec[]): ModelInfo[] {
   const main = overrides?.length ? overrides : base;
-  const out: ModelInfo[] = [{ id: "", provider, label: DEFAULT_LABEL[provider], description: "Để CLI tự chọn theo cấu hình của bạn", isDefault: true }];
+  const out: ModelInfo[] = [{ id: "", provider, label: DEFAULT_LABEL[provider], description: "Đủ tốt cho hầu hết việc và đỡ tốn token", isDefault: true }];
   const ids = new Set<string>([""]);
   for (const s of main) if (isModelId(s.id) && !ids.has(s.id)) { ids.add(s.id); out.push(toModelInfo(provider, s)); }
   for (const s of custom) if (isModelId(s.id) && !ids.has(s.id)) { ids.add(s.id); out.push(toModelInfo(provider, s, { custom: true })); }

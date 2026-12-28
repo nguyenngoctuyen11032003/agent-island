@@ -28,7 +28,8 @@ export function classify(text: string): AutoKind {
 }
 
 // Câu ngắn KHÔNG xuống tầng nhanh: "vẽ thêm con gà", "mở phim X" ngắn nhưng cần hiểu đúng ý, và đo thật thì tầng nhanh không cho chữ đầu sớm hơn.
-const WANT: Record<AutoKind, ModelTier> = { short: "balanced", general: "balanced", task: "balanced", code: "deep", analysis: "deep" };
+// Mọi loại đều ở tầng cân bằng (Sonnet / Sol): không tự nhảy lên model đắt. Cần sâu hơn thì người dùng chọn tay.
+const WANT: Record<AutoKind, ModelTier> = { short: "balanced", general: "balanced", task: "balanced", code: "balanced", analysis: "balanced" };
 const FALLBACK: Record<ModelTier, ModelTier[]> = { fast: ["fast", "balanced", "deep"], balanced: ["balanced", "deep", "fast"], deep: ["deep", "balanced", "fast"] };
 
 export interface AutoInput {

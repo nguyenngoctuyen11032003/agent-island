@@ -287,6 +287,20 @@ describe("createClaudeProvider: đường Live", () => {
     expect(new Set(lines(log).map((l) => l.pid)).size).toBe(1);
     p.endLive?.();
   });
+  it("không chọn model/effort → sonnet, medium (cả đường bền vững lẫn đường cũ); chọn tay thì theo đó", async () => {
+    const log = join(tmp(), "l.ndjson");
+    const p = prov({ FAKE_LOG: log });
+    const base = { convId: "c1", system: "S", signal: new AbortController().signal, messages: [{ role: "user" as const, content: "một" }] };
+    const argsOf = () => lines(log).filter((l) => l.ev === "start").map((l) => l.args as string[]);
+    const after = (a: string[], flag: string) => a[a.indexOf(flag) + 1];
+    await collect(p.run({ ...base, model: "", live: "voice" }));
+    await collect(p.run({ ...base, model: "" }));
+    for (const a of argsOf()) { expect(after(a, "--model")).toBe("sonnet"); expect(after(a, "--effort")).toBe("medium"); }
+    await collect(p.run({ ...base, model: "opus", effort: "high" }));
+    const last = argsOf().at(-1)!;
+    expect([after(last, "--model"), after(last, "--effort")]).toEqual(["opus", "high"]);
+    p.endLive?.(true);
+  });
   it("gõ chữ và giọng nói mỗi bên một tiến trình; hết nói chuyện chỉ tắt bên giọng nói", async () => {
     const log = join(tmp(), "l.ndjson");
     const p = prov({ FAKE_LOG: log });

@@ -23,8 +23,8 @@ export const SELF_AUMID = "vn.ics.agent-island";
 export const SELF_NAME = "Agent Island";
 
 /** Icon do chính app cấp, không phải tra theo AUMID: logo Agent Island và nơi agent đang chạy. */
-export type BuiltinIcon = "island" | "vscode" | "desktop" | "cli";
-const BUILTINS: readonly BuiltinIcon[] = ["island", "vscode", "desktop", "cli"];
+export type BuiltinIcon = "island" | "vscode" | "desktop" | "cli" | "codex";
+const BUILTINS: readonly BuiltinIcon[] = ["island", "vscode", "desktop", "cli", "codex"];
 export const builtinIconKey = (b: BuiltinIcon): string => iconKeyOf(`agent-island.builtin.${b}`);
 export const builtinOfKey = (key: string): BuiltinIcon | undefined => BUILTINS.find((b) => builtinIconKey(b) === key);
 
@@ -33,11 +33,11 @@ export function isSelfToast(aumid: string | undefined, name: string | undefined)
   return !!aumid?.toLowerCase().startsWith(SELF_AUMID) || name === SELF_NAME;
 }
 
-/** Nơi agent đang chạy, đọc từ đường của mục hộp thư ("agent|vscode"). Không rõ nơi thì không đoán. */
-export function agentPlaceOfRoutes(route: string, routes: readonly string[] = []): "vscode" | "desktop" | "cli" | undefined {
+/** Icon của mục agent, đọc từ đường của mục hộp thư ("agent|vscode", "agent|codex"). Không rõ thì không đoán. */
+export function agentPlaceOfRoutes(route: string, routes: readonly string[] = []): "vscode" | "desktop" | "cli" | "codex" | undefined {
   for (const r of [route, ...routes]) {
-    const m = /^agent\|(vscode|desktop|cli)$/.exec(r);
-    if (m) return m[1] as "vscode" | "desktop" | "cli";
+    const m = /^agent\|(vscode|desktop|cli|codex)$/.exec(r);
+    if (m) return m[1] as "vscode" | "desktop" | "cli" | "codex";
   }
   return undefined;
 }

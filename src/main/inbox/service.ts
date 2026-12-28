@@ -130,7 +130,7 @@ export function createInboxService(d: ServiceDeps) {
   const appOf = (it: StoredItem, ambient = false): { iconKey?: string; name?: string; scope?: boolean } => {
     // Mục của agent: icon và tên nơi đang chạy (VS Code / app Claude / terminal). Tắt tiếng vẫn theo "Agent".
     const place = it.logicalSource === "agent" ? agentPlaceOfRoutes(it.route, it.routes) : undefined;
-    if (place) return { iconKey: builtinIconKey(place), name: place === "vscode" ? "VS Code" : place === "cli" ? "Terminal" : lang() === "en" ? "Claude app" : "App Claude", scope: true };
+    if (place) return { iconKey: builtinIconKey(place), name: place === "codex" ? "Codex" : place === "vscode" ? "VS Code" : place === "cli" ? "Terminal" : lang() === "en" ? "Claude app" : "App Claude", scope: true };
     const aumid = aumidOfRoutes(it.route, it.routes);
     // Thông báo của chính app (mọi đường toast, kể cả khi Windows không cho AUMID): logo của app.
     const toast = [it.route, ...(it.routes ?? [])].some((r) => r === "windows-toast" || r.startsWith("windows-toast|"));

@@ -477,7 +477,8 @@ export function createAssistant(emit: (ev: unknown) => void, getSessions: () => 
     if (st.assistantProvider === "api" && provider === "claude") {
       const key = await getKey();
       if (!key) throw new Error("Chưa có API key. Vào Cài đặt › Trợ lý & Agent để nhập, hoặc dùng kết nối CLI.");
-      const model = o.model || st.assistantModel || (await models())[0]?.id || "";
+      const listed = o.model || st.assistantModel ? [] : await models();
+      const model = o.model || st.assistantModel || (listed.find((m) => /sonnet/i.test(m.id)) ?? listed[0])?.id || "";
       if (!model) throw new Error("Không lấy được danh sách model.");
       const r = await streamApi(key, { model, max_tokens: o.mode === "voice" ? 1024 : 4096, stream: true, system, messages: apiMessages(messages) }, o.onDelta, o.signal);
       addTokens(r.tokens);

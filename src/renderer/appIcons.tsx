@@ -4,10 +4,10 @@ import { builtinIconKey, type BuiltinIcon } from "../core/app-identity";
 import { ICON_WAIT_MS, primeAppIcon } from "./AppIcon";
 import { api } from "./ipc-ns";
 
-/** Icon thật (data URL) của VS Code / app Claude / terminal, lấy từ main, dùng chung mọi component. */
+/** Icon thật (data URL) của VS Code / app Claude / terminal / Codex, lấy từ main, dùng chung mọi component. */
 type AgentIcons = Partial<Record<AgentSource, string>>;
-/** Nguồn có icon ứng dụng; codex/unknown không có, luôn vẽ biểu tượng. */
-const PLACES = ["vscode", "desktop", "cli"] as const satisfies readonly (AgentSource & BuiltinIcon)[];
+/** Nguồn có icon ứng dụng; unknown không có, luôn vẽ biểu tượng. */
+const PLACES = ["vscode", "desktop", "cli", "codex"] as const satisfies readonly (AgentSource & BuiltinIcon)[];
 let icons: AgentIcons = {};
 let loaded = 0;
 /** Lượt hỏi đầu đã xong (hoặc quá lâu): thiếu icon nghĩa là không có, không còn là "đang chờ". */

@@ -4,7 +4,7 @@ import { Detector, childEnv, streamCli, transcript, type CliDeps, type ExecResul
 import { LiveSession, type LiveSpec } from "./claude-live";
 import { LOGIN_HINT } from "./errors";
 import { claudeEffortFor } from "../../core/model-effort";
-import { buildModelList, DEFAULT_MODELS, isModelId } from "./models";
+import { buildModelList, DEFAULT_CLAUDE_MODEL, DEFAULT_EFFORT, DEFAULT_MODELS, isModelId } from "./models";
 import { ClaudeStreamParser } from "./parse-claude";
 
 /**
@@ -67,17 +67,20 @@ export function createClaudeProvider(ctx: ProviderCtx, deps: CliDeps & { liveSpa
   // CLI quá cũ không hiểu --input-format (hoặc bản lỗi): lần đầu thất bại → dùng lại cách cũ một lúc, không thử đi thử lại.
   let brokenUntil = 0;
   const now = () => (deps.now ?? Date.now)();
+  /** Model/effort thật sự gửi cho CLI: trống → mặc định tiết kiệm của trợ lý (claudeEffortFor bỏ effort với Haiku). */
+  const chosen = (r: { model?: string; effort?: string }) => ({ model: r.model || DEFAULT_CLAUDE_MODEL, effort: r.effort || DEFAULT_EFFORT });
   const liveSpec = (bin: NonNullable<Awaited<ReturnType<Detector["getFast"]>>["bin"]>, s: ReturnType<ProviderCtx["settings"]>, r: { model?: string; effort?: string; system: string }): LiveSpec => {
-    const cfg = { effort: claudeEffortFor(r.model, r.effort), system: r.system, web: s.web };
+    const c = chosen(r);
+    const cfg = { effort: claudeEffortFor(c.model, c.effort), system: r.system, web: s.web };
     return {
       key: JSON.stringify([bin.exe, bin.prefixArgs ?? [], ctx.cwd(), cfg.effort ?? "", r.system, s.web]),
       exe: bin.exe, args: [...(bin.prefixArgs ?? []), ...claudeLiveArgs(cfg)], cwd: ctx.cwd(), env: childEnv(bin),
-      model: r.model && isModelId(r.model) ? r.model : "",
+      model: isModelId(c.model) ? c.model : "",
     };
   };
   const oneShot = (req: RunRequest, s: ReturnType<ProviderCtx["settings"]>, bin: NonNullable<Awaited<ReturnType<Detector["getFast"]>>["bin"]>) => (req.trace?.("sent", { warm: false, fresh: true }), streamCli({
     provider: "claude", bin, cwd: ctx.cwd(), timeoutMs: s.timeoutSec * 1000, signal: req.signal, deps,
-    args: claudeArgs({ model: req.model, effort: req.effort, system: req.system ?? "", web: s.web }),
+    args: claudeArgs({ ...chosen(req), system: req.system ?? "", web: s.web }),
     stdin: transcript(req.messages),
     parser: new ClaudeStreamParser(),
   }));

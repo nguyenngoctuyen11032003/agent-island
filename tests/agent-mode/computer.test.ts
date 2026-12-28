@@ -31,7 +31,7 @@ describe("hành động computer", () => {
 });
 
 describe("phiên thao tác máy", () => {
-  it("chạy được dù Chế độ làm việc TẮT; Codex chỉ đọc, tắt MCP/plugin riêng, KHÔNG ép mức suy nghĩ, đúng model đã chọn", async () => {
+  it("chạy được dù Chế độ làm việc TẮT; Codex chỉ đọc, tắt MCP/plugin riêng, mức suy nghĩ medium khi không chọn, đúng model đã chọn", async () => {
     const r = rig({ settings: { enabled: false }, cu: cu() });
     expect((await r.svc.start({ ...go, provider: "codex", model: "gpt-6-sol" })).ok).toBe(true);
     const a = r.spawned[0]!.args;
@@ -42,13 +42,21 @@ describe("phiên thao tác máy", () => {
     expect(p).toMatchObject({ sandbox: "read-only", model: "gpt-6-sol", config: { "mcp_servers.cua_repl.enabled": false, "mcp_servers.rieng.enabled": false, plugins: { "docs@x": { enabled: false } } } });
     expect(JSON.stringify(p)).not.toContain("agent-island-cu.enabled");
     expect(p.developerInstructions).toContain("trợ lý thao tác máy");
-    expect(s.calls("turn/start")[0]!.params).not.toHaveProperty("effort");
+    // Chủ dự án chọn mặc định medium để không tốn token; Cài đặt › Chế độ làm việc đổi được.
+    expect(s.calls("turn/start")[0]!.params).toHaveProperty("effort", "medium");
     expect(r.svc.view()).toMatchObject({ computer: true, limits: { maxSteps: 200, maxScreenshots: 150 } });
   });
   it("Claude: đối số hợp lệ", async () => {
     const r = rig({ settings: { enabled: false }, cu: cu() });
     expect((await r.svc.start({ ...go, provider: "claude" })).ok).toBe(true);
     expect(agentUnsafeReasons("claude", r.spawned[0]!.args)).toEqual([]);
+  });
+  it("Claude không chọn gì ⇒ sonnet, medium (kể cả giao từ chat)", async () => {
+    const r = rig({ settings: { enabled: false }, cu: cu() });
+    expect((await r.svc.start({ ...go, provider: "claude" })).ok).toBe(true);
+    const a = r.spawned[0]!.args;
+    expect(a[a.indexOf("--model") + 1]).toBe("sonnet");
+    expect(a[a.indexOf("--effort") + 1]).toBe("medium");
   });
   it("Điều khiển máy tắt ⇒ không chạy", async () => {
     const r = rig({ cu: noCu() });

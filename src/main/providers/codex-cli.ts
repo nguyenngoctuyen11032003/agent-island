@@ -6,7 +6,7 @@ import { childEnv, Detector, streamCli, transcript, type CliDeps, type ExecResul
 import { CodexLive, CodexLiveDown, type CodexLiveDeps, type CodexLiveSpec } from "./codex-live";
 import type { ProviderCtx } from "./claude-cli";
 import { LOGIN_HINT } from "./errors";
-import { buildModelList, isModelId, parseCodexCache, type ModelSpec } from "./models";
+import { balancedCodexModel, buildModelList, DEFAULT_EFFORT, isModelId, parseCodexCache, type ModelSpec } from "./models";
 import { CodexStreamParser } from "./parse-codex";
 
 /**
@@ -77,6 +77,11 @@ export function readCodexCache(file = join(codexHome(), "models_cache.json")): M
   } catch { return []; }
 }
 
+/** Model Codex cân bằng theo cache của CLI trên máy này ("" nếu chưa có cache). Dùng cho chế độ làm việc (giao việc thật). */
+export const defaultCodexModel = (): string => balancedCodexModel(readCodexCache());
+/** Model Codex tầng sâu (lựa chọn "Model mạnh" của việc làm thật); "" = để CLI tự chọn. */
+export const deepCodexModel = (): string => readCodexCache().find((m) => m.tier === "deep")?.id ?? "";
+
 export function createCodexProvider(ctx: ProviderCtx, deps: CliDeps & { readCache?: () => ModelSpec[]; live?: CodexLiveDeps; hasRules?: () => boolean } = {}): ChatProvider & { refresh(): void } {
   const det = new Detector("codex", "codex", () => ctx.settings().codexPath, ["login", "status"], parseCodexLogin, deps);
   const models = async (): Promise<ModelInfo[]> => {
@@ -95,6 +100,11 @@ export function createCodexProvider(ctx: ProviderCtx, deps: CliDeps & { readCach
     const m = (await models()).find((x) => x.id === model);
     return m?.effortLevels && !m.effortLevels.includes(effort) ? undefined : effort;
   };
+  /** Model/effort thật sự gửi cho CLI: trống → dòng model cân bằng ở mức medium (xem models.ts). */
+  const chosen = async (model: string | undefined, effort: string | undefined) => {
+    const m = model || balancedCodexModel(await models());
+    return { model: m, effort: await effortFor(m, effort || DEFAULT_EFFORT) };
+  };
   const liveSpec = (bin: NonNullable<Awaited<ReturnType<Detector["getFast"]>>["bin"]>, r: { model?: string; effort?: string; system: string }): CodexLiveSpec => ({
     exe: bin.exe, args: [...(bin.prefixArgs ?? []), ...codexServerChatArgs(ctx.settings().web)], cwd: ctx.cwd(), env: childEnv(bin),
     system: r.system, model: r.model && isModelId(r.model) ? r.model : "", effort: r.effort ?? "",
@@ -109,7 +119,7 @@ export function createCodexProvider(ctx: ProviderCtx, deps: CliDeps & { readCach
     async warm(w: WarmRequest) {
       const { status, bin } = await det.getFast();
       if (!bin || status.loggedIn === false || !liveOn()) return;
-      await lives[w.live ?? "voice"].warm(liveSpec(bin, { ...w, effort: await effortFor(w.model, w.effort) }), w.convId);
+      await lives[w.live ?? "voice"].warm(liveSpec(bin, { ...w, ...(await chosen(w.model, w.effort)) }), w.convId);
     },
     endLive: (force?: boolean) => { lives.voice.close(force); if (force) lives.text.close(true); },
     async *run(req: RunRequest): AsyncIterable<StreamEvent> {
@@ -118,13 +128,13 @@ export function createCodexProvider(ctx: ProviderCtx, deps: CliDeps & { readCach
       if (!bin) { yield { t: "error", code: "not_installed", message: status.error ?? "Chưa cài Codex." }; return; }
       // Codex chưa đăng nhập sẽ thử kết nối lại ~10 lần rồi mới báo lỗi: chặn sớm.
       if (status.loggedIn === false) { yield { t: "error", code: "not_logged_in", message: "Codex chưa đăng nhập.", hint: LOGIN_HINT.codex }; return; }
-      const effort = await effortFor(req.model, req.effort);
+      const { model, effort } = await chosen(req.model, req.effort);
       const msgs = req.messages.filter((m) => m.content.trim());
       const last = msgs.at(-1);
       let started = false;
       if (req.live && last && liveOn()) {
         try {
-          for await (const ev of lives[req.live].run(liveSpec(bin, { model: req.model, effort, system: req.system ?? "" }), {
+          for await (const ev of lives[req.live].run(liveSpec(bin, { model, effort, system: req.system ?? "" }), {
             convId: req.convId, messages: msgs, fullText: transcript(msgs), deltaText: last.content, signal: req.signal, timeoutMs: s.timeoutSec * 1000, trace: req.trace,
           })) { started = true; yield ev; }
           return;

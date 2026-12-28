@@ -15,7 +15,8 @@ import { getKey } from "../modules/assistant";
 import { DATA_DIR } from "../paths";
 import { findBinary, type Resolved } from "../providers/binary";
 import { registry } from "../providers/runtime";
-import { resolveWorkModel } from "../providers/models";
+import { DEFAULT_CLAUDE_MODEL, resolveWorkModel } from "../providers/models";
+import { deepCodexModel, defaultCodexModel } from "../providers/codex-cli";
 import { onCuState } from "../cu";
 import { controlCu, controlOpening, controlRun } from "../cu/control";
 import { registerStopper } from "../app/stop-all";
@@ -130,7 +131,10 @@ export function register(f: FeatureContext): void {
     ledger,
     chatResult: (r) => emitChatTaskResult({ convId: r.convId, ok: r.ok, text: r.text, ...(r.provider !== "api" ? { provider: r.provider } : {}), ...(r.model ? { model: r.model } : {}), ...(r.silent ? { silent: true } : {}) }),
   };
+  deps.defaultModel = (p) => (p === "claude" ? DEFAULT_CLAUDE_MODEL : defaultCodexModel());
   const svc = new AgentService(deps);
+  /** Model cho việc làm thật khi người dùng không chọn tay: "Model mạnh" của Codex lấy theo cache; trống thì service tự điền mặc định. */
+  const workModelFor = (provider: "claude" | "codex", setting: string) => resolveWorkModel(provider, setting) || (provider === "codex" && setting === "deep" ? deepCodexModel() : "");
   // Bấm bong bóng chat / phím dừng: dừng việc đang chạy, đang khởi động và cả hàng đợi.
   registerStopper("agent", () => { svc.stop("user", [], true); });
   // Có Claude Code/Codex dùng được không: dò lúc đầu, sau mỗi lần giao việc, và mỗi lần được hỏi khi đang "chưa".
@@ -144,7 +148,7 @@ export function register(f: FeatureContext): void {
       const cwd = join(DATA_DIR, "assistant-cwd");
       try { mkdirSync(cwd, { recursive: true }); } catch { /* service sẽ báo bad-cwd */ }
       const a = fragmentOf(f.settings(), assistantFragment);
-      const model = o.model !== undefined ? o.model : resolveWorkModel(o.provider ?? "claude", a.workModel);
+      const model = o.model !== undefined ? o.model : workModelFor(o.provider ?? "claude", a.workModel);
       const r = await svc.start({ task, cwd, cu: true, computer: true, ...(o.provider ? { provider: o.provider } : {}), ...(model ? { model } : {}), ...(o.convId ? { convId: o.convId } : {}), ...(o.userAsked ? { userAsked: true, askedAt: o.askedAt } : {}), ...(o.brief ? { brief: o.brief } : {}) });
       if (r.ok) return { ok: true, message: r.steered ? STEERED : r.queued ? QUEUED : "Đang thực hiện trên máy", ...(r.steered ? { steered: true } : {}) };
       // Không làm vì chính người dùng vừa dừng: chỉ hiện chữ, không đọc to.
@@ -159,7 +163,7 @@ export function register(f: FeatureContext): void {
       const a = fragmentOf(f.settings(), assistantFragment);
       const cwd = o.cwd ?? chatCwd(set().cwd);
       // Model: người dùng chọn tay thì theo đó; không thì theo cài đặt "workModel" (mặc định CLI/tầng sâu), không theo chọn tự động.
-      const model = o.model !== undefined ? o.model : resolveWorkModel(o.provider ?? "claude", a.workModel);
+      const model = o.model !== undefined ? o.model : workModelFor(o.provider ?? "claude", a.workModel);
       const r = await svc.start({ task, cwd, chat: true, level: a.workLevel, ...(o.provider ? { provider: o.provider } : {}), model, ...(o.convId ? { convId: o.convId } : {}), ...(o.cwd ? { dirChosen: true } : {}), ...(o.brief ? { brief: o.brief } : {}) });
       work.check();
       return r.ok ? { ok: true, message: r.steered ? STEERED : r.queued ? QUEUED : "Đang làm", ...(r.steered ? { steered: true } : {}) } : { ok: false, message: COMPUTER_FAIL[r.code] ?? r.message ?? "Không bắt đầu được." };
