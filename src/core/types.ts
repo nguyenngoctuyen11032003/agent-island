@@ -110,6 +110,8 @@ export interface TimelineItem {
   open?: boolean;
   /** Mục thuộc subagent nào (subagent_start/stop): để đóng đúng mục khi nhiều subagent chạy song song. */
   agentId?: string;
+  /** Mục prompt / xong lượt do island tự dựng từ sổ phiên: hook thật tới muộn thì thay nó, không nhân đôi. */
+  inferred?: boolean;
 }
 
 /** Vì sao một subagent không còn "đang chạy": stop = có SubagentStop; reconciled = hook Stop báo không còn trong việc nền;

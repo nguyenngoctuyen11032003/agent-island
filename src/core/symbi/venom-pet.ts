@@ -1,7 +1,7 @@
 // Cơ thể Venom: một khối nhớt có đầu to, quạt tua sau gáy và các tua chân bám đất. Mỗi tua là chuỗi đốt giữ nguyên chiều dài, trạng thái là
 // góc gốc và độ cong từng đốt: đổi dáng là cuộn hay duỗi cơ, nên không gãy, không rời thân; gốc đi trước, ngọn theo sau.
 // Thuần: ngẫu nhiên nhận từ ngoài, step() không cấp phát.
-import { POUNCE_AT, type SymbiButton, type SymbiFrame } from "./types";
+import { LEAP_CHARGE, POUNCE_AT, type SymbiButton, type SymbiFrame } from "./types";
 
 export const NODES = 16;
 /** mặt đất nhìn chếch: trục dọc bị ép lại */
@@ -84,6 +84,7 @@ export function createVenomPet(count: number, rand: () => number): VenomPet {
   // dáng đang muốn có của tua hiện xét: góc gốc, độ cong, chiều dài đốt; và đường điểm tạm
   let H0 = 0, REF = 0; const K = new Float32Array(N1), L = new Float32Array(N1), tx = new Float32Array(NODES), ty = new Float32Array(NODES);
   let ready = false, last = "", blinkIn = 2, blinkAt = 0, dripIn = 1, turned = 1, bob = 0, bobV = 0, pvx = 0, pvy = 0, runK = 0, chargeK = 0, roarK = 0, whirl = 0, swayK = 0, sideV = 0, pullK = 0, gait = 0, walkK = 0, gx0 = 1, gy0 = 0, lean = 0, spinW = 0, lowK = 0;
+  /** sức đã dồn trong lần nhấn giữ đang hay vừa rồi */ let wound = 0;
   let lookX = 1, lookY = 0, seeX = 1, seeY = 0, seeVX = 0, seeVY = 0, holdIn = 0, slowX = 1, slowY = 0, stalkK = 0, flexK = 0, clenchK = 0, groomK = 0, lashed = false, limpK = 0, dragX = 0, dragY = 0, snapK = 0, droopK = 0, beat = 0;
 
   const c: VenomPet = {
@@ -182,11 +183,12 @@ export function createVenomPet(count: number, rand: () => number): VenomPet {
     const T = c.time, toX = f.cx - f.x, toY = f.cy - f.y, ld = Math.hypot(toX, toY) || 1;
     if (act !== last) {
       if (act === "dizzy") splash(f.x, f.y, 9, 230 * s, s);
-      if (last === "charge") { ring(f.cx, f.cy, true); splash(f.cx, f.cy, 5, 150 * s, s); }
+      if (last === "charge" && wound >= LEAP_CHARGE) { ring(f.cx, f.cy, true); splash(f.cx, f.cy, 5, 150 * s, s); }
       if (act === "roar") bobV -= 90 * s;
       if (act === "wake") bobV -= 60 * s;
       last = act;
     }
+    if (act === "charge") wound = f.charge;
 
     // --- mức độ của từng dáng, trộn mềm nên không giật khi đổi hành động hay khi bị cắt ngang
     runK = toward(runK, calm ? 0 : ramp(320, 580, v), 11, dt);

@@ -75,6 +75,8 @@ export interface HookAgentFacts {
   canInstall: boolean;
   installed: boolean;
   outdated: boolean;
+  /** Claude Code/Codex: hook đã cài chạy bằng PowerShell, không cần Node.js. */
+  powershell?: boolean;
   error?: string;
 }
 export interface HooksFacts {
@@ -83,6 +85,8 @@ export interface HooksFacts {
   agents: HookAgentFacts[];
   /** Node.js chạy được (hook là script Node). null = không dò được. */
   nodeOk: boolean | null;
+  /** Thiếu Node.js thì hook Claude Code/Codex chạy bằng PowerShell được (Windows). */
+  psFallback?: boolean;
   /** Máy chủ nhận sự kiện hook đang nghe. null = không dò được. */
   serverOk: boolean | null;
   port: number;
@@ -100,7 +104,11 @@ export function evalHooks(f: HooksFacts): Finding[] {
   if (!f.agentsOn) out.push({ code: "agentsOff", level: "warn", fix: ["goto-features"] });
   if (f.serverOk === false) out.push({ code: "serverDown", level: "bad", params: { port: f.port }, fix: ["goto-advanced"] });
   else if (f.serverOk === true) out.push({ code: "serverOk", level: "ok", params: { port: f.port } });
-  if (f.nodeOk === false) out.push({ code: "nodeMissing", level: "bad" });
+  if (f.nodeOk === false) {
+    // Còn hook đang gọi `node` (hoặc hệ không có đường PowerShell) mới là lỗi.
+    const needsNode = !f.psFallback || f.agents.some((a) => a.canInstall && a.installed && !a.powershell);
+    out.push(needsNode ? { code: "nodeMissing", level: "bad" } : { code: "nodeFallback", level: "info" });
+  }
   const installable = f.agents.filter((a) => a.canInstall);
   const missing: string[] = [];
   for (const a of installable) {

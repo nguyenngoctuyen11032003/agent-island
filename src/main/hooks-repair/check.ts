@@ -1,5 +1,8 @@
 import { existsSync } from "node:fs";
-import { BACKGROUND_EVENTS, EVENTS, hookCommand, install, MARK as CLAUDE_MARK, PERMISSION_EVENT, readSettings } from "../../cli/hooks-config";
+import { join } from "node:path";
+import { BACKGROUND_EVENTS, claudeHookCommand, EVENTS, hookCommand, install, MARK as CLAUDE_MARK, PERMISSION_EVENT, readSettings } from "../../cli/hooks-config";
+import { nodeAvailable, nodeAvailableCached } from "../../cli/node-detect";
+import { psHookPath, psHookUsable, psQuotable } from "../../cli/ps-hook";
 import { CODEX_EVENTS, CODEX_PERMISSION_EVENT, codexHookCommand, installCodexHooks, MARK as CODEX_MARK, readCodexHooks } from "../../cli/codex-hooks-config";
 import { analyzeHooks, type HookAgent, type HookDrift } from "../../core/startup-hooks";
 
@@ -15,8 +18,14 @@ export interface HookPaths {
   codexHooks: string;
   /** hook.js đã chép (thường ~/.agent-island/hook.js): đường dẫn ổn định mà lệnh hook phải trỏ tới. */
   hookTarget: string;
+  /** codex-hook.js đã chép (lệnh Codex chạy). Vắng = hookTarget. */
+  codexHookTarget?: string;
   platform?: NodeJS.Platform;
 }
+
+/** Đường dẫn mà app đang dùng: hook chép vào thư mục dữ liệu. */
+export const hookPathsFor = (dataDir: string, claudeSettings: string, codexHooks: string): HookPaths =>
+  ({ claudeSettings, codexHooks, hookTarget: join(dataDir, "hook.js"), codexHookTarget: join(dataDir, "codex-hook.js") });
 
 export interface HookCheck {
   agent: HookAgent;
@@ -31,6 +40,7 @@ export interface CheckDeps {
   scriptExists?: (p: string) => boolean;
   /** Agent nào người dùng muốn duyệt quyền trên island. */
   wantPermission?: Partial<Record<HookAgent, boolean>>;
+  hasNode?: () => boolean;
 }
 
 /**
@@ -46,14 +56,21 @@ export function checkHooks(p: HookPaths, d: CheckDeps = {}): HookCheck[] {
     const error = `đường dẫn hook.js không chứa "${CLAUDE_MARK}" (thư mục dữ liệu tùy chỉnh): không tự sửa hook`;
     return [{ agent: "claude", file: p.claudeSettings, error }, { agent: "codex", file: p.codexHooks, error }];
   }
+  const platform = p.platform ?? process.platform;
+  const ps1 = psHookPath(p.hookTarget);
+  const viaPs = platform === "win32" && psQuotable(ps1);
+  const nodeMissing = () => !(d.hasNode ?? nodeAvailableCached)();
   try {
     const { data } = readSettings(p.claudeSettings);
     const cmd = hookCommand(p.hookTarget);
-    out.push({ agent: "claude", file: p.claudeSettings, drift: analyzeHooks({ agent: "claude", data, expectedCommand: cmd, expectedPath: p.hookTarget, events: EVENTS, asyncEvents: BACKGROUND_EVENTS, permissionEvent: PERMISSION_EVENT, wantPermission: d.wantPermission?.claude, mark: CLAUDE_MARK, scriptExists, expectedStatusCommand: `${cmd} --status` }) });
+    const powershell = viaPs ? { command: claudeHookCommand(p.hookTarget, "powershell"), path: ps1 } : undefined;
+    out.push({ agent: "claude", file: p.claudeSettings, drift: analyzeHooks({ agent: "claude", data, expectedCommand: cmd, expectedPath: p.hookTarget, events: EVENTS, asyncEvents: BACKGROUND_EVENTS, permissionEvent: PERMISSION_EVENT, wantPermission: d.wantPermission?.claude, mark: CLAUDE_MARK, scriptExists, expectedStatusCommand: `${cmd} --status`, powershell, nodeMissing }) });
   } catch (e) { out.push({ agent: "claude", file: p.claudeSettings, error: (e as Error).message }); }
   try {
     const { data } = readCodexHooks(p.codexHooks);
-    out.push({ agent: "codex", file: p.codexHooks, drift: analyzeHooks({ agent: "codex", data, expectedCommand: codexHookCommand(p.hookTarget, p.platform), expectedPath: p.hookTarget, events: CODEX_EVENTS.filter((e) => e !== CODEX_PERMISSION_EVENT), permissionEvent: CODEX_PERMISSION_EVENT, wantPermission: d.wantPermission?.codex, mark: CODEX_MARK, scriptExists }) });
+    const target = p.codexHookTarget ?? p.hookTarget;
+    const powershell = viaPs ? { command: codexHookCommand(ps1, platform), path: ps1 } : undefined;
+    out.push({ agent: "codex", file: p.codexHooks, drift: analyzeHooks({ agent: "codex", data, expectedCommand: codexHookCommand(target, p.platform), expectedPath: target, events: CODEX_EVENTS.filter((e) => e !== CODEX_PERMISSION_EVENT), permissionEvent: CODEX_PERMISSION_EVENT, wantPermission: d.wantPermission?.codex, mark: CODEX_MARK, scriptExists, powershell, nodeMissing }) });
   } catch (e) { out.push({ agent: "codex", file: p.codexHooks, error: (e as Error).message }); }
   return out;
 }
@@ -61,7 +78,7 @@ export function checkHooks(p: HookPaths, d: CheckDeps = {}): HookCheck[] {
 export type RepairResult = { ok: true; changed: boolean; backup: string | null; warning?: string } | { ok: false; error: string };
 
 export interface RepairDeps {
-  /** Chép hook.js của app tới hookTarget (bản hook mới nhất). Ném lỗi nếu không chép được. */
+  /** Chép các tệp hook của app (hook.js, codex-hook.js, hook.ps1) vào thư mục dữ liệu, bản mới nhất. Ném lỗi nếu không chép được. */
   copyHook(): void;
   hasNode?: () => boolean;
 }
@@ -71,11 +88,14 @@ export function repairHook(agent: HookAgent, p: HookPaths, drift: Pick<HookDrift
   if (!targetRecognizable(p.hookTarget)) return { ok: false, error: "hook-target-not-recognizable" };
   try {
     d.copyHook();
+    const platform = p.platform ?? process.platform;
     if (agent === "claude") {
-      const r = install(p.claudeSettings, p.hookTarget, drift.withPermission, d.hasNode);
+      const r = install(p.claudeSettings, p.hookTarget, drift.withPermission, d.hasNode, { platform });
       return { ok: true, changed: true, backup: r.backup, ...(r.warning ? { warning: r.warning } : {}) };
     }
-    const r = installCodexHooks(p.codexHooks, p.hookTarget, { permissions: drift.withPermission, ...(p.platform ? { platform: p.platform } : {}) });
+    const ps1 = psHookPath(p.hookTarget);
+    const usePs = !(d.hasNode ?? nodeAvailable)() && psHookUsable(ps1, platform);
+    const r = installCodexHooks(p.codexHooks, usePs ? ps1 : p.codexHookTarget ?? p.hookTarget, { permissions: drift.withPermission, platform });
     return { ok: true, changed: r.changed, backup: r.backup };
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }

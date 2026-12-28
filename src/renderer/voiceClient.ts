@@ -7,10 +7,11 @@ import { PreRoll } from "../core/preroll";
 import { chime } from "./sound";
 import { holdAudio } from "./audio-busy";
 import { orbAudio } from "./orbAudio";
+import { STT_DEADLINE_MS, type SttErrorCode } from "../core/voice-runtime";
 
 export type VoiceState = "idle" | "listening" | "transcribing";
 export interface MicPrefs { mic: string; noise: boolean }
-export interface TranscribeReply { ok: boolean; text?: string; message?: string; ms?: number; model?: string; gpu?: boolean; speechMs?: number; /** Nghe không chắc (nhỏ/xa/đoán/dài bất thường): hỏi lại thay vì tự làm. */ lowTrust?: boolean; /** lowTrust chỉ vì câu dài. */ longOnly?: boolean }
+export interface TranscribeReply { ok: boolean; code?: SttErrorCode; text?: string; message?: string; ms?: number; model?: string; gpu?: boolean; speechMs?: number; /** Nghe không chắc (nhỏ/xa/đoán/dài bất thường): hỏi lại thay vì tự làm. */ lowTrust?: boolean; /** lowTrust chỉ vì câu dài. */ longOnly?: boolean }
 
 function wav16(chunks: Float32Array[], rate: number): ArrayBuffer {
   const n = chunks.reduce((a, c) => a + c.length, 0);
@@ -65,6 +66,22 @@ function listenForVad() {
 let voiceLevel = 0;
 
 const MAX_MS = 30_000;
+/** getUserMedia không trả lời (trình điều khiển/tai nghe Bluetooth treo): thôi chờ. */
+const GUM_TIMEOUT_MS = 10_000;
+/** Đồng hồ canh lượt nghe: đếm nhịp không có khối âm thanh THÔ nào tới (đếm nhịp, không so giờ máy: đổi giờ / máy ngủ không làm sai). */
+const WATCH_TICK_MS = 500, RESUME_AFTER_TICKS = 4, STALL_AFTER_TICKS = 8;
+/** Trần thời gian một lượt ngoài `maxMs` (khối tới chậm hơn thời gian thật, bộ dò trả muộn). */
+const WATCH_SLACK_MS = 8000;
+/** Chốt chặn của "Đang chép lời": main tự dừng ở STT_DEADLINE_MS và trả lỗi; hạn này chỉ dành cho lúc main không trả lời. */
+export const TRANSCRIBE_TIMEOUT_MS = STT_DEADLINE_MS + 15_000;
+
+/** Kết quả nhận dạng trong hạn; kênh IPC lỗi hay quá hạn cũng thành một trả lời có mã, không bao giờ ném. */
+export function transcribeWithin(p: Promise<TranscribeReply>, ms = TRANSCRIBE_TIMEOUT_MS): Promise<TranscribeReply> {
+  return new Promise((res) => {
+    const t = setTimeout(() => res({ ok: false, code: "timeout" }), ms);
+    p.then((r) => { clearTimeout(t); res(r); }, (e) => { clearTimeout(t); res({ ok: false, code: "stt-failed", message: String((e as Error)?.message ?? e) }); });
+  });
+}
 /**
  * Lượt một câu tự mở mic: lấy lại đoạn trong lúc chờ tiếng bíp để người nói sớm không mất âm đầu.
  * Ngắn hơn 192 ms (mức tối thiểu để tính là "đang nói" khi chưa có Silero) nên tiếng bíp một mình không mở lượt nói.
@@ -87,7 +104,7 @@ export class MicSession {
     this.ring = new PreRoll(ctx.sampleRate, KEEP_MS);
   }
 
-  /** Ném lỗi "denied" nếu không mở được mic. */
+  /** Ném lỗi "denied" / "missing" nếu không mở được mic, "stalled" nếu Windows không trả lời. */
   static async open(p: MicPrefs): Promise<MicSession> {
     let stream: MediaStream;
     // Dựng AudioContext SONG SONG với lúc xin mic: khởi động nó mất 150–400 ms (lâu hơn khi máy bận); nếu dựng sau thì
@@ -95,8 +112,13 @@ export class MicSession {
     const ctx = new AudioContext({ sampleRate: 16000 });
     const proc = ctx.createScriptProcessor(1024, 1, 1);
     proc.connect(ctx.destination); // cần để ScriptProcessor chạy; không ghi gì ra loa
-    try { stream = await navigator.mediaDevices.getUserMedia({ audio: await micConstraints(p) }); }
-    catch (e) { proc.disconnect(); void ctx.close(); const n = (e as { name?: string })?.name; throw new Error(n === "NotFoundError" || n === "OverconstrainedError" ? "missing" : "denied"); }
+    let timer: ReturnType<typeof setTimeout> | undefined, gaveUp = false;
+    const request = (async () => navigator.mediaDevices.getUserMedia({ audio: await micConstraints(p) }))();
+    // Luồng tới sau khi đã thôi chờ: tắt ngay, không để mic sáng đèn mà không ai dùng.
+    void request.then((s) => { if (gaveUp) s.getTracks().forEach((t) => t.stop()); }, () => undefined);
+    try { stream = await Promise.race([request, new Promise<never>((_r, rej) => { timer = setTimeout(() => { gaveUp = true; rej(Object.assign(new Error("stalled"), { name: "StallError" })); }, GUM_TIMEOUT_MS); })]); }
+    catch (e) { proc.disconnect(); void ctx.close(); const n = (e as { name?: string })?.name; throw new Error(n === "StallError" ? "stalled" : n === "NotFoundError" || n === "OverconstrainedError" ? "missing" : "denied"); }
+    finally { clearTimeout(timer); }
     const src = ctx.createMediaStreamSource(stream);
     // Bộ phân tích phổ trên CHÍNH luồng này (không mở mic thứ hai) để quả cầu trò chuyện chuyển động theo giọng thật.
     const an = ctx.createAnalyser();
@@ -112,8 +134,12 @@ export class MicSession {
     src.connect(proc);
     // Rút mic / đổi thiết bị: coi như đã đóng, lượt sau tự mở lại.
     stream.getAudioTracks().forEach((t) => t.addEventListener("ended", () => s.close()));
+    s.resume();
     return s;
   }
+
+  /** AudioContext bị treo/ngắt (đổi thiết bị ra, máy ngủ): không có khối âm thanh nào tới nếu không đánh thức. */
+  resume() { if (!this.closed && (this.ctx.state as string | undefined) !== undefined && this.ctx.state !== "running") void this.ctx.resume?.().catch(() => undefined); }
 
   get rate() { return this.ctx.sampleRate; }
   /** Bản sao `ms` mili-giây âm thanh ngay trước lúc này. */
@@ -141,6 +167,8 @@ export class MicSession {
 
 export interface Recording {
   wav: ArrayBuffer; heard: boolean; ms: number;
+  /** Mic ngừng đưa âm thanh giữa chừng: lượt do đồng hồ canh kết thúc và phiên mic đã bị đóng. */
+  stalled?: boolean;
   /** Kết quả nhận dạng chạy sớm (khi bạn vừa ngừng nói) còn đúng với bản ghi cuối: dùng luôn, khỏi chờ nhận dạng sau khi dừng. */
   spec?: Promise<TranscribeReply>;
 }
@@ -193,6 +221,7 @@ export async function record(p: MicPrefs, onLevel: (l: number) => void, opts: Re
   const waiting: Float32Array[] = [];
   let finished = false;
   let unsub = () => {};
+  let watch: ReturnType<typeof setInterval> | undefined, quiet = 0, ticks = 0, stalled = false;
   let resolve!: (r: Recording | null) => void;
   const done = new Promise<Recording | null>((r) => (resolve = r));
   void done.then(release);
@@ -202,6 +231,7 @@ export async function record(p: MicPrefs, onLevel: (l: number) => void, opts: Re
   const finish = (cancel = false, manual = true) => {
     if (finished) return;
     finished = true;
+    clearInterval(watch);
     unsub();
     stream?.end();
     // Bấm dừng tay lúc còn khối chờ dò: vẫn phải có trong bản ghi. Tự dừng thì giữ đúng tới khối quyết định dừng, như khi dò tại chỗ.
@@ -211,7 +241,7 @@ export async function record(p: MicPrefs, onLevel: (l: number) => void, opts: Re
     if (!shared) session.close();
     onLevel(0);
     if (withVad && opts.smart) voiceLevel = turn.nextVoiceLevel;
-    resolve(cancel ? null : { wav: wav16(chunks, rate), heard: turn.heard || late, ms: (samples / rate) * 1000, ...(specP && turn.valid && !late ? { spec: specP } : {}) });
+    resolve(cancel ? null : { wav: wav16(chunks, rate), heard: turn.heard || late, ms: (samples / rate) * 1000, ...(stalled ? { stalled: true } : {}), ...(specP && turn.valid && !late ? { spec: specP } : {}) });
   };
   const feed = (d: Float32Array, live: boolean) => {
     if (finished) return;
@@ -244,7 +274,17 @@ export async function record(p: MicPrefs, onLevel: (l: number) => void, opts: Re
   };
 
   if (shared && opts.preMs) for (const d of shared.preroll(opts.preMs)) feed(d, false);
-  if (!finished) unsub = session.subscribe((d) => feed(d, true), () => finish());
+  if (!finished) {
+    unsub = session.subscribe((d) => { quiet = 0; feed(d, true); }, () => finish());
+    // Không có đồng hồ này thì AudioContext bị treo làm lượt nghe đứng mãi: mọi hạn trong TurnTracker đều tính theo số mẫu đã nhận.
+    const limit = Math.ceil((maxMs + WATCH_SLACK_MS) / WATCH_TICK_MS);
+    watch = setInterval(() => {
+      quiet++; ticks++;
+      if (quiet === RESUME_AFTER_TICKS) session.resume?.();
+      if (quiet >= STALL_AFTER_TICKS) { stalled = true; finish(false, true); session.close(); } // phiên đã chết: lượt sau mở phiên mới
+      else if (ticks >= limit) finish(false, true);
+    }, WATCH_TICK_MS);
+  }
   return { done, stop: () => finish(), cancel: () => finish(true), heard: () => turn.heard };
 }
 
@@ -263,10 +303,13 @@ export function MicLevel({ store, children }: { store: LevelStore; children: (le
   return children(useSyncExternalStore(store.subscribe, store.get, store.get));
 }
 
+/** Vì sao một lượt không ra chữ. "silence" với `transcribed` = whisper chạy được nhưng không nghe ra gì. */
+export interface VoiceProblem { kind: "mic" | "silence" | "stt" | "stalled"; code?: SttErrorCode; transcribed?: boolean }
+
 /**
  * Thu giọng nói khi bạn bấm nút rồi nhận dạng trên máy.
  */
-export function useVoice(onText: (text: string, meta?: { lowTrust: boolean; longOnly?: boolean }) => void, onProblem: (msg: string) => void) {
+export function useVoice(onText: (text: string, meta?: { lowTrust: boolean; longOnly?: boolean }) => void, onProblem: (msg: string, problem: VoiceProblem) => void) {
   const [state, setState] = useState<VoiceState>("idle");
   // Mức mic đổi ~12 lần/giây: để ở kho riêng, chỉ phần vẽ mức âm đăng ký (MicLevel), không render lại cả màn trợ lý.
   const [levelStore] = useState(createLevelStore);
@@ -290,13 +333,15 @@ export function useVoice(onText: (text: string, meta?: { lowTrust: boolean; long
   const cancel = abort;
   useEffect(() => abort, [abort]);
 
-  const start = useCallback(async (problemTexts: { micDenied: string; micMissing?: string; noSpeech: string }, opts: { session?: MicSession | null; preMs?: number; /** Dừng theo nội dung câu (ra lệnh); đọc chính tả thì không. */ smart?: boolean; yieldable?: boolean } = {}) => {
+  const start = useCallback(async (problemTexts: { micDenied: string; micMissing?: string; micStalled?: string; noSpeech: string }, opts: { session?: MicSession | null; preMs?: number; /** Dừng theo nội dung câu (ra lệnh); đọc chính tả thì không. */ smart?: boolean; yieldable?: boolean } = {}) => {
     if (busy.current) return;
     busy.current = true; opening.current = true;
     const g = gen.current;
     const stale = () => g !== gen.current;
     let own: MicSession | null = null;
     let opened = () => {};
+    const stalledText = problemTexts.micStalled ?? problemTexts.micDenied;
+    const micProblem = (why: string) => why === "stalled" ? onProblem(stalledText, { kind: "stalled" }) : onProblem(why === "missing" && problemTexts.micMissing ? problemTexts.micMissing : problemTexts.micDenied, { kind: "mic" });
     try {
       const live = opts.session && !opts.session.closed ? opts.session : null;
       const prefs = live ? { mic: "", noise: false } : await window.island.invoke<MicPrefs>("voice:prefs").catch(() => ({ mic: "", noise: false }));
@@ -307,7 +352,7 @@ export function useVoice(onText: (text: string, meta?: { lowTrust: boolean; long
         // Phím tắt / nút mic: mở mic (mất 0,3–1 s) XONG mới báo "nói đi" bằng một tiếng bíp ngắn, rồi mới ghi —
         // trước đây không có tín hiệu nào nên người dùng nói ngay khi island mở và mất chữ đầu câu.
         try { own = await MicSession.open(prefs); }
-        catch (e) { if (!stale()) onProblem((e as Error).message === "missing" && problemTexts.micMissing ? problemTexts.micMissing : problemTexts.micDenied); return; }
+        catch (e) { if (!stale()) micProblem((e as Error).message); return; }
         if (stale()) return;
         chime("listen");
         await new Promise((r) => setTimeout(r, 140)); // tiếng bíp dài 110 ms: không lọt vào bản ghi
@@ -316,7 +361,7 @@ export function useVoice(onText: (text: string, meta?: { lowTrust: boolean; long
       let h: RecordHandle;
       const gate = new LevelGate();
       try { h = await record(prefs, (l) => { const v = gate.push(l, performance.now()); if (v !== null) levelStore.set(v); }, { session: live ?? own, preMs: live ? opts.preMs : PRE_OWN_MS, smart: !!live || opts.smart === true, yieldable: opts.yieldable, speculate: speculateOn() ? (wav) => window.island.invoke<TranscribeReply>("voice:transcribe", wav) : undefined }); }
-      catch { if (!stale()) onProblem(problemTexts.micDenied); return; }
+      catch (e) { if (!stale()) micProblem((e as Error).message); return; }
       opened(); // record() đã tự giữ
       if (stale()) { h.cancel(); return; }
       opening.current = false;
@@ -326,16 +371,18 @@ export function useVoice(onText: (text: string, meta?: { lowTrust: boolean; long
       if (stale()) return;
       handle.current = null;
       if (!rec) { setState("idle"); return; }
-      if (!rec.heard) { setState("idle"); onProblem(problemTexts.noSpeech); return; }
+      if (!rec.heard) { setState("idle"); if (rec.stalled) onProblem(stalledText, { kind: "stalled" }); else onProblem(problemTexts.noSpeech, { kind: "silence" }); return; }
       setState("transcribing");
-      // Có chữ chạy trước còn đúng → dùng; hỏng/không có → nhận dạng như thường.
-      let r = rec.spec ? await rec.spec.catch(() => null) : null;
-      if (!r || !r.ok) r = await window.island.invoke<TranscribeReply>("voice:transcribe", rec.wav);
+      // Có chữ chạy trước còn đúng → dùng; hỏng/không có → nhận dạng như thường. Cả hai nằm trong MỘT hạn tổng thể.
+      const r = await transcribeWithin((async () => {
+        const early = rec.spec ? await rec.spec.catch(() => null) : null;
+        return early?.ok ? early : window.island.invoke<TranscribeReply>("voice:transcribe", rec.wav);
+      })());
       if (stale()) return;
       setState("idle");
-      if (!r.ok) onProblem(r.message ?? "Voice error");
+      if (!r.ok) onProblem(r.message ?? "Voice error", { kind: "stt", code: r.code ?? "stt-failed" });
       else if (r.text) { if (r.lowTrust) onText(r.text, { lowTrust: true, ...(r.longOnly ? { longOnly: true } : {}) }); else onText(r.text); }
-      else onProblem(problemTexts.noSpeech);
+      else onProblem(problemTexts.noSpeech, { kind: "silence", transcribed: true });
     } finally { opened(); own?.close(); if (!stale()) { busy.current = false; opening.current = false; } }
   }, [onText, onProblem]);
 

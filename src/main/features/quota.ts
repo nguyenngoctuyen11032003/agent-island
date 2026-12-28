@@ -9,6 +9,7 @@ import { hookJsSource } from "../app/windows";
 import { ClaudeLocalScanner, CodexLocalScanner } from "../../adapters/quota-scan";
 import { readCodexUsage } from "../../adapters/codex-sessions";
 import { disableStatusChain, enableStatusChain, MARK, statusLineInfo } from "../../cli/hooks-config";
+import { deployPsHook } from "../../cli/ps-hook";
 import { liveCodexWindows } from "../../core/codex-usage";
 import type { LocalUsage } from "../../core/quota-local";
 import type { StatusLineState } from "../../core/statusline-chain";
@@ -166,6 +167,7 @@ export function register(ctx: FeatureContext, refreshMs: number = REFRESH_MIN): 
       // hook.js đã cài phải là bản biết "nối" (--chain): nếu không, status line của bạn sẽ im lặng. Chép bản mới nhất trước khi ghi settings.
       mkdirSync(dirname(target), { recursive: true });
       copyFileSync(hookJsSource(), target);
+      if (process.platform === "win32") deployPsHook(hookJsSource(), DATA_DIR);
     } catch (e) { return { ok: false, error: "failed", message: (e as Error).message }; }
     return enableStatusChain(CLAUDE_SETTINGS, target);
   }));

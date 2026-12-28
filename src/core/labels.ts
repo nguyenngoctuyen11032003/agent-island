@@ -17,10 +17,11 @@ export function downloadName(lang: Lang, kind: "model" | "vad" | "voice", detail
 }
 
 /** Kết quả cài hook cho trang Cài đặt. `warning` từ hooks-config (tiếng Việt, chỉ có một loại: thiếu Node.js). */
-export function hookInstalledText(lang: Lang, backup?: string | null, warning?: string): string {
+export function hookInstalledText(lang: Lang, backup?: string | null, warning?: string, runtime?: "powershell"): string {
   const en = isEn(lang);
+  const ps = runtime !== "powershell" ? "" : en ? " Node.js was not found, so the hook runs with the PowerShell built into Windows." : " Không tìm thấy Node.js nên hook chạy bằng PowerShell có sẵn của Windows.";
   const warn = !warning ? "" : ` ⚠ ${en ? "Node.js was not found on PATH: hooks will not run. Install Node.js 20+ and install again." : warning}`;
-  return `${en ? "Hooks installed." : "Đã cài hook."}${backup ? ` ${en ? "Backup" : "Sao lưu"}: ${backup}` : ""}${warn}`;
+  return `${en ? "Hooks installed." : "Đã cài hook."}${backup ? ` ${en ? "Backup" : "Sao lưu"}: ${backup}` : ""}${ps}${warn}`;
 }
 export function hookRemovedText(lang: Lang, changed: boolean, backup?: string | null): string {
   const en = isEn(lang);

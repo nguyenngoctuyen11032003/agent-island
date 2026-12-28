@@ -34,12 +34,14 @@ Tất cả nằm trong thư mục dữ liệu của Island, trừ khi ghi khác.
 | Lịch | Tiêu đề, giờ, địa điểm, link họp | Bản lưu tạm mã hóa; link iCal và token đăng nhập mã hóa | Cửa sổ 7 ngày qua đến 14 ngày tới |
 | Clipboard | Văn bản bạn sao chép (tắt sẵn) | Bộ nhớ, hoặc tệp mã hóa nếu bạn bật lưu; bỏ qua trình quản lý mật khẩu và chuỗi giống mật khẩu/khóa | Theo cài đặt |
 | Việc cần làm, ghi chú, tập trung, Kệ | Những gì bạn tự nhập | Tệp trên máy. Ghi chú Markdown nằm trong thư mục **bạn chọn** | Tới khi bạn xóa |
-| Theo dõi agent AI | Sự kiện hook của Claude Code/Codex: tên công cụ, lệnh (đã che bí mật), trạng thái | Phiên và nhật ký quyết định trong thư mục dữ liệu | Nhật ký quyết định: theo cài đặt (mặc định 30 ngày) |
+| Theo dõi agent AI | Sự kiện hook của Claude Code/Codex: tên công cụ, lệnh (đã che bí mật), trạng thái; kể cả khi không có hook: sổ phiên và transcript của Claude Code, rollout của Codex (chỉ đọc: trạng thái, tên phiên, bản rút gọn của prompt và câu trả lời cuối) | Phiên và nhật ký quyết định trong thư mục dữ liệu | Nhật ký quyết định: theo cài đặt (mặc định 30 ngày) |
 | Trợ lý | Câu hỏi và trả lời | Lịch sử trò chuyện trong thư mục dữ liệu | Tới khi bạn xóa |
 | Ghép đôi điện thoại | Thiết bị đã ghép | Chỉ lưu **dạng băm**; nhật ký kết nối | Nhật ký theo cài đặt |
 | Live Activity | Trạng thái do công cụ của bạn đẩy lên | Trạng thái trong bộ nhớ; plugin lưu băm token; mật khẩu/token connector mã hóa | Tới khi bạn xóa |
 
 Island **không quét ổ đĩa** của bạn. Launcher chỉ đọc tên tệp trong các thư mục bạn cho phép và thư mục Tệp gần đây của Windows.
+
+**Thông báo của trang web** (chỉ khi bạn bật chép thông báo Windows): để biết một thông báo của trình duyệt đến từ trang nào, Island đọc **chỉ đọc** cơ sở dữ liệu thông báo của Windows (`%LOCALAPPDATA%\Microsoft\Windows\Notifications\wpndatabase.db`), đúng bản ghi của thông báo đang chép, và chỉ lấy: tên nơi gửi, dòng ghi nguồn gốc, liên kết mở (chỉ giữ tên miền) và đường dẫn icon; sau đó đọc tệp icon trang mà Edge đã lưu trong thư mục dữ liệu của Edge. Không sửa, không sao chép cơ sở dữ liệu, không gửi đi đâu và không tải icon từ mạng. Nếu bạn bật lưu hộp thư, tên miền của trang được lưu cùng mục ở dạng không mã hóa, như tên ứng dụng gửi.
 
 ## 1.3. Island kết nối tới đâu
 
@@ -57,6 +59,7 @@ Danh sách đầy đủ và cập nhật nằm trong ứng dụng (Cài đặt, 
 | Trợ lý (CLI) | Không do Island mở | Khi bạn hỏi | Island chuyển câu hỏi cho chương trình CLI của bạn; chương trình đó tự quyết định gửi đi đâu |
 | Live Activity: OBS, Home Assistant, Jira, Linear | Địa chỉ bạn nhập; `api.linear.app` | Khi bạn bật Live Activity **và** connector đó | Thông tin đăng nhập của connector tới đúng địa chỉ đó |
 | Tải mô hình giọng nói/giọng đọc | `huggingface.co`, `github.com` | Chỉ khi bạn bấm Tải | Không gửi nội dung của bạn |
+| Thư viện Microsoft Visual C++ cho nhận dạng giọng nói | `aka.ms`, `download.visualstudio.microsoft.com` | Chỉ khi máy thiếu thư viện và bạn bấm Sửa ngay / Tải về | Không gửi nội dung của bạn |
 | Ghép đôi điện thoại, liên kết duyệt quyền, chia sẻ tệp từ Kệ | **Không có máy chủ ngoài**: mở cổng trong mạng nội bộ | Ghép đôi: khi bạn bật. Liên kết duyệt quyền/chia sẻ Kệ: 10 phút khi bạn bấm | Yêu cầu duyệt quyền / tệp bạn chọn. Hai chức năng sau dùng HTTP thường: chỉ dùng ở mạng bạn tin cậy |
 | Máy chủ hook, cổng Live Activity | **Không có máy chủ ngoài**: chỉ `127.0.0.1` | Hook luôn chạy; Live Activity khi bạn bật | Không gửi ra ngoài |
 
@@ -135,12 +138,14 @@ Everything lives in Island's data folder unless noted. The real list with sizes 
 | Calendar | Title, time, location, meeting link | Encrypted cache; iCal links and sign-in tokens encrypted | Window from 7 days back to 14 days ahead |
 | Clipboard | Text you copy (off by default) | Memory, or an encrypted file if you turn saving on; skips password managers and password/key-like strings | Per setting |
 | Tasks, notes, focus, Shelf | What you type yourself | Files on this PC. Markdown notes live in a folder **you choose** | Until you delete them |
-| AI agent monitoring | Hook events from Claude Code/Codex: tool name, command (secrets masked), status | Sessions and a decision log in the data folder | Decision log: per setting (30 days by default) |
+| AI agent monitoring | Hook events from Claude Code/Codex: tool name, command (secrets masked), status; also without hooks: Claude Code's session registry and transcripts and Codex rollouts (read-only: status, session name, a short form of your prompt and of the last reply) | Sessions and a decision log in the data folder | Decision log: per setting (30 days by default) |
 | Assistant | Your questions and the answers | Chat history in the data folder | Until you delete it |
 | Phone pairing | Paired devices | **Hashes only**; a connection log | Log per setting |
 | Live Activity | Status pushed by your own tools | Status in memory; plugins store token hashes; connector passwords/tokens encrypted | Until you delete them |
 
 Island **does not scan your disk**. The launcher only reads file names in the folders you allow and the Windows Recent folder.
+
+**Website notifications** (only when you turn on mirroring of Windows notifications): to tell which website a browser notification comes from, Island reads the Windows notification database (`%LOCALAPPDATA%\Microsoft\Windows\Notifications\wpndatabase.db`) **read-only**, only the record of the notification being mirrored, and takes only the sender ID, the attribution line, the launch link (only the domain is kept) and the icon path; it then reads the site icon file Edge has saved in its own data folder. The database is never changed or copied, nothing is sent anywhere and no icon is downloaded. If you turn on saving for the inbox, the site's domain is stored with the item unencrypted, like the sending app's name.
 
 ## 2.3. Where Island connects
 
@@ -158,6 +163,7 @@ The complete, current list is inside the app (Settings, Privacy & data). Summary
 | Assistant (CLI) | None opened by Island | When you ask | Island hands your question to your CLI program; that program decides where data goes |
 | Live Activity: OBS, Home Assistant, Jira, Linear | The address you enter; `api.linear.app` | When Live Activity **and** that connector are on | The connector's credentials, to that address only |
 | Speech/voice model download | `huggingface.co`, `github.com` | Only when you press Download | None of your content |
+| Microsoft Visual C++ runtime for speech recognition | `aka.ms`, `download.visualstudio.microsoft.com` | Only when the runtime is missing and you press Fix now / Download | None of your content |
 | Phone pairing, permission link, Shelf file sharing | **No outside server**: opens a port on the local network | Pairing: when you turn it on. Permission link/Shelf sharing: 10 minutes after you press the button | Permission requests / the files you pick. The last two use plain HTTP: use them only on a network you trust |
 | Hook server, Live Activity port | **No outside server**: `127.0.0.1` only | Hook always runs; Live Activity when you turn it on | Nothing goes out |
 

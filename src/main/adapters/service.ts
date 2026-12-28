@@ -86,7 +86,7 @@ export function createAdapterService(deps: AdapterServiceDeps): AdapterService {
       found: d.found, version: d.version,
       hooksInstalled: h.installed,
       docsUrl: a.docsUrl,
-      ...(a.hooks ? { hookState: { permissions: h.permissions, ...(h.outdated ? { outdated: true } : {}) } } : {}),
+      ...(a.hooks ? { hookState: { permissions: h.permissions, ...(h.outdated ? { outdated: true } : {}), ...(h.powershell ? { powershell: true } : {}) } } : {}),
       ...(error ? { error: mask(error).slice(0, 300) } : {}),
     };
   }

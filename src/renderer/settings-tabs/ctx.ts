@@ -1,4 +1,5 @@
 import type { ModuleInfo } from "../../core/types";
+import type { RuntimeStatus } from "../../core/voice-runtime";
 import type { Lang } from "../i18n";
 import type { DefaultKey } from "../settings-defaults";
 import type { SKey } from "../settings-i18n";
@@ -29,7 +30,7 @@ export interface S {
 /** Toàn bộ dữ liệu trang (settings:get). */
 export interface Data {
   featureErrors?: Record<string, string>; settings: S; displays: Array<{ id: number; label: string }>;
-  hooks: { installed: boolean; error?: string; codex: "on" | "off" | "missing" | "unreadable" };
+  hooks: { installed: boolean; error?: string; powershell?: boolean; needsNode?: boolean; codex: "on" | "off" | "missing" | "unreadable" };
   projects: string[]; moduleInfo: Record<string, ModuleInfo>; hasApiKey: boolean; hotkeyFailed?: string[];
 }
 
@@ -38,6 +39,8 @@ export interface CliStatus { found: boolean; version?: string; path?: string }
 /** voice:status. */
 export interface VoiceStatus {
   ready: boolean; installing: boolean; progress?: { step: string; pct: number }; error?: string;
+  /** Bộ nhận dạng có chạy được không (core/voice-runtime.ts). */
+  runtime?: RuntimeStatus;
   gpu?: { nvidia: boolean; installed: boolean; failed: boolean }; active?: { model: string; gpu: boolean } | null;
   info?: { items: DlItem[]; dir: string; total?: string };
 }

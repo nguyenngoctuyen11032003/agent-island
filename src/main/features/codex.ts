@@ -10,7 +10,8 @@ import { SPOOL_FILE } from "../paths";
 import { codexDeadSessions, codexRunning, readCodexUsage } from "../../adapters/codex-sessions";
 import { codexHookSource, codexStatus, defaultPaths, installCodex, installedHook, NoCodexError, syncHookFile, uninstallCodex } from "../../cli/codex-cli";
 import { CodexHooksError, type CodexHooksStatus } from "../../cli/codex-hooks-config";
-import { nodeAvailable } from "../../cli/hooks-config";
+import { findNode } from "../../cli/node-detect";
+import { deployPsHook, PS_HOOK_NAME, psHookPath, psQuotable } from "../../cli/ps-hook";
 import { liveCodexWindows } from "../../core/codex-usage";
 import type { UsageWindow } from "../../core/usage";
 
@@ -33,6 +34,12 @@ export interface CodexStatusView {
   hooks: CodexHooksStatus;
   hookFile: boolean;
   node: boolean;
+  /** Không có Node.js (Windows): hook chạy bằng hook.ps1 (PowerShell có sẵn của Windows). */
+  psHook?: boolean;
+  /** Hook đã cài đang gọi `node` mà không có Node.js: hiện KHÔNG chạy được, cần cài lại (hoặc cài Node.js). */
+  needsNode?: boolean;
+  /** Không có Node.js nhưng bấm Cài/Cài lại là hook chạy được bằng hook.ps1. */
+  psAvailable?: boolean;
   approveFromIsland: boolean;
 }
 export type CodexActionResult =
@@ -44,7 +51,7 @@ export interface CodexUsageView { windows: UsageWindow[]; at?: number; context?:
 
 const VERSION_TTL = 5 * 60_000;
 let versionCache: { at: number; v: string | null } | null = null;
-let nodeCache: { at: number; ok: boolean } | null = null;
+let nodeCache: { at: number; cmd: string | null } | null = null;
 let lastUsage: CodexUsageView | null = null;
 let busy = false;
 
@@ -61,21 +68,39 @@ function cliVersion(): Promise<string | null> {
   });
 }
 
-function nodeOk(): boolean {
-  if (!nodeCache || Date.now() - nodeCache.at > VERSION_TTL) nodeCache = { at: Date.now(), ok: nodeAvailable() };
-  return nodeCache.ok;
+function nodeCommandPath(): string | null {
+  if (!nodeCache || Date.now() - nodeCache.at > VERSION_TTL) nodeCache = { at: Date.now(), cmd: findNode() };
+  return nodeCache.cmd;
+}
+const nodeOk = (): boolean => nodeCommandPath() !== null;
+
+/**
+ * Trạng thái hook kèm thực tế chạy được: hook gọi `node` mà không có Node.js thì coi như cần cài lại (needsNode). psHook = đang dùng hook.ps1,
+ * hoặc chưa cài hook và khi cài sẽ dùng nó; psAvailable = không có Node.js nhưng hook.ps1 dùng được.
+ */
+function hookHealth(p: ReturnType<typeof defaultPaths>): { hooks: CodexHooksStatus; node: boolean; psHook: boolean; needsNode: boolean; psAvailable: boolean } {
+  const hooks = codexStatus(p);
+  const node = nodeOk();
+  const installed = hooks.state === "on" || hooks.state === "partial";
+  const psAvailable = !node && process.platform === "win32" && psQuotable(join(p.dataDir, PS_HOOK_NAME));
+  if (installed && !node && !hooks.powershell) return { hooks: { ...hooks, outdated: true }, node, psHook: false, needsNode: true, psAvailable };
+  return { hooks, node, psHook: !!hooks.powershell || psAvailable, needsNode: false, psAvailable };
 }
 
 export async function status(approveFromIsland: boolean): Promise<CodexStatusView> {
   const p = defaultPaths();
+  const { hooks, node, psHook, needsNode, psAvailable } = hookHealth(p);
   return {
     platform: process.platform,
     codexDir: p.codexDir,
     dirExists: existsSync(p.codexDir),
     cliVersion: await cliVersion(),
-    hooks: codexStatus(p),
+    hooks,
     hookFile: existsSync(installedHook(p)),
-    node: nodeOk(),
+    node,
+    ...(psHook && !node ? { psHook: true } : {}),
+    ...(needsNode ? { needsNode: true } : {}),
+    ...(psAvailable ? { psAvailable: true } : {}),
     approveFromIsland,
   };
 }
@@ -94,14 +119,16 @@ function action(fn: () => CodexActionResult): CodexActionResult {
 
 /* ------------------------------------------------------------ Kiểm tra kết nối */
 
-/** Chạy hook với một payload; luôn kết thúc (hook tự thoát; phòng hờ 6 s). Spawn bằng mảng tham số, không qua shell. */
+/** Chạy hook với một payload; luôn kết thúc (hook tự thoát; phòng hờ 6 s, 15 s với PowerShell). Spawn bằng mảng tham số, không qua shell. */
 export function runHookOnce(hook: string, payload: Record<string, unknown>, nodeCmd = "node"): Promise<number | null> {
   return new Promise((done) => {
     let finished = false;
     const end = (c: number | null) => { if (!finished) { finished = true; done(c); } };
     try {
-      const p = spawn(nodeCmd, [hook, "--source", "codex"], { windowsHide: true, stdio: ["pipe", "ignore", "ignore"], env: { ...process.env, AGENT_ISLAND_INTERNAL: "" } });
-      const t = setTimeout(() => { p.kill(); end(null); }, 6000);
+      const ps = /\.ps1$/i.test(hook);
+      const [cmd, args] = ps ? ["powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", hook]] : [nodeCmd, [hook]];
+      const p = spawn(cmd as string, [...(args as string[]), "--source", "codex"], { windowsHide: true, stdio: ["pipe", "ignore", "ignore"], env: { ...process.env, AGENT_ISLAND_INTERNAL: "" } });
+      const t = setTimeout(() => { p.kill(); end(null); }, ps ? 15_000 : 6000);
       p.on("error", () => { clearTimeout(t); end(null); });
       p.on("close", (c) => { clearTimeout(t); end(c); });
       p.stdin.on("error", () => { /* hook đã thoát */ });
@@ -122,33 +149,39 @@ export function testPayloads(sessionId: string, cwd: string): Record<string, unk
   ];
 }
 
-export async function connectionTest(deps: { spoolFile?: string; endDelayMs?: number } = {}): Promise<CodexTestResult> {
+export async function connectionTest(deps: { spoolFile?: string; endDelayMs?: number; received?: (sessionId: string) => boolean | Promise<boolean> } = {}): Promise<CodexTestResult> {
   const p = defaultPaths();
   const steps: CodexTestStep[] = [];
   const version = await cliVersion();
   steps.push({ id: "codex", ok: existsSync(p.codexDir) || !!version, ...(version ? { detail: version } : {}) });
-  const st = codexStatus(p);
+  const { hooks: st, node, psHook } = hookHealth(p);
   steps.push({ id: "hooks", ok: st.state === "on" && !st.outdated, detail: st.outdated ? "outdated" : st.state });
-  const node = nodeOk();
-  steps.push({ id: "node", ok: node });
-  if (!node) return { ok: false, steps };
+  steps.push({ id: "node", ok: node || psHook, ...(psHook ? { detail: "powershell" } : {}) });
+  if (!node && !psHook) return { ok: false, steps };
 
   // Ưu tiên bản hook đã cài (đúng thứ Codex sẽ chạy); chưa cài thì dùng bản trong app.
   let hook: string;
-  try { hook = existsSync(installedHook(p)) ? installedHook(p) : codexHookSource(); }
+  try {
+    const ps1 = join(p.dataDir, PS_HOOK_NAME);
+    if (psHook) hook = existsSync(ps1) ? ps1 : psHookPath(codexHookSource());
+    else hook = existsSync(installedHook(p)) ? installedHook(p) : codexHookSource();
+  }
   catch (e) { steps.push({ id: "deliver", ok: false, detail: (e as Error).message }); return { ok: false, steps }; }
   const sessionId = `agent-island-test-${randomBytes(4).toString("hex")}`;
   const payloads = testPayloads(sessionId, join(p.dataDir, "codex-test"));
   for (const pl of payloads) {
-    const code = await runHookOnce(hook, pl);
+    const code = await runHookOnce(hook, pl, nodeCommandPath() ?? "node");
     if (code !== 0) { steps.push({ id: "deliver", ok: false, detail: `exit ${code}` }); return { ok: false, steps, sessionId }; }
   }
   // Hook ghi spool khi không gửi được tới app → id thử nằm trong spool = app không nhận.
   let spooled = false;
   try { spooled = readFileSync(deps.spoolFile ?? SPOOL_FILE, "utf8").includes(sessionId); } catch { /* không có spool = đã gửi được */ }
-  steps.push({ id: "deliver", ok: !spooled, ...(spooled ? { detail: "spool" } : {}) });
+  // hook.ps1/hook.js luôn thoát 0: không có trong spool chưa chắc đã tới nơi (vd. PowerShell bị chính sách chặn ngầm) → hỏi kho phiên của app.
+  const missing = !spooled && !!deps.received && !(await deps.received(sessionId));
+  const failure = spooled ? "spool" : missing ? "not-received" : undefined;
+  steps.push({ id: "deliver", ok: !failure, ...(failure ? { detail: failure } : {}) });
   // Đóng phiên giả sau vài giây (để kịp thấy trên island).
-  if (!spooled) setTimeout(() => { void runHookOnce(hook, { ...payloads[0], hook_event_name: "SessionEnd", reason: "other" }); }, deps.endDelayMs ?? 6000).unref?.();
+  if (!failure) setTimeout(() => { void runHookOnce(hook, { ...payloads[0], hook_event_name: "SessionEnd", reason: "other" }, nodeCommandPath() ?? "node"); }, deps.endDelayMs ?? 6000).unref?.();
   return { ok: steps.every((s) => s.ok || s.id === "hooks"), steps, sessionId };
 }
 
@@ -163,7 +196,12 @@ async function readUsageNow(): Promise<CodexUsageView> {
 
 export function register(ctx: FeatureContext): void {
   // Giữ bản hook đã cài luôn là bản mới nhất của app (nội dung đổi không làm đổi lệnh → không phải tin cậy lại).
-  try { const p = defaultPaths(); if (existsSync(installedHook(p))) syncHookFile(codexHookSource(), installedHook(p)); }
+  try {
+    const p = defaultPaths();
+    if (existsSync(installedHook(p))) syncHookFile(codexHookSource(), installedHook(p));
+    // hook.ps1 (máy không có Node.js) cũng được cập nhật theo app; dùng chung cho Claude Code và Codex.
+    if (existsSync(join(p.dataDir, PS_HOOK_NAME))) deployPsHook(codexHookSource(), p.dataDir);
+  }
   catch (e) { ctx.log(`không cập nhật được codex-hook.js: ${(e as Error).message}`); }
 
   const changed = () => ctx.broadcast("codex:changed");
@@ -182,7 +220,7 @@ export function register(ctx: FeatureContext): void {
   ctx.handle("codex:test", async (): Promise<CodexTestResult> => {
     if (busy) return { ok: false, steps: [] };
     busy = true;
-    try { return await connectionTest(); } finally { busy = false; }
+    try { return await connectionTest({ received: async (id) => (await import("../app/context")).store.get(id) !== undefined }); } finally { busy = false; }
   });
   ctx.handle("codex:usage", async (): Promise<CodexUsageView> => {
     if (!fragmentOf(ctx.settings(), codexSettings).readUsage) return { windows: [], disabled: true, readAt: Date.now() };

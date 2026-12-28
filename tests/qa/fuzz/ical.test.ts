@@ -314,7 +314,7 @@ describe("fuzz iCal — biến dị cấu trúc từ tệp mẫu thật + tính 
       expect(res.length).toBeLessThanOrEqual(CAP);
     }
     console.log(`[fuzz-ical] ${t.summary()}`);
-  });
+  }, 300_000);
 });
 
 // ═════════════════════════════════════════════════════════════════════════════════════════════

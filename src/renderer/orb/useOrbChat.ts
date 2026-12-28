@@ -1,6 +1,7 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { DEFAULT_ORB_CHAT, captionHoldMs, decideOrbChat, pickCaption, sameCaption, withHotkey, type Caption, type OrbChatMode, type OrbChatSettings } from "../../core/orb-chat";
 import { LangContext, type Lang } from "../i18n";
+import { runtimeText, type RuntimeStatus } from "../../core/voice-runtime";
 import orbChatNs from "../i18n/orbchat";
 import { requestEndLive, requestInterrupt, requestLive, sendOrbText } from "../liveBus";
 import type { AssistantActivity } from "./activity";
@@ -83,6 +84,8 @@ export interface OrbChatCtl {
   release(): void;
   /** Hoạt động tự kết thúc (im lặng, nói "kết thúc đi", mic lỗi): trả true nếu bóng tự xử lý (hiện lý do rồi đóng), App khỏi bung island. */
   handleEnd(why: string): boolean;
+  /** Bộ nhận dạng không chạy được: island đang ẩn nên bóng tự nói lý do và giữ nút sửa. */
+  fix?: ReturnType<typeof runtimeText>;
   /** false: không gửi được (ô nhập giữ lại chữ). */
   submit(text: string): Promise<boolean>;
   /** Tooltip nút Orb/Live kèm phím tắt. */
@@ -283,11 +286,26 @@ export function useOrbChat(d: OrbChatDeps): OrbChatCtl {
     requestLive({ fresh: false });
   };
 
+  // Thẻ Live (lỗi + nút sửa) nằm trong island đang ẩn: đọc trạng thái nhận dạng ở đây. Người chỉ dùng ô gõ (tắt "nghe ngay") thì không nhắc.
+  const voiceWanted = (open && d.settings.listen) || act.live;
+  const [runtime, setRuntime] = useState<RuntimeStatus>();
+  useEffect(() => {
+    if (!voiceWanted) return;
+    let alive = true, pushed = false;
+    const off = window.island.onVoice?.((ev: { type?: string; status?: { runtime?: RuntimeStatus } }) => {
+      if (ev?.type === "voice") { pushed = true; setRuntime(ev.status?.runtime); }
+    });
+    void Promise.resolve(window.island.invoke<{ runtime?: RuntimeStatus } | null>("voice:status"))
+      .then((v) => { if (alive && !pushed) setRuntime(v?.runtime); }, () => undefined);
+    return () => { alive = false; off?.(); };
+  }, [voiceWanted]);
+  const fix = voiceWanted ? runtimeText(runtime, lang) : null;
+
   const labels = orbChatLabels(lang);
   // Tooltip nút Orb: gợi ý thao tác + phím tắt của bóng trò chuyện (nếu đang bật và đã gán phím).
   const keyPart = d.settings.enabled && d.settings.hotkey ? ` · ${withHotkey(labels.tipKey, d.settings.hotkey)}` : "";
   const tip = `${open ? labels.hint : orbLabels(lang).hint}${keyPart}`;
-  return { open, on, closing, mode, status, control, caption, captionShown, interrupt: () => stopFromPill(control), canEnd: open || act.live, end, live: act.live, mic, dismiss: () => setDismissed(true), hold: setHeld, toggle: (o) => void toggle(o), close, release, handleEnd, submit, tip };
+  return { open, on, closing, mode, status, control, caption, captionShown, interrupt: () => stopFromPill(control), fix, canEnd: open || act.live, end, live: act.live, mic, dismiss: () => setDismissed(true), hold: setHeld, toggle: (o) => void toggle(o), close, release, handleEnd, submit, tip };
 }
 
 export { DEFAULT_ORB_CHAT };

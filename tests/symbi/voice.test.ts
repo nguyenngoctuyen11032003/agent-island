@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { createBeast, SLAP } from "../../src/core/symbi/beast";
 import { createSymbiBrain } from "../../src/core/symbi/brain";
 import { breathSeen, createBreath, createCues, SLEEP_BREATH, strikeLast } from "../../src/core/symbi/cues";
@@ -322,6 +322,8 @@ describe("loa", () => {
   afterEach(() => { vi.unstubAllGlobals(); });
   type Event = readonly [kind: "set" | "ramp" | "to", value: number, at: number, tau?: number];
   interface Src { loop: boolean; gain: Event[] | null; started: number; from: number; stopAt: number; rate: number[]; onended: (() => void) | null; data?: Float32Array }
+  /** đồng hồ giả (nếu đặt): performance.now chỉ nhích đúng bằng thời gian thiết bị thức dậy */
+  let clock: { ms: number } | null = null;
   /** wake: thiết bị đang ngủ, chừng này ms mới dậy; bỏ trống là đang chạy sẵn */
   const rig = async (wake?: number, onStart?: (voice: Voice, variant: number, from: number) => void) => {
     const log = { started: 0, faded: 0, cut: 0, from: 0, ramped: 0, suspended: 0, srcs: [] as Src[] };
@@ -329,7 +331,7 @@ describe("loa", () => {
     const node = () => {
       const src: Src = { loop: false, gain: null, started: -1, from: 0, stopAt: Infinity, rate: [], onended: null };
       const n = { src, gain: param(), Q: param(), frequency: param(), playbackRate: param(), type: "", curve: null, buffer: null as { duration: number } | null, loop: false, onended: null as (() => void) | null, connect: (x: { gain?: { ev: Event[] } }) => { if (!src.gain && x.gain) src.gain = x.gain.ev; return x; }, disconnect() {}, start(t = 0, from = 0) { src.loop = n.loop; src.started = t; src.from = from; src.data = (n.buffer as unknown as { d?: Float32Array } | null)?.d; src.onended = () => n.onended?.(); log.srcs.push(src); if (!n.loop) { log.started++; log.from = from; } }, stop(t = 0) { src.stopAt = t; if (t <= 0) log.cut++; } }; return n; };
-    class Ctx { state = wake === undefined ? "running" : "suspended"; currentTime = 1; destination = {}; createGain = node; createWaveShaper = node; createBufferSource = node; createBiquadFilter = node; setSinkId = async () => {}; resume = () => new Promise<void>((r) => setTimeout(r, wake ?? 0)); suspend = async () => { log.suspended++; }; close = async () => {}; }
+    class Ctx { state = wake === undefined ? "running" : "suspended"; currentTime = 1; destination = {}; createGain = node; createWaveShaper = node; createBufferSource = node; createBiquadFilter = node; setSinkId = async () => {}; resume = () => { const at = clock?.ms ?? 0; return new Promise<void>((r) => setTimeout(() => { if (clock) clock.ms = Math.max(clock.ms, at + (wake ?? 0)); r(); }, wake ?? 0)); }; suspend = async () => { log.suspended++; }; close = async () => {}; }
     vi.stubGlobal("AudioContext", Ctx); vi.stubGlobal("AudioBuffer", class { d: Float32Array; duration: number; constructor(o: { length: number; sampleRate: number }) { this.d = new Float32Array(o.length); this.duration = o.length / o.sampleRate; } getChannelData() { return this.d; } }); vi.stubGlobal("navigator", { mediaDevices: { enumerateDevices: async () => [] } });
     const { createPlayer } = await import("../../src/renderer/symbi/player"); return { p: createPlayer(onStart), log };
   };
@@ -347,10 +349,15 @@ describe("loa", () => {
     const { p, log } = await rig(); p.warm("cat", "full"); await until(() => p.play("cat", "tap", "full") >= 0);
     const tap = log.srcs.at(-1)!.started - 1; expect(tap).toBeGreaterThanOrEqual(0.02); expect(tap).toBeLessThanOrEqual(0.045); // loa trễ sẵn 40 ms: cộng lại là đúng lúc chân chạm
     await until(() => p.play("cat", "call", "full") >= 0); expect(log.srcs.at(-1)!.started).toBe(0);
+    const clock = vi.spyOn(performance, "now").mockReturnValue(performance.now()); // đứng đồng hồ: pha vào chỉ còn phụ thuộc hơi thở, không phụ thuộc máy nhanh chậm
+    onTestFinished(() => clock.mockRestore());
     await until(() => { if (log.srcs.some((x) => x.loop)) return true; breathSeen.sec = 1.5; breathSeen.at = performance.now(); p.play("cat", "rest", "full"); return log.srcs.some((x) => x.loop); });
     const from = log.srcs.find((x) => x.loop)!.from; expect(from).toBeGreaterThanOrEqual(1.5); expect(from).toBeLessThan(1.6); breathSeen.at = -Infinity; p.dispose();
   }, 60_000);
   it("thiết bị đang ngủ: dậy kịp thì kêu, dậy chậm thì bỏ tiếng ngắn; bị tắt lúc còn chờ thì không kêu", async () => {
+    // Trình phát đo "dậy chậm" bằng performance.now: dùng đồng hồ thật thì máy bận biến lần dậy 10 ms thành quá hạn 90 ms.
+    const fake = { ms: performance.now() }, spy = vi.spyOn(performance, "now").mockImplementation(() => fake.ms); clock = fake;
+    onTestFinished(() => { clock = null; spy.mockRestore(); });
     for (const [ms, heard] of [[10, 1], [200, 0]] as const) { const { p, log } = await rig(ms); p.warm("cat", "full"); await until(() => p.play("cat", "tap", "full") >= 0); await new Promise((r) => setTimeout(r, ms + 80)); expect(log.started > 0, String(ms)).toBe(heard > 0); p.dispose(); }
     const { p, log } = await rig(30); p.warm("cat", "full"); await until(() => p.play("cat", "call", "full") >= 0); p.play("cat", "call:stop", "full"); await new Promise((r) => setTimeout(r, 80)); expect(log.started).toBe(0); p.dispose();
     // tiếng dài trễ ít thì kêu trọn từ đầu (không cụt đầu); trễ quá thì vào đúng đoạn đang diễn ra, dâng lên êm. Miệng được báo đúng lúc và đúng chỗ tiếng bắt đầu

@@ -85,8 +85,10 @@ export class TimeBudget {
   constructor(readonly limitMs: number, readonly name: string) {}
   /** Chạy một ca, ghi thời gian; vượt hạn → ném lỗi nêu rõ nhãn (ví dụ ReDoS/treo). */
   run<T>(label: string | (() => string), fn: () => T): T {
-    const t0 = performance.now();
-    try { return fn(); } finally { this.note(t0, label); }
+    // Ca đồng bộ chỉ có thể lâu vì tính toán (treo, ReDoS, bậc hai) nên giờ CPU của tiến trình cũng phải tăng theo; giờ đồng hồ mà vượt còn giờ CPU thì
+    // không là máy bận. Lấy số NHỎ hơn: ca treo thật vẫn vượt hạn, ca bị hệ điều hành chen ngang thì không.
+    const t0 = performance.now(), c0 = process.cpuUsage();
+    try { return fn(); } finally { const c = process.cpuUsage(c0); this.note(performance.now() - Math.min(performance.now() - t0, (c.user + c.system) / 1000), label); }
   }
   async runAsync<T>(label: string | (() => string), fn: () => Promise<T>): Promise<T> {
     const t0 = performance.now();
@@ -118,6 +120,14 @@ export function rawSession(port: number, steps: Step[], o: { maxMs?: number; set
     let closed = false;
     let finished = false;
     let settleTimer: NodeJS.Timeout | undefined;
+    let sent = false;
+    // Đếm quãng lặng từ khi ĐÃ có phản hồi cuối (không tính 100 Continue): máy bận trả lời chậm không bị đọc nhầm là "không phản hồi".
+    // Máy chủ im hẳn mà không đóng thì dừng ở maxMs.
+    const arm = (): void => {
+      if (!sent || finished || !/HTTP\/1\.[01] [2-5]\d\d/.test(buf)) return;
+      if (settleTimer) clearTimeout(settleTimer);
+      settleTimer = setTimeout(finish, settle);
+    };
     const finish = (): void => {
       if (finished) return;
       finished = true;
@@ -130,7 +140,7 @@ export function rawSession(port: number, steps: Step[], o: { maxMs?: number; set
       resolve({ status: m ? Number(m[1]) : null, statuses, head: i >= 0 ? buf.slice(0, i) : buf, body: i >= 0 ? buf.slice(i + 4) : "", all: buf, closed, ms: performance.now() - t0 });
     };
     const hard = setTimeout(finish, maxMs);
-    s.on("data", (c) => { buf += c.toString("latin1"); });
+    s.on("data", (c) => { buf += c.toString("latin1"); arm(); });
     s.on("error", () => {});
     s.on("close", () => { closed = true; finish(); });
     s.once("connect", () => {
@@ -147,7 +157,8 @@ export function rawSession(port: number, steps: Step[], o: { maxMs?: number; set
             else if ("destroy" in st) { s.destroy(); return; }
           }
         } catch { /* socket đã đóng */ }
-        settleTimer = setTimeout(finish, settle);
+        sent = true;
+        arm();
       })();
     });
   });

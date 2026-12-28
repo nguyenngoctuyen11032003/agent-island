@@ -4,6 +4,7 @@ import { join, resolve } from "node:path";
 import { request } from "node:http";
 import { CODEX_CLI_HELP, runCodexCli } from "./codex-cli";
 import { install, SettingsError, uninstall } from "./hooks-config";
+import { deployPsHook } from "./ps-hook";
 import { CLAUDE_SETTINGS, DATA_DIR, TOKEN_FILE } from "../main/paths";
 import { ensureToken, loadSettings } from "../main/settings";
 import type { HookEnvelope } from "../adapters/hooks";
@@ -91,9 +92,10 @@ async function main() {
         mkdirSync(DATA_DIR, { recursive: true });
         const installed = join(DATA_DIR, "hook.js");
         copyFileSync(hookPath(), installed);
+        deployPsHook(hookPath(), DATA_DIR);
         const r = install(CLAUDE_SETTINGS, installed, rest.includes("--permissions"));
         ensureToken();
-        console.log(`Đã cài hook vào ${CLAUDE_SETTINGS}${r.backup ? `\nSao lưu: ${r.backup}` : ""}\nToken: ${TOKEN_FILE}\nPhiên Claude đang mở cần khởi động lại để nhận hook.`);
+        console.log(`Đã cài hook vào ${CLAUDE_SETTINGS}${r.backup ? `\nSao lưu: ${r.backup}` : ""}\nToken: ${TOKEN_FILE}\nPhiên Claude đang mở cần khởi động lại để nhận hook.${r.runtime ? "\nKhông tìm thấy Node.js: hook chạy bằng PowerShell có sẵn của Windows." : ""}${r.warning ? `\n⚠ ${r.warning}` : ""}`);
         break;
       }
       case "uninstall-hooks": {

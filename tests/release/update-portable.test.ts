@@ -269,6 +269,8 @@ describe("release-check: zip portable", () => {
     writeFileSync(join(d, "win-unpacked", "locales", "en-US.pak"), "x");
     writeFileSync(join(d, "win-unpacked", "locales", "vi.pak"), "x");
     writeFileSync(join(d, "win-unpacked", "resources", "hook", "hook.js"), "//");
+    mkdirSync(join(d, "win-unpacked", "resources", "vcrt"), { recursive: true });
+    for (const f of ["vcomp140.dll", "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll"]) writeFileSync(join(d, "win-unpacked", "resources", "vcrt", f), "dll");
     // asar tối thiểu hợp lệ cho buildReport
     const json = Buffer.from(JSON.stringify({ files: { "package.json": { size: 1, offset: "0" } } }));
     const pad = Math.ceil(json.length / 4) * 4;

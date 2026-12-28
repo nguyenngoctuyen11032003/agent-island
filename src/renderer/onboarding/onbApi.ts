@@ -92,10 +92,11 @@ export function normalizeCodex(raw: unknown): CodexView {
   const state = o.hooks?.state;
   return {
     found: o.dirExists === true || typeof o.cliVersion === "string",
-    installed: state === "on",
+    // Hook gọi `node` mà không có Node.js thì chưa dùng được: chưa tính là đã kết nối.
+    installed: state === "on" && o.needsNode !== true,
     partial: state === "partial",
     version: typeof o.cliVersion === "string" ? o.cliVersion : null,
-    nodeMissing: o.node === false,
+    nodeMissing: o.node === false && o.psHook !== true && o.psAvailable !== true,
   };
 }
 

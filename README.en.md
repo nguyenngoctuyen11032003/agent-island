@@ -20,7 +20,7 @@ A small "Dynamic Island" at the top centre of your Windows screen. It shows what
 
 - Windows 10/11 (verified on Windows 11). There is code for macOS but it is **not verified** and there is no `.dmg`.
 - Claude Code and/or Codex CLI if you want to monitor them or use them as the assistant (tried with Claude Code 2.1.347–2.1.348 and Codex CLI 0.166.0).
-- Agent hooks are Node.js scripts, so **Node.js** must be on PATH for the island to receive events (version 22 or newer is what is tested).
+- Agent hooks are Node.js scripts (**Node.js** 22 or newer is what is tested). Claude Code and Codex on Windows **do not need Node.js**: without it the app installs a hook that runs with the built-in Windows PowerShell 5.1 (slower: PowerShell takes about a second to start for each hook). Gemini, Cursor, Copilot and remote hooks (WSL/SSH/container) still need Node.js.
 
 ## Install
 

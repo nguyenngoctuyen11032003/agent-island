@@ -54,6 +54,9 @@ jobs:
         run: node scripts/release-check.mjs --packaging
       - run: npm run typecheck
       - run: npm test
+      # DLL Visual C++ đóng gói kèm cả bộ cài lẫn zip (extraResources build/vcrt), để máy mới cài nhận dạng giọng nói được ngay.
+      - name: Lấy thư viện Microsoft Visual C++
+        run: node scripts/fetch-vcrt.mjs
 
       # Cổng chuỗi cung ứng: không phát hành khi phụ thuộc chạy thật có lỗ hổng ≥ high hoặc giấy phép không tương thích.
       - name: npm audit (phụ thuộc chạy thật)

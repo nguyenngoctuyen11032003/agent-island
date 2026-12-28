@@ -5,7 +5,7 @@ import { CAT_BODY } from "./cat-body";
 import { createDogMood, DOG_BODY, type DogMood, type V3 } from "./dog-body";
 import { createGait } from "./gait";
 import { TILT, type Ring } from "./venom-pet";
-import { POUNCE_AT, WHIM_SEC, type SymbiFrame, type SymbiKind, type SymbiWhim } from "./types";
+import { LEAP_CHARGE, POUNCE_AT, WHIM_SEC, type SymbiFrame, type SymbiKind, type SymbiWhim } from "./types";
 
 export type BeastKind = Exclude<SymbiKind, "venom">;
 export const TAIL = 10;
@@ -91,6 +91,7 @@ export function createBeast(kind: BeastKind, rand: () => number): Beast {
   const w1: Record<SymbiWhim, number> = { gaze: 0, groom: 0, stretch: 0, stalk: 0, sniff: 0, nuzzle: 0, yawn: 0 }, w = { ...w1 }, ACTS = Object.keys(w) as SymbiWhim[], twIn = [2.5, 4], twT = [-1, -1];
   let leanX = 0, leanY = 0, lagK = 1, lunge = 13, pinX = 0, pinY = 0, pushX = 0, pushY = 0, spring = -1, wasU = 1, pin = 0, wigPh = 0, breathPh = 0, tired = 0, tailPh = 0, tailSide = -1, sideTo = -1, duck = 0, hook = 0, swat = 0, flick = 0, flickT = -1, flickIn = 3, splay = 0, blinkLen = 0.16, over = 0, earYaw = 0, back = 0, backing = 0, eyeX = NaN, eyeY = 0, eyeVX = 0, eyeVY = 0, path = 0, bold = 1, reachUp = 0, rising = 0, galK = 0, lowK = 0.85, gapeK = 0, held = 9, joy = 0, wide = 0.6;
   // chó: độ cao cú nhảy khung trước, và bên thân gần người xem (chân sau bên đó lên gãi tai)
+  /** sức đã dồn trong lần nhấn giữ đang hay vừa rồi */ let wound = 0;
   let leapt = 0, near1 = 1, flipV = 0, curlK = 0, skip = 0, cheek = 1, tuckK = 0; const kept = [0, 0, 0, 0];
 
   const cat: Beast = {
@@ -172,11 +173,12 @@ export function createBeast(kind: BeastKind, rand: () => number): Beast {
     if (act === last && f.at < lastAt) { yaw = wrap(yaw + spun); spun = 0; } // vòng xoay bị bắt đầu lại
     lastAt = f.at;
     if (act !== last) {
-      if (last === "charge" && act !== "dizzy") { hop = 0; for (let i = 0; i < 4; i++) mote("dust", f.x, f.y + (dog ? 18 : 21) * s, (rand() - 0.5) * 90 * s, -20 * s, 0.5, (dog ? 4 : 2.4) * s); }
+      if (last === "charge" && act !== "dizzy" && wound >= LEAP_CHARGE) { hop = 0; for (let i = 0; i < 4; i++) mote("dust", f.x, f.y + (dog ? 18 : 21) * s, (rand() - 0.5) * 90 * s, -20 * s, 0.5, (dog ? 4 : 2.4) * s); }
       yaw = wrap(yaw + spun); spun = 0; // bỏ dở giữa vòng xoay: giữ nguyên hướng đang quay, không giật về
       if (act === "purr" || act === "dizzy") spun = 0;
       moteWait = 0; last = act;
     }
+    if (act === "charge") wound = f.charge;
 
     // nằm xuống từ lúc nào: nghỉ rồi ngủ tiếp thì tính liền
     lay = act === "rest" || act === "sleep" ? lay + dt : 0; const circling = dog && !f.calm && lay > 0.42 && lay < 1.5;

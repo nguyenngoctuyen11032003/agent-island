@@ -1,4 +1,5 @@
 import type { InboxDigest } from "../../core/inbox-ipc";
+import { isBareDomain } from "../../core/web-sites";
 import { Button, IconButton } from "../design";
 import { Icon } from "../icons";
 import { useTi } from "./i18n";
@@ -29,8 +30,8 @@ export function MissedCard({ digest, onSeeAll, onReadAll, onSnooze, onDismiss }:
       <ul className="inb-missed-groups">
         {groups.slice(0, SHOW_GROUPS).map((g) => (
           <li key={g.key} className={`inb-missed-g ${priorityTone(g.topPriority)}`}>
-            <span className="inb-missed-name">{g.label}</span>
-            <span className="inb-missed-src">{g.sourceLabel}</span>
+            <span className={isBareDomain(g.label) ? "inb-missed-name sens" : "inb-missed-name"}>{g.label}</span>
+            <span className={isBareDomain(g.sourceLabel) ? "inb-missed-src sens" : "inb-missed-src"}>{g.sourceLabel}</span>
             <b>{g.count}</b>
           </li>
         ))}

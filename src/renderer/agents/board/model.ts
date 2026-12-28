@@ -63,7 +63,7 @@ export function statusLine(it: BoardItem, bt: Bt): { head: string; text?: string
       if (it.asked) return { head: bt("askedLine"), ...(it.detail ? { text: it.detail } : {}) };
       return { head: it.turnMs !== undefined && it.turnMs >= 1000 ? bt("doneIn", { t: duration(it.turnMs) }) : bt("doneLine") };
     default:
-      return { head: bt("ready") };
+      return { head: bt(it.worked ? "readyAgain" : "ready") };
   }
 }
 

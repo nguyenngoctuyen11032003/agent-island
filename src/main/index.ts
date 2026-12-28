@@ -55,9 +55,9 @@ import { DEV_UI, hookJsSource, openSettings, rendererUrl } from "./app/windows";
 import { registerHotkeys } from "./app/hotkeys";
 import { applySettings, sanitize, syncBackground } from "./app/settings-apply";
 import { endDeadCodexSessions, enrich } from "./app/enrich";
-import { discoverSessions, watchCloudSessions, watchLocalSessions } from "./app/discover";
+import { discoverSessions, hasRealAgentSession, watchCloudSessions, watchLocalSessions } from "./app/discover";
 import { registerCoreIpc } from "./app/ipc-core";
-import { markAgentsAutoReady, wireAgentsAutoEnable } from "./app/agents-auto";
+import { autoEnableAgentsFromSessions, markAgentsAutoReady, wireAgentsAutoEnable } from "./app/agents-auto";
 import { registerAssistantIpc } from "./app/ipc-assistant";
 import { registerSettingsIpc } from "./app/ipc-settings";
 import { registerLauncherIpc } from "./app/ipc-launcher";
@@ -339,6 +339,7 @@ async function boot() {
   // Hook ghi spool lúc app bận: đọc ngay, không chờ lượt quét.
   const spoolWatch = watchDirs(() => [dirname(SPOOL_FILE)], () => { if (modOn("agents")) drainSpoolInto(applyEnvelope); }, { gapMs: 500, match: (f) => f === basename(SPOOL_FILE) });
   const sweep = async () => {
+    if (!modOn("agents")) autoEnableAgentsFromSessions(() => hasRealAgentSession()); // máy không chạy được hook: phiên thật vẫn tự bật tab Agent
     if (modOn("agents")) {
       cloudWatch.refresh(); localWatch.refresh(); spoolWatch.refresh();
       drainSpoolInto(applyEnvelope); // sự kiện hook bị spool lúc app bận (timeout 500 ms) được đọc lại, không chờ tới lần mở sau

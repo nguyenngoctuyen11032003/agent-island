@@ -11,6 +11,12 @@ declare global {
     hooks: { state: CodexHookState; permissions: boolean; outdated?: boolean; error?: string };
     hookFile: boolean;
     node: boolean;
+    /** Không có Node.js: hook chạy bằng PowerShell có sẵn của Windows. */
+    psHook?: boolean;
+    /** Hook đã cài đang gọi node mà không có Node.js. */
+    needsNode?: boolean;
+    /** Không có Node.js nhưng Cài/Cài lại sẽ dùng PowerShell. */
+    psAvailable?: boolean;
     approveFromIsland: boolean;
   }
   type CodexActionResult =

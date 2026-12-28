@@ -3,6 +3,9 @@ import { holdAudio } from "./audio-busy";
 import { traceMark } from "./assistant/voice-trace";
 import { prepareForSpeech } from "../core/tts-normalize-vi";
 
+/** Hạn của một câu đang đọc: phần cố định (tổng hợp + khởi động) + theo độ dài. Quá hạn = sự kiện kết thúc sẽ không tới nữa. */
+const WATCH_BASE_MS = 20_000, WATCH_CHAR_MS = 150;
+
 /**
  * Đọc to từng câu, xếp hàng; báo khi đã đọc xong hết.
  * Tiếng Việt: dùng giọng Piper offline (nếu đã cài) qua IPC, phát bằng <audio>. Còn lại: giọng của hệ điều hành.
@@ -14,6 +17,11 @@ export class Speaker {
   /** Công tắc khẩn AGENT_ISLAND_TTS_RAW=1 (main báo qua snapshot): giọng hệ điều hành cũng đọc nguyên văn. Piper do main tự xử lý. */
   static rawText = false;
   private queue = 0;
+  /** Độ dài từng câu còn trong hàng (câu đầu đang đọc), cho đồng hồ canh. */
+  private lens: number[] = [];
+  private watch: ReturnType<typeof setTimeout> | undefined;
+  /** Dọn thẻ <audio> đang phát (cả khi nó không bắn sự kiện nào). */
+  private endAudio: (() => void) | undefined;
   private idleCbs: Array<() => void> = [];
   private gen = 0;
   private chain: Promise<void> = Promise.resolve();
@@ -26,6 +34,16 @@ export class Speaker {
     else { this.release?.(); this.release = undefined; }
   }
   constructor(private lang: "vi" | "en") {}
+
+  /**
+   * speechSynthesis hay <audio> đôi khi không bao giờ báo xong (đổi thiết bị ra, máy ngủ): `speaking` kẹt mãi và mic không mở lại.
+   * Đặt lại mỗi khi câu đầu hàng đổi hoặc bắt đầu phát; quá hạn thì bỏ cả hàng, coi như đọc xong.
+   */
+  private arm() {
+    clearTimeout(this.watch);
+    this.watch = this.queue > 0 ? setTimeout(() => this.cancel(), WATCH_BASE_MS + ((this.lens[0] ?? 0) * WATCH_CHAR_MS) / Math.max(0.5, this.rate)) : undefined;
+  }
+  private enqueue(chars: number) { this.lens.push(chars); this.queue++; this.busyMark(); if (this.queue === 1) this.arm(); }
 
   private usePiper() { return this.lang === "vi" && Speaker.piperReady; }
   voice(): SpeechSynthesisVoice | undefined {
@@ -44,13 +62,12 @@ export class Speaker {
     if (!spoken) return;
     const u = new SpeechSynthesisUtterance(spoken);
     u.voice = v; u.lang = v.lang; u.rate = this.rate;
-    this.queue++;
-    this.busyMark();
+    this.enqueue(spoken.length);
     // Sự kiện của câu thuộc thế hệ đã bị cancel() đến muộn thì bỏ qua: cancel() đã đặt lại hàng đợi, trừ thêm sẽ làm hàng đợi của câu MỚI bị hụt.
     const gen = this.gen;
     const end = () => { if (gen === this.gen) this.done(); };
     // Giọng hệ điều hành không tách được luồng âm thanh: quả cầu dùng đường bao GIẢ LẬP, nảy theo ranh giới từ (xem orbAudio.ts).
-    u.onstart = () => { if (gen !== this.gen) return; traceMark("play"); orbAudio.setTtsSim(true); };
+    u.onstart = () => { if (gen !== this.gen) return; this.arm(); traceMark("play"); orbAudio.setTtsSim(true); };
     u.onboundary = () => orbAudio.boundary();
     u.onend = () => { if (gen === this.gen && this.queue <= 1) orbAudio.setTtsSim(false); end(); };
     u.onerror = () => { if (gen === this.gen && this.queue <= 1) orbAudio.setTtsSim(false); end(); };
@@ -59,8 +76,7 @@ export class Speaker {
 
   private sayPiper(text: string) {
     const g = this.gen;
-    this.queue++;
-    this.busyMark();
+    this.enqueue(text.length);
     // Tổng hợp ngay (song song với câu đang phát), phát theo đúng thứ tự.
     const wav = window.island.invoke<{ ok: boolean; wav?: Uint8Array; ms?: number }>("tts:speak", text)
       .then((r) => { traceMark("wav", r.ms !== undefined ? { synthMs: r.ms, chars: text.length } : undefined); return r; })
@@ -78,11 +94,12 @@ export class Speaker {
           // Nhả bộ giải mã và bộ đệm ngay: thẻ đã nối vào AudioContext được giữ rất lâu, mỗi câu đọc để lại gần 1 MB.
           a.onended = a.onerror = a.onpause = null;
           a.removeAttribute?.("src"); a.load?.();
-          URL.revokeObjectURL(url); if (this.audio === a) this.audio = null; res();
+          URL.revokeObjectURL(url); if (this.audio === a) this.audio = null; if (this.endAudio === fin) this.endAudio = undefined; res();
         };
+        this.endAudio = fin;
         a.onended = fin; a.onerror = fin; a.onpause = () => { if (a.currentTime < a.duration) fin(); };
         // Nối bộ phân tích phổ THẬT của tiếng đang phát cho quả cầu TRƯỚC khi phát (không nối được thì <audio> phát thẳng như cũ).
-        a.addEventListener("playing", () => traceMark("play"), { once: true });
+        a.addEventListener("playing", () => { traceMark("play"); if (g === this.gen) this.arm(); }, { once: true });
         // cancel() trong lúc đang nối bộ phân tích: pause() trên tiếng chưa phát không có tác dụng, phải chặn play() ở đây.
         void orbAudio.tapAudio(a).then(() => (g === this.gen ? a.play() : fin())).catch(fin);
       });
@@ -90,14 +107,17 @@ export class Speaker {
     });
   }
 
-  private done() { this.queue = Math.max(0, this.queue - 1); this.busyMark(); if (this.queue === 0) this.notify(); }
+  private done() { this.queue = Math.max(0, this.queue - 1); this.lens.shift(); this.arm(); this.busyMark(); if (this.queue === 0) this.notify(); }
 
   /** Ngắt ngay (người dùng chạm để nói chen / đóng chế độ giọng nói). */
   cancel() {
     this.gen++;
     this.queue = 0;
+    this.lens = [];
+    this.arm();
     this.busyMark();
     this.audio?.pause(); this.audio = null;
+    this.endAudio?.(); this.endAudio = undefined;
     this.chain = Promise.resolve();
     window.speechSynthesis?.cancel();
     orbAudio.setTtsSim(false);

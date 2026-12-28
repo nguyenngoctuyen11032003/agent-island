@@ -47,6 +47,15 @@ describe("Kiểm tra kết nối (hook thật → server giả)", () => {
     expect(mine.every((b) => b.agent === "codex")).toBe(true);
   }, 30_000);
 
+  it("hook thoát 0 mà app không thấy phiên thử: deliver lỗi 'not-received'", async () => {
+    writeFileSync(join(ai, "config.json"), JSON.stringify({ port }));
+    const r = await f.connectionTest({ endDelayMs: 60_000, received: () => false });
+    expect(r.ok).toBe(false);
+    expect(r.steps.find((s) => s.id === "deliver")).toEqual({ id: "deliver", ok: false, detail: "not-received" });
+    const seen = await f.connectionTest({ endDelayMs: 60_000, received: (id) => bodies.some((b) => b.payload.session_id === id) });
+    expect(seen.steps.find((s) => s.id === "deliver")).toEqual({ id: "deliver", ok: true });
+  }, 30_000);
+
   it("app không chạy: deliver lỗi 'spool'", async () => {
     writeFileSync(join(ai, "config.json"), JSON.stringify({ port: 9 }));
     const r = await f.connectionTest({ endDelayMs: 60_000 });

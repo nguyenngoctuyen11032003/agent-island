@@ -6,6 +6,8 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 // @ts-expect-error script .mjs không có khai báo kiểu
+import { signedByMicrosoft, VCRT_DLLS } from "../../scripts/fetch-vcrt.mjs";
+// @ts-expect-error script .mjs không có khai báo kiểu
 import { asarGroupKey, buildReport, flattenAsar, formatMB, groupSizes, parseAsarHeader, renderReport, walkDir } from "../../scripts/size-report.mjs";
 // @ts-expect-error script .mjs không có khai báo kiểu
 import { fillManifests, manifestNames, PLACEHOLDER_SHA, readTemplates, repoSubdir, sha256File, validateManifests } from "../../scripts/make-winget-manifest.mjs";
@@ -36,7 +38,9 @@ function makeAsar(files: Record<string, number>, unpacked: string[] = []): Buffe
   return Buffer.concat([buf, Buffer.alloc(offset)]);
 }
 
-function fakeUnpacked(root: string, o: { locales?: string[]; asar?: Record<string, number>; hook?: boolean } = {}) {
+function fakeUnpacked(root: string, o: { locales?: string[]; asar?: Record<string, number>; hook?: boolean; vcrt?: boolean } = {}) {
+  mkdirSync(join(root, "resources", "vcrt"), { recursive: true });
+  if (o.vcrt !== false) for (const f of VCRT_DLLS as string[]) writeFileSync(join(root, "resources", "vcrt", f), "dll");
   mkdirSync(join(root, "locales"), { recursive: true });
   mkdirSync(join(root, "resources", "hook"), { recursive: true });
   writeFileSync(join(root, "Agent Island.exe"), Buffer.alloc(5000));
@@ -196,6 +200,10 @@ describe("release-check: bản đã dựng", () => {
     expect(e).toMatch(/hook\.js/);
     expect(e).toMatch(/vượt trần/);
   });
+  it("thiếu DLL Visual C++ trong resources/vcrt → lỗi", () => {
+    const d = tmp(); fakeUnpacked(join(d, "win-unpacked"), { vcrt: false });
+    expect((checkArtifacts(d).errors as string[]).join("\n")).toMatch(/resources\/vcrt\/vcomp140\.dll/);
+  });
   it("thư mục sai thì báo rõ", () => {
     expect((checkArtifacts(tmp()).errors as string[])[0]).toMatch(/không phải thư mục win-unpacked/);
   });
@@ -210,5 +218,25 @@ describe("bản portable", () => {
     const txt = readFileSync(join(ROOT, "packaging", "portable", "files", "README-portable.txt"), "utf8");
     expect(txt).toMatch(/SmartScreen/);
     expect(txt).toMatch(/%APPDATA%/);
+  });
+});
+
+describe("DLL Visual C++ đi kèm (scripts/fetch-vcrt.mjs)", () => {
+  it("cấu hình đóng gói, lệnh build và workflow đều lấy/kèm build/vcrt; thư mục đó không commit", () => {
+    const read = (f: string) => readFileSync(join(ROOT, f), "utf8");
+    expect(read("electron-builder.yml")).toMatch(/from: build\/vcrt\r?\n\s+to: vcrt/);
+    const scripts = JSON.parse(read("package.json")).scripts as Record<string, string>;
+    for (const n of ["dist", "dist:portable"]) expect(scripts[n]).toMatch(/npm run vcrt && electron-builder/);
+    expect(read("scripts/dist-all.mjs")).toContain('"fetch-vcrt.mjs"');
+    expect(read(".github/workflows/release.yml")).toContain("node scripts/fetch-vcrt.mjs");
+    expect(read(".gitignore")).toMatch(/^\/build\/vcrt\r?$/m);
+    for (const f of VCRT_DLLS as string[]) expect(read("THIRD_PARTY_NOTICES.md")).toContain(f);
+  });
+  it("chỉ nhận chữ ký hợp lệ của Microsoft", () => {
+    const by = (cn: string, status = "Valid") => signedByMicrosoft({ status, subject: `CN=${cn}, O=Microsoft Corporation, L=Redmond, S=Washington, C=US` });
+    for (const cn of ["Microsoft Corporation", "Microsoft Windows", "Microsoft Windows Software Compatibility Publisher"]) expect(by(cn)).toBe(true);
+    expect(by("Microsoft Corporation", "HashMismatch")).toBe(false);
+    expect(by("Someone Else")).toBe(false);
+    expect(signedByMicrosoft({ status: "Valid", subject: "CN=Microsoft Windows, O=Someone Else" })).toBe(false);
   });
 });

@@ -47,6 +47,8 @@ export class SessionStore {
   pidAlive: (pid: number) => boolean = pidAlive;
   private clockOffset?: number;
   private lastSweep?: number;
+  /** Phiên mà sổ phiên của Claude Code đang báo bận (app/discover.ts thay cả tập mỗi lượt dò): không coi là im lặng. */
+  busy: ReadonlySet<string> = new Set();
   /** Lần gần nhất máy ngủ dậy (0 = chưa). */
   awakeSince = 0;
 
@@ -139,11 +141,11 @@ export class SessionStore {
   }
 
   /** Bổ sung thông tin từ adapter khác (desktop) mà không tạo sự kiện. */
-  patch(id: string, p: { source?: AgentSource; title?: string; cloudTurnAt?: number; cloudSettledAt?: number; cloudPending?: boolean }) {
+  patch(id: string, p: { source?: AgentSource; title?: string; taskTitle?: string; transcriptPath?: string; cloudTurnAt?: number; cloudSettledAt?: number; cloudPending?: boolean }) {
     const s = this.sessions.get(id);
     if (!s) return;
     const before = new Map(this.sessions);
-    this.sessions.set(id, { ...s, ...(p.source ? { source: p.source } : {}), ...(p.title ? { title: p.title } : {}), ...(p.cloudTurnAt ? { cloudTurnAt: p.cloudTurnAt } : {}), ...(p.cloudSettledAt ? { cloudSettledAt: p.cloudSettledAt } : {}), ...(p.cloudPending !== undefined ? { cloudPending: p.cloudPending } : {}) });
+    this.sessions.set(id, { ...s, ...(p.source ? { source: p.source } : {}), ...(p.title ? { title: p.title } : {}), ...(p.taskTitle ? { taskTitle: p.taskTitle } : {}), ...(p.transcriptPath ? { transcriptPath: p.transcriptPath } : {}), ...(p.cloudTurnAt ? { cloudTurnAt: p.cloudTurnAt } : {}), ...(p.cloudSettledAt ? { cloudSettledAt: p.cloudSettledAt } : {}), ...(p.cloudPending !== undefined ? { cloudPending: p.cloudPending } : {}) });
     this.changed(before);
   }
 
@@ -213,7 +215,7 @@ export class SessionStore {
         if (mtime !== undefined && (s.state === "running" || s.state === "stale") && now - mtime > this.staleMs / 2) mtime = newestTranscriptMtime(s.transcriptPath, mtime);
       }
       // Phiên từ xa (WSL/SSH/container) mang PID của máy khác: không kiểm PID cục bộ.
-      const n = tick(s, { now, staleMs: this.staleMs, pidAlive: s.pid && !s.envLabel && !s.pidSuspect ? this.pidAlive(s.pid) : undefined, transcriptMtime: mtime, ...(this.awakeSince ? { awakeSince: this.awakeSince } : {}) });
+      const n = tick(s, { now, staleMs: this.staleMs, pidAlive: s.pid && !s.envLabel && !s.pidSuspect ? this.pidAlive(s.pid) : undefined, transcriptMtime: mtime, busy: this.busy.has(id), ...(this.awakeSince ? { awakeSince: this.awakeSince } : {}) });
       if (n !== s) { this.sessions.set(id, n); any = true; }
     }
     if (this.prune(now)) any = true;

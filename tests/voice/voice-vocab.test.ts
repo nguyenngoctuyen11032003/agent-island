@@ -15,9 +15,11 @@ const PS = { name: "Windows PowerShell", path: "C:\\Menu\\Windows PowerShell.lnk
 const usage = (items: Array<[string, number]>) => writeFileSync(join(env.dir, "launcher-usage.json"), JSON.stringify({ v: 1, items: Object.fromEntries(items.map(([p, n]) => [`app:${p.toLowerCase()}`, [n, Date.now()]])) }));
 
 async function load() {
+  // Lịch sử được đọc nền: đợi đúng lượt đọc đó xong (ngủ một quãng cố định thì máy bận là hụt).
+  const reads = vi.spyOn((await import("../../src/core/lnc-frecency")).Frecency.prototype, "load");
   const m = await import("../../src/main/app/voice-apps");
   m.usedAppVocab();
-  await new Promise((r) => setTimeout(r, 40));
+  await Promise.all(reads.mock.results.map((r) => r.value));
   return m;
 }
 

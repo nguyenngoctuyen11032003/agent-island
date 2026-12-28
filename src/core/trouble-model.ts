@@ -97,7 +97,7 @@ export const CODE_LEVELS: Readonly<Record<TroubleId, Readonly<Record<string, Lev
     accessError: "warn", accessPending: "info", mirrorOff: "info", sourceBad: "warn", privacyBody: "info",
   },
   hooks: {
-    moduleError: "bad", agentsOff: "warn", serverDown: "bad", serverOk: "ok", nodeMissing: "bad", agentError: "warn", hookOutdated: "warn", hookOk: "ok",
+    moduleError: "bad", agentsOff: "warn", serverDown: "bad", serverOk: "ok", nodeMissing: "bad", nodeFallback: "info", agentError: "warn", hookOutdated: "warn", hookOk: "ok",
     agentNotFound: "info", hookMissing: "warn", spool: "warn", noEvents: "info", lastEvent: "ok",
   },
   display: {

@@ -7,6 +7,7 @@ import { pipeline } from "node:stream/promises";
 import { createWriteStream } from "node:fs";
 import { DATA_DIR } from "../paths";
 import { sha256File } from "./voice";
+import { seedVcrt } from "./vcrt";
 import { downloadName, type Lang } from "../../core/labels";
 import { prepareForSpeech, ttsRawFromEnv } from "../../core/tts-normalize-vi";
 
@@ -55,7 +56,7 @@ async function download(url: string, dest: string, onProgress: (pct: number) => 
   await pipeline(src, createWriteStream(dest));
 }
 
-export function createTts(emit: (ev: unknown) => void) {
+export function createTts(emit: (ev: unknown) => void, deps: { vcrtDir?: string } = {}) {
   let installing = false;
   let progress: TtsStatus["progress"];
   let lastError: string | undefined;
@@ -111,6 +112,7 @@ export function createTts(emit: (ev: unknown) => void) {
     if (proc && proc.exitCode === null && !proc.stdin.destroyed) return proc;
     const exe = exePath();
     if (!exe || !hasModel()) throw new Error("Chưa cài giọng đọc tiếng Việt. Vào Cài đặt › Trợ lý & Agent › Giọng nói để tải.");
+    seedVcrt(deps.vcrtDir, BIN_DIR); // Piper cũng cần thư viện Visual C++
     rmSync(OUT_DIR, { recursive: true, force: true }); mkdirSync(OUT_DIR, { recursive: true });
     const p = spawn(exe, ["-m", MODEL, "--output_dir", OUT_DIR, "--sentence_silence", "0.15", "-q"], { cwd: BIN_DIR, windowsHide: true });
     p.stdout.setEncoding("utf8");

@@ -3,7 +3,7 @@ import { spawnLoose, writeScript } from "../modules/ps";
 import { INPUT_SCRIPT } from "./input-script";
 
 /** Giữ tiến trình nghe chuột / đổi con trỏ sống, tự chạy lại khi chết ngoài ý muốn. Nội dung script: input-script.ts. */
-export type SymbiSignal = { kind: "button"; button: SymbiButton; down: boolean } | { kind: "wheel"; notches: number } | { kind: "shape"; shape: SymbiShape } | { kind: "volume" } | { kind: "cursors"; on: boolean } | { kind: "above"; on: boolean };
+export type SymbiSignal = { kind: "button"; button: SymbiButton; down: boolean } | { kind: "wheel"; notches: number; /** lăn ngang */ side?: boolean } | { kind: "moved" } | { kind: "shape"; shape: SymbiShape } | { kind: "volume" } | { kind: "cursors"; on: boolean } | { kind: "above"; on: boolean };
 
 const BUTTON: Record<string, SymbiButton> = { L: "left", R: "right", M: "middle" };
 const SHAPE: Record<string, SymbiShape> = { a: "arrow", t: "text", w: "wait", h: "hidden" };
@@ -12,8 +12,9 @@ export function parseSignal(line: string): SymbiSignal | null {
   const s = line.trim();
   let m = /^([LRM])([01])$/.exec(s);
   if (m) return { kind: "button", button: BUTTON[m[1]!]!, down: m[2] === "1" };
-  m = /^W (-?\d{1,5})$/.exec(s);
-  if (m) return { kind: "wheel", notches: Math.max(-10, Math.min(10, Number(m[1]) / 120)) };
+  m = /^([WH]) (-?\d{1,5})$/.exec(s);
+  if (m) return { kind: "wheel", notches: Math.max(-10, Math.min(10, Number(m[2]) / 120)), ...(m[1] === "H" ? { side: true } : {}) };
+  if (s === "P") return { kind: "moved" };
   m = /^C ([atwh])$/.exec(s);
   if (m) return { kind: "shape", shape: SHAPE[m[1]!]! };
   if (s === "V") return { kind: "volume" };

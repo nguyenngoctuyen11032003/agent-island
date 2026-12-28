@@ -1,5 +1,6 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import { isPsCommand, powershellCommand } from "./ps-hook";
 
 /**
  * Hook của Agent Island trong hooks.json của Codex ($CODEX_HOME/hooks.json, mặc định ~/.codex/hooks.json).
@@ -20,6 +21,8 @@ export class CodexHooksError extends Error {}
 
 export type CodexHookState = "missing" | "unreadable" | "off" | "partial" | "on";
 export interface CodexHooksStatus {
+  /** Hook đã cài chạy bằng hook.ps1 (không cần Node.js). */
+  powershell?: boolean;
   /** missing = chưa có thư mục Codex; unreadable = hooks.json hỏng; partial = thiếu vài sự kiện; on = đủ. */
   state: CodexHookState;
   permissions: boolean;
@@ -28,16 +31,24 @@ export interface CodexHooksStatus {
   error?: string;
 }
 
-/** Lệnh Codex chạy. Windows: Codex chạy hook qua PowerShell, PowerShell không tự chuyển stdin cho tiến trình con → đọc hết stdin (UTF-8) rồi pipe. */
+/**
+ * Lệnh Codex chạy. Windows: Codex chạy hook qua PowerShell, PowerShell không tự chuyển stdin cho tiến trình con → đọc hết stdin (UTF-8) rồi pipe.
+ * `hookJs` kết thúc bằng .ps1 (máy không có Node.js, chỉ Windows) → pipe vào hook.ps1 thay cho node.
+ */
 export function codexHookCommand(hookJs: string, platform: NodeJS.Platform = process.platform): string {
   const p = hookJs.replace(/"/g, "");
   if (platform !== "win32") return `node "${p}" --source codex`;
-  return `[Console]::InputEncoding = [Text.UTF8Encoding]::new($false); $d = [Console]::In.ReadToEnd(); $OutputEncoding = [Text.UTF8Encoding]::new($false); $d | & node "${p}" --source codex`;
+  const run = /\.ps1$/i.test(p) ? powershellCommand(p) : `node "${p}"`;
+  return `[Console]::InputEncoding = [Text.UTF8Encoding]::new($false); $d = [Console]::In.ReadToEnd(); $OutputEncoding = [Text.UTF8Encoding]::new($false); $d | & ${run} --source codex`;
 }
 
 export const isOurCodexEntry = (h: HookEntry): boolean => typeof h?.command === "string" && h.command.toLowerCase().includes(MARK);
 
-const timeoutOf = (ev: string) => (ev === "SessionEnd" ? 3 : ev === CODEX_PERMISSION_EVENT ? 600 : 10);
+/**
+ * Hạn (giây) của từng hook. Hook PowerShell khởi động HAI tiến trình (PowerShell của Codex rồi powershell.exe chạy hook.ps1): vài giây khi máy tải
+ * nhẹ, hơn 10 giây khi CPU đầy (đang build, diệt virus quét). Hạn ngắn như hook Node thì Codex giết hook trước khi kịp gửi hay ghi spool.
+ */
+const timeoutOf = (ev: string, ps: boolean) => (ev === CODEX_PERMISSION_EVENT ? 600 : ev === "SessionEnd" ? (ps ? 15 : 3) : ps ? 30 : 10);
 
 /** Kiểm cấu trúc trước khi đụng vào: cấu trúc lạ thì báo lỗi, không đoán/sửa. */
 function checkShape(data: CodexHooksFile): Record<string, HookGroup[]> {
@@ -75,22 +86,24 @@ export function addCodexHooks(data: CodexHooksFile, command: string, opts: { per
   const hooks: Record<string, HookGroup[]> = { ...(cleaned.hooks ?? {}) };
   for (const ev of CODEX_EVENTS) {
     if (ev === CODEX_PERMISSION_EVENT && !opts.permissions) continue;
-    hooks[ev] = [...(hooks[ev] ?? []), { hooks: [{ type: "command", command, timeout: timeoutOf(ev) }] }];
+    hooks[ev] = [...(hooks[ev] ?? []), { hooks: [{ type: "command", command, timeout: timeoutOf(ev, isPsCommand(command)) }] }];
   }
   return { ...cleaned, hooks };
 }
 
 /** Thuần: trạng thái cài từ nội dung file. */
-export function statusOf(data: CodexHooksFile, expectedCommand?: string): Omit<CodexHooksStatus, "error"> {
+export function statusOf(data: CodexHooksFile, expectedCommand?: string | readonly string[]): Omit<CodexHooksStatus, "error"> {
   const hooks = checkShape(data);
   const ours = (ev: string) => (hooks[ev] ?? []).flatMap((g) => (Array.isArray(g?.hooks) ? g.hooks.filter(isOurCodexEntry) : []));
   const base = CODEX_EVENTS.filter((e) => e !== CODEX_PERMISSION_EVENT);
   const have = base.filter((e) => ours(e).length > 0).length;
   const permissions = ours(CODEX_PERMISSION_EVENT).length > 0;
   const all = CODEX_EVENTS.flatMap((e) => ours(e));
-  const outdated = expectedCommand !== undefined && all.some((h) => h.command !== expectedCommand);
+  const expected = typeof expectedCommand === "string" ? [expectedCommand] : expectedCommand;
+  const outdated = expected !== undefined && all.some((h) => !expected.includes(h.command!));
+  const powershell = all.length > 0 && all.every((h) => isPsCommand(h.command!));
   const state: CodexHookState = have === 0 && !permissions ? "off" : have === base.length ? "on" : "partial";
-  return { state, permissions, ...(outdated ? { outdated: true } : {}) };
+  return { state, permissions, ...(outdated ? { outdated: true } : {}), ...(powershell ? { powershell: true } : {}) };
 }
 
 export function readCodexHooks(file: string): { data: CodexHooksFile; raw: string | null } {
@@ -104,7 +117,7 @@ export function readCodexHooks(file: string): { data: CodexHooksFile; raw: strin
   return { data: data as CodexHooksFile, raw };
 }
 
-export function codexHooksStatus(file: string, codexDir: string, expectedCommand?: string): CodexHooksStatus {
+export function codexHooksStatus(file: string, codexDir: string, expectedCommand?: string | readonly string[]): CodexHooksStatus {
   if (!existsSync(codexDir) || !statSync(codexDir).isDirectory()) return { state: "missing", permissions: false };
   try { return statusOf(readCodexHooks(file).data, expectedCommand); }
   catch (e) { return { state: "unreadable", permissions: false, error: (e as Error).message }; }

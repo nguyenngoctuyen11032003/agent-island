@@ -41,6 +41,8 @@ export type SymbiWhim = (typeof SYMBI_WHIMS)[number];
 export const WHIM_SEC: Record<SymbiWhim, number> = { gaze: 2.4, groom: 3, stretch: 2.2, stalk: 2.1, sniff: 1.9, nuzzle: 2.6, yawn: 1.7 };
 /** rình tới mốc này thì vồ */
 export const POUNCE_AT = 0.66;
+/** nhấn giữ dồn được chừng này sức (`charge`) thì buông tay mới bật nhảy: bấm chậm tay không làm nó nhảy */
+export const LEAP_CHARGE = 0.1;
 export type SymbiButton = "left" | "right" | "middle";
 export type SymbiShape = "arrow" | "text" | "wait" | "hidden";
 /** các tương tác bấm thử được trong Cài đặt */

@@ -1,4 +1,4 @@
-// Thú cưng làm con trỏ: chuột đi tới đâu thân bị kéo sát theo tới đó, trừ lúc choáng, ngủ, né menu.
+// Thú cưng làm con trỏ: chuột đi tới đâu thân bị kéo sát theo tới đó, trừ lúc ngủ, được vuốt, né menu.
 import { describe, expect, it } from "vitest";
 import { createSymbiBrain, TETHER, type BrainOptions, type SymbiBrain } from "../../src/core/symbi/brain";
 import { createBeast } from "../../src/core/symbi/beast";
@@ -32,9 +32,10 @@ describe.each(SYMBI_KINDS)("thú cưng làm con trỏ: %s", (kind) => {
     const end = (hz: number) => { const b = make(kind); ride(b, 1, (t) => [900 + Math.sin(t * 5) * 300, 500 + Math.sin(t * 9) * 120], undefined, hz); return b.frame; }, a = end(60);
     for (const hz of [30, 144]) { const c = end(hz); expect(Math.hypot(c.x - a.x, c.y - a.y)).toBeLessThan(6); }
   });
-  it("lắc mạnh: choáng nằm lại, con trỏ đi chỗ khác; hết choáng thì chạy về, không quá 0,7 giây", () => {
-    const b = make(kind); b.demo("dizzy"); still(b, 0.2); const x = b.frame.x; ride(b, 1, (t) => [900 + 500 * t, 500]); expect(b.frame.act).toBe("dizzy"); expect(Math.abs(b.frame.x - x)).toBeLessThan(5);
-    for (let i = 0; i < 300 && b.frame.act === "dizzy"; i++) b.step(1 / 60); let most = 0, px = b.frame.x; still(b, 0.7, () => { most = Math.max(most, Math.abs(b.frame.x - px)); px = b.frame.x; }); expect(gap(b)).toBeLessThan(reach + 8); expect(most).toBeLessThan(60);
+  // trước đây choáng thì nằm lại chỗ cũ 3,4 giây trong khi con trỏ đi mất: chủ dự án muốn thao tác nào cũng đáp ngay, mà con vật này đang là con trỏ
+  it("lắc mạnh: vẫn choáng mà vẫn theo con trỏ; hết choáng không giật", () => {
+    const b = make(kind); b.demo("dizzy"); still(b, 0.2); let far = 0; ride(b, 1, (t) => [900 + 500 * t, 500], () => { far = Math.max(far, gap(b)); }); expect(b.frame.act).toBe("dizzy"); expect(far).toBeLessThan(reach + TETHER.stretch + 3);
+    let most = 0, px = b.frame.x; for (let i = 0; i < 300 && b.frame.act === "dizzy"; i++) b.step(1 / 60); still(b, 0.7, () => { most = Math.max(most, Math.abs(b.frame.x - px)); px = b.frame.x; }); expect(gap(b)).toBeLessThan(reach + 8); expect(most).toBeLessThan(60);
   });
   it("đang ngủ mà chuột đi: 0,7 giây sau đã ở cạnh con trỏ", () => { const b = make(kind, { sleepSec: 10 }); still(b, 14); expect(b.frame.act).toBe("sleep"); ride(b, 0.7, (t) => [900 + 400 * Math.min(1, t * 3), 500]); expect(gap(b)).toBeLessThan(reach + 30); });
   it("con trỏ nhảy sang chỗ xa: chạy tới, không hiện ra ở đó", () => { const b = make(kind); b.pointer(1700, 800, 9000); let px = b.frame.x, most = 0; still(b, 0.6, () => { most = Math.max(most, Math.abs(b.frame.x - px)); px = b.frame.x; }); expect(most).toBeLessThan(75); expect(gap(b)).toBeLessThan(reach + 8); });

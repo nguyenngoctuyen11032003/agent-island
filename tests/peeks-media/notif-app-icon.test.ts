@@ -18,11 +18,15 @@ vi.mock("../../src/main/modules/ps", () => ({
   },
 }));
 
+/** Không đọc cơ sở dữ liệu thông báo thật của máy chạy test. */
+const reads: number[] = [];
+vi.mock("../../src/main/win-sender-db", () => ({ winSenderDb: { read: (id: number) => { reads.push(id); return undefined; }, icon: () => undefined } }));
+
 import { bindHost, mainModule, NotificationCenter, notifList } from "../../src/main/modules/notifications";
 import type { ModuleContext, ModuleHost } from "../../src/main/modules/host";
 import { loadSettings } from "../../src/main/settings";
 
-afterEach(() => { mainModule?.stop(); procs.length = 0; runs.length = 0; });
+afterEach(() => { mainModule?.stop(); procs.length = 0; runs.length = 0; reads.length = 0; });
 
 type Summary = { icon: string; text: string; sub?: string; source?: string; iconKey?: string };
 
@@ -63,6 +67,7 @@ describe.skipIf(process.platform !== "win32")("thẻ thông báo Windows chép l
     const x = setup();
     x.toast({ app: "", aumid: "" });
     x.toast({ app: "", aumid: "", body: "" });
+    expect(reads).toEqual([1, 2]); // bản ghi được tra ở bộ đọc giả
     expect(x.latest[0]!.sub).toBe("dòng một");
     expect(x.latest[0]).not.toHaveProperty("source");
     expect(x.latest[0]).not.toHaveProperty("iconKey");

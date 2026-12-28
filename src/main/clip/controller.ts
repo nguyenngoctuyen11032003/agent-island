@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { decideClip, type ClipFormats } from "../../core/clip-decide";
+import { decideClip, isInputMethodApp, type ClipFormats } from "../../core/clip-decide";
 import { createClipStore, type ClipStore } from "../../core/clip-store";
 import type { ClipItem, ClipSettings, ClipSkipReason } from "../../core/m8-types";
 import { createClipPersist, type ClipFs } from "./persist";
@@ -70,6 +70,14 @@ export function createClipController(d: ClipControllerDeps) {
     saveTimer = settle(() => { saveTimer = undefined; flush(); }, d.saveDelayMs ?? 800);
   }
 
+  /** Nạp lịch sử đã lưu, bỏ mẩu gõ của bộ gõ mà bản cũ đã lỡ lưu (mục đã ghim là do người dùng chọn giữ); có bỏ thì ghi lại tệp. */
+  function restoreSaved(): void {
+    const saved = persist.load();
+    const kept = saved.filter((i) => i.pinned || !isInputMethodApp(i.app));
+    store.restore(kept);
+    if (kept.length < saved.length) saveSoon();
+  }
+
   /** Đọc lại cài đặt: bật/tắt, giới hạn, lưu đĩa. Gọi khi khởi động và mỗi lần cài đặt đổi. */
   function applySettings(): void {
     const s = d.settings();
@@ -89,7 +97,7 @@ export function createClipController(d: ClipControllerDeps) {
     store.setLimits({ maxItems: s.maxItems, ttlMs: s.ttlMinutes * 60_000 });
     if (s.persist) {
       if (persist.canEncrypt()) {
-        if (!wasEnabled && store.size === 0) { store.restore(persist.load()); wrote = true; } // vừa bật / vừa khởi động: nạp lại lịch sử đã lưu
+        if (!wasEnabled && store.size === 0) { restoreSaved(); wrote = true; } // vừa bật / vừa khởi động: nạp lại lịch sử đã lưu
         else if (!wasPersist) { dirty = true; flush(); } // vừa bật "lưu đĩa": ghi ngay lịch sử hiện có
         else saveSoon();
       }

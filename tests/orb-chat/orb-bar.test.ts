@@ -176,3 +176,60 @@ describe("useOrbChat: kết thúc bóng chế độ giọng cũng trả bàn ph�
     expect(keys).toEqual([false]);
   });
 });
+
+describe("bóng trò chuyện khi bộ nhận dạng không chạy được (island đang ẩn nên bóng phải tự nói)", () => {
+  const act = { live: false, assistant: "idle" as const, busy: false, failed: false, you: "", ai: "", reply: "", level: 0, proposals: [] };
+  const missing = { state: "missing" as const, code: "0xC0000135" };
+  let sent: string[] = [];
+  let push: (ev: unknown) => void = () => undefined;
+  const stub = (status: unknown) => {
+    sent = [];
+    vi.stubGlobal("window", Object.assign(new EventTarget(), { island: {
+      invoke: async (name: string) => { sent.push(name); return name === "voice:status" ? status : null; },
+      onVoice: (cb: (ev: unknown) => void) => { push = cb; return () => { push = () => undefined; }; },
+    } }));
+  };
+  const chat = (listen = true) => {
+    const d = { settings: { enabled: true, hotkey: "", listen, quickEnd: true, rate: 115 }, act: { ...act }, busyHold: false, prepare() {} };
+    return rt.mount(() => useOrbChat(d as unknown as Parameters<typeof useOrbChat>[0]));
+  };
+  const open = async (h: ReturnType<typeof chat>) => { h.out.toggle(); for (let i = 0; i < 3; i++) { await vi.advanceTimersByTimeAsync(0); h.render(); } };
+
+  it("đã biết là hỏng (bóng mở ở ô gõ): vẫn nói lý do và có nút sửa", async () => {
+    stub({ ready: false, runtime: missing });
+    const h = chat();
+    await open(h);
+    expect(h.out.mode).toBe("text");
+    expect(h.out.fix).toMatchObject({ button: "Sửa ngay" });
+    expect(h.out.fix!.text).toContain("Visual C++");
+  });
+  it("lượt đầu còn 'unknown' (mở Live), thử xong mới báo hỏng: lỗi tới qua sự kiện", async () => {
+    stub({ ready: true, runtime: { state: "unknown" } });
+    const h = chat();
+    await open(h);
+    expect(h.out.mode).toBe("live");
+    expect(h.out.fix).toBeFalsy();
+    push({ type: "voice", status: { ready: false, runtime: missing } }); h.render();
+    expect(h.out.fix).toMatchObject({ button: "Sửa ngay" });
+    push({ type: "voice", status: { ready: true, runtime: { state: "ok" } } }); h.render();
+    expect(h.out.fix).toBeFalsy();
+  });
+  it("người dùng tắt 'nghe ngay' (chỉ gõ) hoặc bóng chưa mở: không nhắc", async () => {
+    stub({ ready: false, runtime: missing });
+    const h = chat(false);
+    expect(h.out.fix).toBeFalsy();
+    await open(h);
+    expect(h.out.fix).toBeFalsy();
+  });
+  it("khung chữ hiện lỗi kèm nút bấm được; bấm thì gọi voice:repair; đang sửa thì chỉ còn tiến độ", () => {
+    stub(null);
+    const b = bubble({ fix: { text: "Thiếu Visual C++", button: "Sửa ngay", busy: null } });
+    expect(b.get("ocb-fix")!.props["data-hit"]).toBe("");
+    expect(b.get("ocb")!.props["data-shown"]).toBe("true");
+    b.click("ocb-btn");
+    expect(sent).toEqual(["voice:repair"]);
+    b.set({ fix: { text: "Thiếu Visual C++", button: "Sửa ngay", busy: "Đang cài…" } });
+    expect(b.get("ocb-btn")).toBeUndefined();
+    expect(b.get("ocb-fix-busy")).toBeDefined();
+  });
+});

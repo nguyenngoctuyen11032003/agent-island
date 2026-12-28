@@ -86,9 +86,10 @@ export function isRealAgentEvent(env: { agent?: string; payload?: unknown }): bo
   return typeof p.hook_event_name === "string" && p.hook_event_name.length > 0;
 }
 
-/** Có nên tự bật chức năng Agent vì phiên agent thật vừa tới không: chỉ khi đang tắt VÀ chưa ai quyết định (unset). `off` được tôn trọng. */
+/** Agent đang tắt VÀ chưa ai quyết định (unset): được phép tự bật. `off` được tôn trọng. */
+export const agentsUndecided = (s: { modules: Record<string, boolean | undefined>; agentsPref?: string }): boolean => s.modules.agents !== true && (s.agentsPref ?? "unset") === "unset";
+
+/** Có nên tự bật chức năng Agent vì phiên agent thật vừa tới không. */
 export function shouldAutoEnableAgents(s: { modules: Record<string, boolean | undefined>; agentsPref?: string }, env: { agent?: string; payload?: unknown }): boolean {
-  if (s.modules.agents === true) return false;
-  if ((s.agentsPref ?? "unset") !== "unset") return false;
-  return isRealAgentEvent(env);
+  return agentsUndecided(s) && isRealAgentEvent(env);
 }

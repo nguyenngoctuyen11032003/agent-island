@@ -1,9 +1,9 @@
 // Khi nào phát tiếng gì: đọc khung của não, trả về các tiếng vừa tới lúc, và lời nhắn tắt dần khi hành động gây ra tiếng đã dừng giữa chừng.
 // Giới hạn tần suất ở đây nên không bao giờ thành tràng. Chủ đang gõ chữ thì im hẳn.
 import { rollCue, VOICE_FULL_ONLY, VOICE_GAP, type Cue, type Voice } from "./voice";
-import { POUNCE_AT, type SymbiAct, type SymbiFrame, type SymbiSound, type SymbiWhim } from "./types";
+import { LEAP_CHARGE, POUNCE_AT, type SymbiAct, type SymbiFrame, type SymbiSound, type SymbiWhim } from "./types";
 
-const ENTER: Partial<Record<SymbiAct, Voice>> = { grip: "grip", roar: "call", dizzy: "daze", charge: "charge" };
+const ENTER: Partial<Record<SymbiAct, Voice>> = { grip: "grip", roar: "call", dizzy: "daze" };
 /** việc tự làm → tiếng, vang lên khi việc đi tới mốc nào (khớp lúc miệng mở, chân chạm) */
 const WHIM: Record<SymbiWhim, readonly (readonly [at: number, Voice])[]> = {
   gaze: [], groom: [[0.16, "groom"]], stretch: [[0.2, "stretch"]], stalk: [[POUNCE_AT, "pounce"]], sniff: [[0.08, "sniff"]], nuzzle: [[0.12, "nuzzle"]], yawn: [[0.16, "yawn"]],
@@ -69,6 +69,7 @@ export interface Cues {
 export function createCues(chatty = false): Cues {
   let last: SymbiAct = "idle", age = 0, whim: SymbiWhim | null = null, wu = 0, step = 0, quiet = -Infinity, calls = 0, actOn: Voice | null = null, whimOn: Voice | null = null;
   let bed: Voice | null = null, rubbed = false, rolled = 0, stroked = -Infinity, curled = CURLED;
+  /** sức đã dồn trong lần nhấn giữ đang hay vừa rồi */ let wound = 0;
   let life = 0, reply: Voice | null = null, replyAt = 0, burst = 0, burstAt = 0, ran = 0, muted = false, typed = 0, paws = false, quietNow = false, fading = false;
   const at = new Map<Voice, number>();
   /** một cú vỗ tới lúc kêu: không thành tràng, bấm liên tiếp thì các nhịp sau vỗ nhẹ tay hơn */
@@ -97,13 +98,15 @@ export function createCues(chatty = false): Cues {
       actOn = null;
       if (f.act === "sleep") curled = paws && last === "rest" ? LAIN : CURLED;
       // thôi thu mình thì phóng đi
-      if (last === "charge" && f.act !== "grip" && f.act !== "dizzy") say("leap");
+      if (last === "charge" && f.act !== "grip" && f.act !== "dizzy" && wound >= LEAP_CHARGE) say("leap");
       const v = ENTER[f.act];
       if (v && say(v)) { actOn = v; reply = null; }
       if (f.act === "purr") reply = null;
       last = f.act;
     }
-    age = f.at; if (f.act === "purr") stroked = now;
+    // tiếng dồn sức đợi tới lúc giữ thật (đủ để bật nhảy): kéo hay bấm chậm tay không kêu
+    if (f.act === "charge" && f.charge >= LEAP_CHARGE && wound < LEAP_CHARGE && say("charge")) actOn = "charge";
+    age = f.at; if (f.act === "purr") stroked = now; if (f.act === "charge") wound = f.charge;
     if (f.hits.length) {
       // Mèo, chó: bàn chân bắt đầu vỗ ở đúng khung này (loa hẹn cho khớp lúc chạm). Choáng nằm lăn ra thì không vỗ, nên cũng không có tiếng.
       if (paws && !typing && f.act !== "dizzy") out.push(...tap(now, f.act === "scroll"));

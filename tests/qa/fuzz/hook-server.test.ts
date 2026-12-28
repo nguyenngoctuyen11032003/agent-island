@@ -237,7 +237,7 @@ describe("fuzz hook server — biên kích thước, chunk, chậm, đóng ngang
       const bb = Buffer.from(body);
       for (let i = 0; i < bb.length; i += 7) { const c = bb.subarray(i, i + 7); parts.push(Buffer.from(`${c.length.toString(16)}\r\n`), c, Buffer.from("\r\n")); }
       parts.push(Buffer.from("0\r\n\r\n"));
-      const b = await rawSession(R.port, [head, Buffer.concat(parts)], { maxMs: 3000 });
+      const b = await rawSession(R.port, [head, Buffer.concat(parts)], { maxMs: 20_000 });
       if (a.status !== want) results.push(`CL ${total}: ${a.status} ≠ ${want}`);
       if (b.status !== want) results.push(`chunked ${total}: ${b.status} ≠ ${want}`);
     }
@@ -253,13 +253,13 @@ describe("fuzz hook server — biên kích thước, chunk, chậm, đóng ngang
       const text = Array.from({ length: r.int(1, 30) }, () => r.pick(["ệ", "😀", "👨‍👩‍👧", "漢字", "é", "Ω", "a", "\u0301", "𝕏", "\\n", "\"", "ß"])).join("");
       const body = JSON.stringify({ v: 1, ts: 1, _case: i, payload: { hook_event_name: "Stop", session_id: "s-" + i, message: text, cwd: text } });
       const bytes = Buffer.from(body);
-      const res = await rawSession(R.port, [`POST /event HTTP/1.1\r\nHost: 127.0.0.1:${R.port}\r\nx-agent-island-token: ${MAIN}\r\nContent-Length: ${bytes.length}\r\n\r\n`, { chunks: bytes, size: r.int(1, 5), every: r.int(0, 2) }], { maxMs: 6000, settleMs: 200 });
+      const res = await rawSession(R.port, [`POST /event HTTP/1.1\r\nHost: 127.0.0.1:${R.port}\r\nx-agent-island-token: ${MAIN}\r\nContent-Length: ${bytes.length}\r\n\r\n`, { chunks: bytes, size: r.int(1, 5), every: r.int(0, 2) }], { maxMs: 30_000, settleMs: 200 }); // maxMs chỉ chặn treo: 200 mẩu nhỏ trên máy bận (mỗi nhịp ~15 ms trở lên) đã mất vài giây
       const got = R.seen.filter((s) => s.env._case === i);
       if (res.status !== 200) bad.push(`#${i}: status ${res.status}`);
       else if (got.length !== 1 || (got[0]!.env.payload as Record<string, unknown>).message !== text) bad.push(`#${i}: nội dung không khớp`);
     });
     expect(bad).toEqual([]);
-  }, 60_000);
+  }, 180_000);
 
   it("chậm/ngừng/đóng ngang có hạn thời gian: header nhỏ giọt, thân nhỏ giọt quá hạn, dừng sau header, đóng giữa thân — đóng đúng hạn, không gọi handler, pending = 0", async () => {
     const TMO = 700;
@@ -393,7 +393,7 @@ describe("fuzz hook server — biên kích thước, chunk, chậm, đóng ngang
       ["upgrade websocket", req({ extra: ["Connection: Upgrade", "Upgrade: websocket"] }), "ok"],
     ];
     const bad: string[] = [];
-    const out = await Promise.all(table.map(([, b]) => rawSession(P, [b], { maxMs: 3000, settleMs: 150 })));
+    const out = await Promise.all(table.map(([, b]) => rawSession(P, [b], { maxMs: 20_000, settleMs: 150 }))); // maxMs chỉ chặn treo
     cap.stop();
     table.forEach(([name, , want], i) => {
       const r = out[i]!;

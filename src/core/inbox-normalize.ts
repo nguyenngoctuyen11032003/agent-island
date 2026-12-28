@@ -81,8 +81,16 @@ export function stableId(sourceId: string, key: string | { senderKey: string; te
 const AUMID_MAP: Array<[RegExp, string]> = [
   [/zalo/, "zalo"], [/teams/, "teams"], [/telegram/, "telegram"], [/slack/, "slack"], [/discord/, "discord"], [/whatsapp/, "whatsapp"],
   [/yourphone|phoneexperience|phonelink/, "phone-link"], [/outlook|olk\.exe/, "outlook"], [/messenger/, "messenger"], [/signal/, "signal"],
-  [/windowscommunicationsapps/, "mail"], [/chrome|msedge|firefox|brave|opera|vivaldi/, "browser"],
+  // "Browser" là Cốc Cốc; "microsoftedge" là Edge dạng gói; hai mã băm là Firefox cài ở chỗ mặc định.
+  [/windowscommunicationsapps/, "mail"], [/chrome|msedge|microsoftedge|firefox|brave|opera|vivaldi|^browser($|\.)|^(308046b0af4a39cb|e7cf176e110c211b)$/, "browser"],
 ];
+
+/**
+ * Toast của trang web: routeHint = AUMID trình duyệt + WEB_MARK + host, để đường đã lưu còn biết là trang nào (nhãn, icon).
+ * Gộp trùng và mọi luật theo AUMID so phần TRƯỚC dấu này.
+ */
+export const WEB_MARK = "|web=";
+export const bareRoute = (route: string): string => route.split(WEB_MARK)[0]!;
 const LABELS: Record<string, string> = {
   zalo: "Zalo", teams: "Teams", telegram: "Telegram", slack: "Slack", discord: "Discord", whatsapp: "WhatsApp", "phone-link": "Phone Link",
   outlook: "Outlook", messenger: "Messenger", signal: "Signal", mail: "Mail", browser: "Trình duyệt", gmail: "Gmail", graph: "Microsoft 365",
@@ -269,9 +277,10 @@ export function normalize(raw: RawInboxItem, opts: NormalizeOptions): NormalizeR
   if (!title.trim() && !body.trim() && !raw.senderName?.trim()) return { ok: false, code: "empty" };
 
   const hash = opts.keyedHash ?? UNKEYED_HASH;
-  const aumid = raw.routeHint?.trim() || undefined;
+  const hint = raw.routeHint?.trim() || undefined;
+  const aumid = hint ? bareRoute(hint) || undefined : undefined;
   const logicalSource = logicalSourceOf(raw);
-  const route = aumid ? `${raw.sourceId}|${aumid}` : raw.sourceId;
+  const route = hint ? `${raw.sourceId}|${hint}` : raw.sourceId;
   const limit = opts.now + FUTURE_SKEW_MS;
   const receivedAt = Math.min(raw.receivedAt, limit);
 
@@ -348,7 +357,7 @@ export type DedupeShape = Pick<NormalizedItem, "id" | "route" | "logicalSource" 
 
 /** Cùng một tin thấy qua HAI đường khác nhau? Cùng đường không bao giờ (chỉ nhận ra qua id); nhạy cảm không bao giờ. */
 export function sameMessage(a: DedupeShape, b: DedupeShape): boolean {
-  if (a.route === b.route) return false;
+  if (bareRoute(a.route) === bareRoute(b.route)) return false;
   if (a.sensitivity !== "none" || b.sensitivity !== "none") return false;
   if (a.logicalSource !== b.logicalSource) return false;
   if ((a.sender?.key ?? "") !== (b.sender?.key ?? "")) return false;

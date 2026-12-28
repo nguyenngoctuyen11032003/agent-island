@@ -28,7 +28,7 @@ Phiên Claude **đang mở** phải khởi động lại để nhận hook.
 Để duyệt quyền trên island, cài hook có `--permissions` **và** bật "Allow / Deny ngay trên island" ở **Cài đặt › Trợ lý & Agent** (mặc định tắt; khi tắt, quyền vẫn được hỏi ở terminal). Island chỉ nhận yêu cầu khi Claude thật sự hỏi: ở chế độ quyền auto/bypass, với `claude -p`, hoặc khi Claude tự cho phép một thao tác thì không có gì để duyệt.
 
 ### Hook Codex
-1. Vào **Cài đặt › Trợ lý & Agent › Codex**: trang hiện phiên bản Codex, thư mục `$CODEX_HOME` (mặc định `~/.codex`), Node.js và trạng thái hook. Bấm **Cài**. Bật "Duyệt quyền trên island" nếu muốn duyệt quyền Codex trên island.
+1. Vào **Cài đặt › Trợ lý & Agent › Codex**: trang hiện phiên bản Codex, thư mục `$CODEX_HOME` (mặc định `~/.codex`), Node.js và trạng thái hook. Bấm **Cài**. Windows không có Node.js thì hook chạy bằng PowerShell có sẵn (Claude Code cũng vậy). Bật "Duyệt quyền trên island" nếu muốn duyệt quyền Codex trên island.
 2. Mở Codex, gõ **`/hooks`** và tin cậy các hook của Agent Island. Việc này chỉ cần làm một lần; Codex không chạy hook chưa được tin cậy.
 3. Bấm **Kiểm tra kết nối** để chạy hook thật với chuỗi sự kiện giả. Bốn bước kiểm phải ✓, và một phiên "codex-test" hiện trên island.
 
@@ -154,7 +154,7 @@ Mọi dữ liệu nằm trong `~/.agent-island/`:
 | `calendars.json` | Link lịch, đã mã hoá |
 | `lyrics/` | Cache lời bài hát |
 | `logs/` | Log xoay vòng, đã che bí mật |
-| `hook.js`, `codex-hook.js` | Bản chép của hook |
+| `hook.js`, `codex-hook.js`, `hook.ps1` | Bản chép của hook (`hook.ps1` dùng khi máy không có Node.js) |
 
 Phiên và hội thoại chỉ mở được khi đăng nhập đúng tài khoản Windows này. Nếu chuyển sang tài khoản/máy khác (hoặc mất `vault.key`), app **không xoá gì**: tệp không đọc được được giữ lại với tên `*.unreadable-<số>` cạnh tệp gốc, app khởi động trống. Mỗi lần mở, app tự thử mở lại các tệp đó; khoá nào mở được thì hội thoại và trí nhớ được gộp vào dữ liệu hiện tại (không ghi đè hội thoại mới hơn) và tệp đổi tên thành `*.recovered-<số>`. Nếu bạn còn bản sao lưu của `%APPDATA%\Agent Island\Local State` từ lúc đó, chép nó vào `~/.agent-island/key-rescue/` rồi mở lại app. Tệp `.bak` chữ thường của bản cũ chỉ còn tồn tại tới lần ghi sao lưu kế tiếp. **Xuất dữ liệu** (Cài đặt › Riêng tư) cho ra bản chữ thường đọc được để mang sang máy khác: hãy giữ thư mục đó ở nơi an toàn.
 

@@ -7,7 +7,7 @@
 ;   1. Xóa mục khởi động cùng Windows (HKCU\...\Run và StartupApproved\Run, tên giá trị = AppUserModelId = appId).
 ;   2. HỎI gỡ hook khỏi Claude Code / Codex (mặc định KHÔNG). Gỡ im lặng (/S): giữ, trừ khi truyền --remove-hooks.
 ;   3. HỎI xóa dữ liệu ~/.agent-island và %APPDATA%\Agent Island (mặc định GIỮ). Gỡ im lặng: giữ, trừ khi truyền --delete-app-data.
-;   4. Chọn xóa dữ liệu mà giữ hook → để lại "bia mộ" ~/.agent-island/hook.js (thoát 0, không in gì) để agent không báo lỗi mỗi sự kiện.
+;   4. Chọn xóa dữ liệu mà giữ hook → để lại "bia mộ" ~/.agent-island/hook.js, codex-hook.js và hook.ps1 (thoát 0, không in gì) để agent không báo lỗi mỗi sự kiện.
 ; Tiến trình của app được trình gỡ của electron-builder đóng TRƯỚC macro này (CHECK_APP_RUNNING); các helper PowerShell tự thoát khi stdin đóng.
 
 ; Cài / cập nhật (sau khi chép tệp): nén tại chỗ bằng nén sẵn có của Windows (compact /EXE, Windows 10+): tệp giữ nguyên nội dung, chữ ký và mã băm,
@@ -67,6 +67,22 @@
           FileWrite $0 "// Agent Island da duoc go cai dat. Hook nay khong lam gi (thoat 0, khong in gi).$\r$\n"
           FileWrite $0 "process.exit(0);$\r$\n"
           FileClose $0
+        ${EndIf}
+        ; Codex trỏ tới codex-hook.js: cùng nội dung bia mộ.
+        ClearErrors
+        FileOpen $2 "$PROFILE\.agent-island\codex-hook.js" w
+        ${IfNot} ${Errors}
+          FileWrite $2 "// Agent Island da duoc go cai dat. Hook nay khong lam gi (thoat 0, khong in gi).$\r$\n"
+          FileWrite $2 "process.exit(0);$\r$\n"
+          FileClose $2
+        ${EndIf}
+        ; Bia mộ hook.ps1 cho máy không có Node.js (khớp TOMBSTONE_HOOK_PS1).
+        ClearErrors
+        FileOpen $1 "$PROFILE\.agent-island\hook.ps1" w
+        ${IfNot} ${Errors}
+          FileWrite $1 "# Agent Island da duoc go cai dat. Hook nay khong lam gi (thoat 0, khong in gi).$\r$\n"
+          FileWrite $1 "exit 0$\r$\n"
+          FileClose $1
         ${EndIf}
       ${EndIf}
     ${EndIf}

@@ -11,9 +11,10 @@ export type HookAgent = "claude" | "codex";
 /**
  *  path: lệnh trỏ tới hook.js ở đường dẫn khác đường dẫn hiện tại · command: cùng đường dẫn nhưng dạng lệnh khác (phiên bản mới đổi cách gọi)
  *  background: hook quanh công cụ còn chạy đồng bộ (thiếu `async`, bản cũ), làm chậm mỗi lượt gọi công cụ
- *  events: thiếu sự kiện mà bản này cần · script-missing: hook.js đang được trỏ tới không còn tồn tại · status-line: status line (Claude) cũ.
+ *  events: thiếu sự kiện mà bản này cần · script-missing: hook.js đang được trỏ tới không còn tồn tại · status-line: status line (Claude) cũ
+ *  node-missing: hook gọi `node` mà máy không có Node.js, và có thể chuyển sang hook.ps1.
  */
-export type DriftReason = "path" | "command" | "events" | "background" | "script-missing" | "status-line";
+export type DriftReason = "path" | "command" | "events" | "background" | "script-missing" | "status-line" | "node-missing";
 
 export interface DriftInput {
   agent: HookAgent;
@@ -35,6 +36,10 @@ export interface DriftInput {
   scriptExists(path: string): boolean;
   /** Chỉ Claude Code: lệnh status line mong đợi. */
   expectedStatusCommand?: string;
+  /** Chỉ Windows: dạng hook.ps1 (không cần Node.js) cũng là lệnh đúng. */
+  powershell?: { command: string; path: string };
+  /** Máy không có Node.js? Chỉ được hỏi khi có lệnh `node` của Agent Island và có đường `powershell`. */
+  nodeMissing?(): boolean;
 }
 
 export interface HookDrift {
@@ -60,8 +65,13 @@ export function fnv1a(s: string): string {
   return h.toString(16).padStart(8, "0");
 }
 
-/** Đường dẫn script trong một lệnh hook: `node "<đường dẫn>"` (cả dạng bọc PowerShell của Codex) hoặc `node <đường dẫn>`. */
+/** Đường dẫn hook.ps1 trong lệnh `powershell.exe … -File "<đường dẫn>.ps1"`. */
+const psScript = (command: string): string | null => /-File\s+"([^"]+\.ps1)"/i.exec(command)?.[1] ?? null;
+
+/** Đường dẫn script trong một lệnh hook: `node "<đường dẫn>"` (cả dạng bọc PowerShell của Codex), `node <đường dẫn>` hoặc `-File "….ps1"`. */
 export function extractScriptPath(command: string): string | null {
+  const ps = psScript(command);
+  if (ps) return ps;
   const q = /\bnode(?:\.exe)?\s+"([^"]+)"/i.exec(command);
   if (q) return q[1]!;
   const u = /\bnode(?:\.exe)?\s+([^\s"]+\.js)\b/i.exec(command);
@@ -99,11 +109,16 @@ export function analyzeHooks(i: DriftInput): HookDrift {
   const withPermission = found.some((f) => f.event === i.permissionEvent);
   const reasons = new Set<DriftReason>();
   const paths: string[] = [];
+  let noNode: boolean | undefined;
+  /** Lệnh này gọi `node` trên máy không có Node.js (và chuyển sang hook.ps1 được). */
+  const needsNode = (command: string, script: string | null): boolean => !!i.powershell && !!script && !psScript(command) && (noNode ??= i.nodeMissing?.() ?? false);
   for (const f of found) {
     const p = extractScriptPath(f.command);
     if (p && !paths.some((x) => samePath(x, p))) paths.push(p);
-    if (p && !samePath(p, i.expectedPath)) reasons.add("path");
-    else if (f.command !== i.expectedCommand) reasons.add("command");
+    const viaPs = i.powershell && psScript(f.command) !== null ? i.powershell : undefined;
+    if (needsNode(f.command, p)) reasons.add("node-missing");
+    else if (p && !samePath(p, viaPs?.path ?? i.expectedPath)) reasons.add("path");
+    else if (f.command !== (viaPs?.command ?? i.expectedCommand)) reasons.add("command");
   }
   const need = [...i.events, ...(withPermission ? [i.permissionEvent] : [])];
   const have = new Set(found.map((f) => f.event));
@@ -111,10 +126,13 @@ export function analyzeHooks(i: DriftInput): HookDrift {
   if (found.some((f) => i.asyncEvents?.has(f.event) && !f.async)) reasons.add("background");
   if (paths.some((p) => !i.scriptExists(p))) reasons.add("script-missing");
   // Phần nối status line gốc của người dùng (` --chain <base64url>`) không phải là "lệch": chỉ so phần lệnh của Agent Island.
-  if (oursStatus && i.expectedStatusCommand !== undefined && sl!.replace(/ --chain [A-Za-z0-9_-]+\s*$/, "") !== i.expectedStatusCommand) {
-    reasons.add("status-line");
+  if (oursStatus && i.expectedStatusCommand !== undefined) {
+    const bare = sl!.replace(/ --chain [A-Za-z0-9_-]+\s*$/, "");
     const p = extractScriptPath(sl!);
-    if (p && !paths.some((x) => samePath(x, p))) paths.push(p);
+    const stale = bare !== i.expectedStatusCommand && bare !== (i.powershell ? `${i.powershell.command} --status` : undefined);
+    if (needsNode(bare, p)) reasons.add("node-missing");
+    else if (stale) reasons.add("status-line");
+    if ((stale || noNode) && p && !paths.some((x) => samePath(x, p))) paths.push(p);
   }
   const list = [...reasons].sort();
   return {
@@ -133,6 +151,7 @@ export const REASON_TEXT: Record<DriftReason, { vi: string; en: string }> = {
   background: { vi: "hook quanh mỗi công cụ còn chạy kiểu cũ, làm chậm Claude Code", en: "the hooks around each tool still run the old way and slow Claude Code down" },
   "script-missing": { vi: "tệp hook không còn tồn tại", en: "the hook file no longer exists" },
   "status-line": { vi: "status line (giới hạn dùng) đã cũ", en: "the status line (usage limits) is outdated" },
+  "node-missing": { vi: "máy không có Node.js nên hook hiện không chạy được; cập nhật sẽ chuyển sang PowerShell có sẵn của Windows", en: "this computer has no Node.js, so the hook cannot run; updating switches it to the PowerShell built into Windows" },
 };
 
 export type RepairChoice = "update" | "later" | "never";

@@ -98,6 +98,47 @@ describe("aumid-icons", () => {
   });
 });
 
+describe("aumid-icons: mục '!App' ẩn của Edge và trang web", () => {
+  const HIDDEN = "Microsoft.MicrosoftEdge.Stable_8wekyb3d8bbwe!App";
+
+  it("'!App' của Edge tra icon bằng MSEdge; ảnh trang trắng tiến trình đọc tra sẵn bị bỏ", async () => {
+    const x = setup();
+    x.icons.prime(HIDDEN, { name: "Microsoft Edge", png: PNG });
+    const k = x.icons.register(HIDDEN)!;
+    expect(k).toBe(iconKeyOf("MSEdge"));
+    await x.icons.get(k);
+    expect(x.run).toHaveBeenCalledWith(["MSEdge"]);
+  });
+
+  it("trang web: ô hình tự vẽ, hoặc icon Edge đã lưu (khóa khác để giao diện tải lại); không chạy PowerShell", async () => {
+    const x = setup();
+    const tile = x.icons.site("www.facebook.com");
+    expect((await x.icons.get(tile)).url).toMatch(/^data:image\/svg\+xml;base64,/);
+    expect((await x.icons.get(tile)).name).toBe("Facebook");
+    const png = x.icons.site("www.facebook.com", `data:image/png;base64,${PNG}`);
+    expect(png).not.toBe(tile);
+    expect((await x.icons.get(png)).url).toBe(`data:image/png;base64,${PNG}`);
+    // Lần sau không đưa ảnh (vd vẽ lại danh sách hộp thư): vẫn dùng ảnh đã biết.
+    expect(x.icons.site("www.facebook.com")).toBe(png);
+    expect(x.run).not.toHaveBeenCalled();
+  });
+});
+
+describe("aumid-icons: icon trang đến muộn", () => {
+  it("ảnh thật mới của một trang báo người nghe (hộp thư vẽ lại); vẽ lại không kèm ảnh thì không", () => {
+    const x = setup();
+    const heard = vi.fn();
+    x.icons.onNames(heard);
+    x.icons.site("www.facebook.com");
+    expect(heard).not.toHaveBeenCalled();
+    x.icons.site("www.facebook.com", `data:image/png;base64,${PNG}`);
+    expect(heard).toHaveBeenCalledTimes(1);
+    x.icons.site("www.facebook.com", `data:image/png;base64,${PNG}`);
+    x.icons.site("www.facebook.com");
+    expect(heard).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("aumid-icons: nhận sẵn từ tiến trình đọc thông báo", () => {
   it("prime trước register/get: có ảnh ngay, không chạy PowerShell; tên trên toast vẫn được ưu tiên", async () => {
     const x = setup();

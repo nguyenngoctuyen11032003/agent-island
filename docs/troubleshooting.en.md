@@ -66,7 +66,7 @@ Limit: Windows does not let one app reply or press buttons for another; clicking
 
 **Symptom:** you run Claude Code or Codex but the island sees no session.
 
-**What the check does:** reads each supported agent's hook configuration and tells you whether it is installed and up to date; runs `node --version` to be sure Node.js is on PATH (hooks are Node scripts); tries to connect to the hook server on `127.0.0.1` and the configured port; looks for events stuck in the spool file (`spool.ndjson`); tells you when the island last received an event from an agent. Agents whose command is not found on PATH are merged into one "Note" line and skipped, because you may still use them through a VS Code extension or an app.
+**What the check does:** reads each supported agent's hook configuration and tells you whether it is installed and up to date; checks whether Node.js is available (hooks are Node scripts; on Windows without Node.js, the Claude Code and Codex hooks run with PowerShell); tries to connect to the hook server on `127.0.0.1` and the configured port; looks for events stuck in the spool file (`spool.ndjson`); tells you when the island last received an event from an agent. Agents whose command is not found on PATH are merged into one "Note" line and skipped, because you may still use them through a VS Code extension or an app.
 
 | Code | Level | What the app says | How to fix |
 | --- | --- | --- | --- |
@@ -74,7 +74,8 @@ Limit: Windows does not let one app reply or press buttons for another; clicking
 | `agentsOff` | Look | The Agents module is off, so the island does not show agents. | Turn on the Agents module in Settings › Features. |
 | `serverDown` | Problem | The hook server is not listening on port {port}. | Change the port in Settings › About › Advanced and restart the app. Hooks read the port from config.json, so there is no need to reinstall them. |
 | `serverOk` | OK | The hook server is listening on port {port}. | — |
-| `nodeMissing` | Problem | Node.js was not found on PATH: hooks are Node scripts and will not run. | Install a current Node.js (nodejs.org; version 22 or newer is what is tested), reopen your terminal, then press Reinstall hook on the Assistant & agents page. |
+| `nodeMissing` | Problem | Node.js was not found on PATH: hooks are Node scripts and will not run. | Install a current Node.js (nodejs.org; version 22 or newer is what is tested), reopen your terminal, then press Reinstall hook on the Assistant & agents page. On Windows, Claude Code and Codex only need Reinstall: the hook then runs with PowerShell. |
+| `nodeFallback` | Note | No Node.js: the Claude Code and Codex hooks run with the PowerShell built into Windows. | — |
 | `agentError` | Look | Could not read {name}'s hook configuration: {error} | Open the Assistant & agents page. If the configuration file has broken JSON, fix it by hand, then press Install. |
 | `hookOutdated` | Look | {name}'s hook is out of date (the path or version changed). | Open the Assistant & agents page and press Reinstall. Agent sessions that are already open must be restarted to pick up the new hook. |
 | `hookOk` | OK | {name}'s hook is installed and up to date. | — |
@@ -88,7 +89,7 @@ Limit: Windows does not let one app reply or press buttons for another; clicking
 
 1. Open **Settings › Assistant & agents** and press **Install** (or reinstall) for the agent you use. Sessions that are already open must be restarted to pick up the hook.
 2. For Codex: after installing, open Codex, type `/hooks` and trust the Agent Island hooks (once).
-3. No Node.js: install a current Node.js (version 22 or newer is what is tested) and reopen your terminal.
+3. No Node.js: on Windows, press Reinstall for Claude Code and Codex (the hooks then run with PowerShell). Other agents need a current Node.js (version 22 or newer is what is tested); reopen your terminal afterwards.
 4. Spool is growing: hooks could not reach the app (app closed, wrong port, wrong token). Events are read again the next time the app starts; do not delete them by hand unless you are sure you do not need them.
 5. Port is taken: change the port in Settings › About › Advanced, then restart the app. Hooks read the port from `config.json`, so no reinstall is needed.
 6. For a deeper look: **Settings › About › Advanced › Health & diagnostics** has a diagnostics bundle (secrets redacted) to attach to a bug report.
@@ -173,6 +174,26 @@ The things below are outside what the app can check, so there is **no fake butto
 - **An agent's `settings.json` or `hooks.json` has broken JSON:** the installer stops and reports the error without touching the file; fix the file by hand.
 - **SmartScreen warns when installing:** the build is not code-signed yet; see [`docs/releases/PROCESS.md`](releases/PROCESS.md#kiểm-tra-bản-tải-về-dành-cho-người-dùng-cuối) (in Vietnamese).
 - **Complete removal:** see "Uninstall" in the [README](../README.en.md).
+
+## Clipboard history and Vietnamese input methods
+
+**Symptom:** the clipboard history fills with fragments such as "á" or "iể" (source `UniKeyNT.exe`), or pasting gives the fragment you just typed instead of what you copied.
+
+**Cause:** with **Luôn sử dụng clipboard cho unicode** (always use the clipboard for Unicode) turned on, UniKey types Vietnamese by putting each fragment on the real Windows clipboard and pasting it, and it does not put the old content back. Other input methods that type through the clipboard do the same.
+
+**Fix:** in the UniKey control panel, untick **Luôn sử dụng clipboard cho unicode**. This is the only way to keep what Ctrl+V pastes.
+
+Agent Island does not store text put on the clipboard by UniKey, EVKey, OpenKey, GoTiengViet or VietKey (recognised by process name), but it cannot stop an input method from overwriting the clipboard. Limits:
+
+- If the source app name cannot be read (PowerShell blocked or too slow), fragments can still be stored.
+- OpenKey with "Gửi từng phím" (send keys one by one) turned off writes to the clipboard without naming an owner, so it is not recognised. Turn that option back on.
+- Text produced by the input method's own conversion tool is not added to the history either (your original copy stays).
+
+## Live voice keeps listening and never answers
+
+**Usual cause:** the PC is missing the **Microsoft Visual C++ 2015–2022 (x64)** runtime (for example `VCOMP140.DLL`), so the downloaded whisper.cpp recognizer cannot start (exit code `0xC0000135`).
+
+**Fix:** the installer and the zip already include these libraries (`resources/vcrt`); the app copies them next to the recognizer by itself. If you still see the error (running from source without `npm run vcrt`, or antivirus removed a file), the live voice screen and **Settings › Assistant & Agent › Voice** report this with a **Fix now** button. The app downloads the installer from Microsoft's official link, checks its signature and runs it; Windows asks for permission before installing. Nothing is installed until you press the button.
 
 ## Still stuck?
 

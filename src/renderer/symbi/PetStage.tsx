@@ -71,7 +71,7 @@ export function PetStage({ settings, lang }: { settings: SymbiSettings; lang: La
     const leave = () => { engaged = false; };
     // bấm giữa không bật chế độ tự cuộn của Chromium
     const press = (e: MouseEvent) => { if (e.button === 1) e.preventDefault(); };
-    const wheel = (e: WheelEvent) => { if (!engaged || e.ctrlKey) return; e.preventDefault(); b.wheel(-e.deltaY / 100); };
+    const wheel = (e: WheelEvent) => { if (!engaged || e.ctrlKey) return; e.preventDefault(); if (e.deltaY) b.wheel(-e.deltaY / 100); else b.wheel(e.deltaX / 100, true); };
     const stop = (e: Event) => e.preventDefault();
     const io = new IntersectionObserver((es) => { seen = es.some((x) => x.isIntersecting); run(); }), ro = new ResizeObserver(fit);
     fit(); io.observe(el); ro.observe(el);

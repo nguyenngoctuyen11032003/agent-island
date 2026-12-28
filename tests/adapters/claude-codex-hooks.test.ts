@@ -68,6 +68,8 @@ describe("Codex (bọc codex-cli.ts)", () => {
     expect(() => codexHooks.install(o("codex-hook.js"))).toThrow();
     expect(readFileSync(file(), "utf8")).toBe("{ hỏng");
     write(file(), "{}");
-    expect(codexHooks.install({ ...o("codex-hook.js"), hasNode: () => false }).warning).toMatch(/Node\.js/);
+    // Windows không có Node.js thì chuyển sang hook.ps1 (không cảnh báo); nơi khác vẫn cảnh báo.
+    expect(codexHooks.install({ ...o("codex-hook.js"), hasNode: () => false }).warning).toBeUndefined();
+    expect(codexHooks.install({ ...o("codex-hook.js"), platform: "linux", hasNode: () => false }).warning).toMatch(/Node\.js/);
   });
 });

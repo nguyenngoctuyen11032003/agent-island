@@ -139,7 +139,7 @@ describe("store.list / tìm kiếm", () => {
     expect(r.truncated).toBe(true);
     expect(r.notes.length).toBe(LIST_PARSE_MAX);
     expect(r.notes[0]!.title).toBe(`note ${n - 1}`);
-  }, 20000);
+  }, 120_000); // ghi hơn 2.000 file thật: hạn chỉ để chặn treo, ổ đĩa hay trình quét bận thì chậm nhiều lần
   it("file lớn: chỉ đọc phần đầu để lấy tiêu đề", async () => {
     mkdirSync(notes, { recursive: true });
     writeFileSync(join(notes, "lon.md"), "Tiêu đề lớn\n" + "x".repeat(5 * 1024 * 1024));

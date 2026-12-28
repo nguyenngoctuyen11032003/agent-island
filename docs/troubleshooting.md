@@ -64,7 +64,7 @@ Giới hạn: Windows không cho trả lời hay bấm nút thay ứng dụng kh
 
 **Triệu chứng:** chạy Claude Code hoặc Codex mà island không thấy phiên nào.
 
-**Nút kiểm tra làm gì:** đọc cấu hình hook của từng agent đang hỗ trợ và cho biết đã cài chưa, có đúng phiên bản chưa; chạy `node --version` để chắc Node.js có trên PATH (hook là script Node); thử nối vào máy chủ nhận hook ở `127.0.0.1` và cổng đang cấu hình; xem tệp spool (`spool.ndjson`) có sự kiện kẹt không; cho biết lần cuối island nhận sự kiện từ agent. Agent nào chưa thấy lệnh trên PATH thì được gộp thành một dòng "Lưu ý" và bỏ qua, vì bạn vẫn có thể dùng agent đó qua tiện ích VS Code hoặc ứng dụng.
+**Nút kiểm tra làm gì:** đọc cấu hình hook của từng agent đang hỗ trợ và cho biết đã cài chưa, có đúng phiên bản chưa; dò xem có Node.js không (hook là script Node; Windows không có Node.js thì hook của Claude Code và Codex chạy bằng PowerShell); thử nối vào máy chủ nhận hook ở `127.0.0.1` và cổng đang cấu hình; xem tệp spool (`spool.ndjson`) có sự kiện kẹt không; cho biết lần cuối island nhận sự kiện từ agent. Agent nào chưa thấy lệnh trên PATH thì được gộp thành một dòng "Lưu ý" và bỏ qua, vì bạn vẫn có thể dùng agent đó qua tiện ích VS Code hoặc ứng dụng.
 
 | Mã | Mức | App báo | Cách sửa |
 | --- | --- | --- | --- |
@@ -72,7 +72,8 @@ Giới hạn: Windows không cho trả lời hay bấm nút thay ứng dụng kh
 | `agentsOff` | Cần xem | Module Agent đang tắt nên island không hiển thị các agent. | Bật module Agent ở Cài đặt › Tính năng. |
 | `serverDown` | Có vấn đề | Máy chủ nhận sự kiện hook không nghe ở cổng {port}. | Đổi cổng ở Cài đặt › Giới thiệu › Nâng cao rồi khởi động lại app. Hook đọc cổng từ config.json nên không cần cài lại. |
 | `serverOk` | Ổn | Máy chủ nhận hook đang nghe ở cổng {port}. | — |
-| `nodeMissing` | Có vấn đề | Không tìm thấy Node.js trên PATH: hook là script Node nên sẽ không chạy. | Cài Node.js bản mới (nodejs.org; bản 22 trở lên là bản được kiểm thử), mở lại terminal rồi bấm Cài lại hook ở trang Trợ lý & Agent. |
+| `nodeMissing` | Có vấn đề | Không tìm thấy Node.js trên PATH: hook là script Node nên sẽ không chạy. | Cài Node.js bản mới (nodejs.org; bản 22 trở lên là bản được kiểm thử), mở lại terminal rồi bấm Cài lại hook ở trang Trợ lý & Agent. Trên Windows, riêng Claude Code và Codex chỉ cần bấm Cài lại: hook sẽ chạy bằng PowerShell. |
+| `nodeFallback` | Lưu ý | Không có Node.js: hook của Claude Code và Codex chạy bằng PowerShell có sẵn của Windows. | — |
 | `agentError` | Cần xem | Không đọc được cấu hình hook của {name}: {error} | Mở trang Trợ lý & Agent. Nếu tệp cấu hình bị hỏng JSON, hãy sửa tay rồi bấm Cài. |
 | `hookOutdated` | Cần xem | Hook của {name} là bản cũ (đường dẫn hoặc phiên bản đã đổi). | Mở trang Trợ lý & Agent và bấm Cài lại. Phiên agent đang mở cần khởi động lại để nhận hook mới. |
 | `hookOk` | Ổn | Hook của {name} đã cài và đúng phiên bản. | — |
@@ -86,7 +87,7 @@ Giới hạn: Windows không cho trả lời hay bấm nút thay ứng dụng kh
 
 1. Mở **Cài đặt › Trợ lý & Agent**, bấm **Cài** (hoặc Cài lại) cho agent bạn dùng. Phiên đang mở phải khởi động lại để nhận hook.
 2. Với Codex: sau khi cài, mở Codex, gõ `/hooks` và tin cậy các hook của Agent Island (một lần).
-3. Chưa có Node.js: cài Node.js bản mới (bản 22 trở lên là bản được kiểm thử) rồi mở lại terminal.
+3. Chưa có Node.js: trên Windows, bấm Cài lại cho Claude Code và Codex (hook sẽ chạy bằng PowerShell). Agent khác cần Node.js bản mới (bản 22 trở lên là bản được kiểm thử); cài xong mở lại terminal.
 4. Spool phình lên: hook từng gửi không được cho app (app tắt, sai cổng, sai token). Sự kiện được đọc lại ở lần mở app sau; đừng xóa tay trừ khi bạn chắc không cần.
 5. Cổng bị chiếm: đổi cổng ở Cài đặt › Giới thiệu › Nâng cao, rồi khởi động lại app. Hook đọc cổng từ `config.json` nên không cần cài lại.
 6. Muốn kiểm sâu hơn: **Cài đặt › Giới thiệu › Nâng cao › Sức khỏe & chẩn đoán** có gói chẩn đoán (đã che bí mật) để đính kèm khi báo lỗi.
@@ -171,6 +172,26 @@ Những việc dưới đây nằm ngoài khả năng kiểm của app nên **kh
 - **`settings.json` hoặc `hooks.json` của agent bị hỏng JSON:** trình cài dừng và báo lỗi, không tự sửa; hãy sửa tay tệp đó.
 - **SmartScreen cảnh báo khi cài:** bản hiện chưa ký số; xem [`docs/releases/PROCESS.md`](releases/PROCESS.md#kiểm-tra-bản-tải-về-dành-cho-người-dùng-cuối).
 - **Gỡ hoàn toàn:** xem mục "Gỡ cài đặt" trong [README](../README.md).
+
+## Lịch sử clipboard và bộ gõ tiếng Việt
+
+**Triệu chứng:** lịch sử clipboard đầy những mẩu chữ như "á", "iể" (nguồn ghi `UniKeyNT.exe`), hoặc dán ra mẩu chữ vừa gõ thay vì nội dung bạn đã sao chép.
+
+**Nguyên nhân:** UniKey bật **Luôn sử dụng clipboard cho unicode** thì gõ tiếng Việt bằng cách đặt từng mẩu chữ vào clipboard thật của Windows rồi dán, và không trả nội dung cũ lại. Bộ gõ khác gõ qua clipboard cũng vậy.
+
+**Cách sửa:** trong bảng điều khiển UniKey, bỏ chọn **Luôn sử dụng clipboard cho unicode**. Đây là cách duy nhất để Ctrl+V không bị mất nội dung.
+
+Agent Island không lưu chữ do UniKey, EVKey, OpenKey, GoTiengViet hoặc VietKey đặt vào clipboard (nhận theo tên tiến trình), nhưng không ngăn được bộ gõ ghi đè clipboard. Giới hạn:
+
+- Nếu không đọc được tên ứng dụng nguồn (PowerShell bị chặn hoặc quá chậm), mẩu chữ vẫn có thể được lưu.
+- OpenKey khi tắt "Gửi từng phím" ghi clipboard mà không khai chủ, nên chưa nhận ra được. Hãy bật lại tùy chọn đó.
+- Chữ do công cụ chuyển mã của bộ gõ tạo ra cũng không vào lịch sử (bản gốc bạn sao chép vẫn còn).
+
+## Nói trực tiếp nghe mãi mà không trả lời
+
+**Nguyên nhân thường gặp:** máy thiếu thư viện **Microsoft Visual C++ 2015–2022 (x64)** (ví dụ `VCOMP140.DLL`), nên bộ nhận dạng whisper.cpp đã tải không khởi chạy được (mã `0xC0000135`).
+
+**Cách sửa:** bộ cài và bản zip đã kèm sẵn các thư viện này (`resources/vcrt`); app tự chép vào cạnh bộ nhận dạng, không cần bấm gì. Nếu vẫn báo lỗi (chạy từ mã nguồn chưa `npm run vcrt`, hoặc phần mềm diệt virus đã xóa tệp), màn nói trực tiếp và **Cài đặt › Trợ lý & Agent › Giọng nói** báo lỗi này kèm nút **Sửa ngay**. App tải bộ cài từ liên kết chính thức của Microsoft, kiểm chữ ký, rồi chạy; Windows hỏi quyền quản trị trước khi cài. App không tự cài thư viện khi bạn chưa bấm.
 
 ## Vẫn chưa được?
 

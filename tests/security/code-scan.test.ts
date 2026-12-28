@@ -76,7 +76,7 @@ describe("tiến trình con (PowerShell/native): không tiêm lệnh", () => {
       for (const m of t.matchAll(/"-Command"\s*,\s*([^\]\)]+)[\]\)]/g)) sites.push(`${f} :: ${m[1]!.trim()}`);
     }
     // Mỗi chỗ -Command: biến `ps`/`script`/`cmd` là hằng trong file, `appNameCommand(hwnd)` (hwnd là số nguyên dương đã kiểm), hoặc literal.
-    const allowed = [/^src\/adapters\/desktop\.ts/, /^src\/main\/appicons\.ts :: ps$/, /^src\/main\/launcher-index\.ts/, /^src\/main\/notes\/foreground-app\.ts :: appNameCommand\(hwnd$/, /^src\/main\/phone\/net\.ts :: script$/, /^src\/main\/profiles\/system\.ts :: cmd$/, /^src\/main\/secure\/dpapi\.ts :: SCRIPT$/ /* hằng trong tệp; dữ liệu đi qua stdin */, /^src\/main\/launch\.ts :: launchCommand\(agent, shape$/ /* agent ∈ LAUNCH_AGENTS, shape chỉ là cờ; mọi giá trị đi qua biến môi trường. Test bên dưới liệt kê đủ tổ hợp */];
+    const allowed = [/^src\/adapters\/desktop\.ts/, /^src\/main\/appicons\.ts :: ps$/, /^src\/main\/launcher-index\.ts/, /^src\/main\/notes\/foreground-app\.ts :: appNameCommand\(hwnd$/, /^src\/main\/phone\/net\.ts :: script$/, /^src\/main\/profiles\/system\.ts :: cmd$/, /^src\/main\/secure\/dpapi\.ts :: SCRIPT$/ /* hằng trong tệp; dữ liệu đi qua stdin */, /^src\/main\/modules\/vcredist\.ts :: SCRIPT$/ /* hằng trong tệp; đường dẫn tệp cần kiểm chữ ký đi qua biến môi trường */, /^src\/main\/launch\.ts :: launchCommand\(agent, shape$/ /* agent ∈ LAUNCH_AGENTS, shape chỉ là cờ; mọi giá trị đi qua biến môi trường. Test bên dưới liệt kê đủ tổ hợp */];
     for (const s of sites) expect(allowed.some((r) => r.test(s)), `-Command mới chưa duyệt: ${s}`).toBe(true);
     expect(sites.length).toBeGreaterThanOrEqual(6);
     // dpapi: lệnh ghép từ các chuỗi hằng, không chèn biến nào.

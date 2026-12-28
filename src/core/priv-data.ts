@@ -102,7 +102,7 @@ export const DATA_RULES: readonly DataRule[] = [
   R("codex-test", /^codex-test$/, "other", { export: "none", skip: "technical" }),
   R("scratch", /\.(?:tmp|lock)$/, "other", { export: "none", skip: "technical" }),
   // ── Script mà ~/.claude, ~/.codex đang trỏ tới: giữ lại khi xóa (gỡ hook ở Cài đặt) ──
-  R("hook-script", /^(?:[a-z0-9-]*-)?hook\.js$/, "other", { export: "none", skip: "technical", keep: true }),
+  R("hook-script", /^(?:[a-z0-9-]*-)?hook\.js$|^hook\.ps1$/, "other", { export: "none", skip: "technical", keep: true }),
   R("helper-script", /\.ps1$/, "other", { export: "none", skip: "technical" }),
 ];
 

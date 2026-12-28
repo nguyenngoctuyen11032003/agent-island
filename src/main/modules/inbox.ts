@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { app, powerMonitor, shell } from "electron";
 import { seal } from "../secure/electron-seal";
 import { appIcons } from "../aumid-icons";
+import { launchAumid } from "../../core/web-sender";
 import { sysClip } from "../clip-api";
 import { join } from "node:path";
 import type { InboxCounts, InboxSettings, InboxView } from "../../core/inbox-ipc";
@@ -85,7 +86,7 @@ $id='{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.ex
 const toastHooks: ToastHooks = {
   platform: process.platform,
   attach(h) {
-    notifTap.add = (a) => h.add({ winId: a.winId, app: a.app, ...(a.aumid ? { aumid: a.aumid } : {}), title: a.title, body: a.body, at: a.at, ...(a.replay ? { replay: true } : {}) });
+    notifTap.add = (a) => h.add({ winId: a.winId, app: a.app, ...(a.aumid ? { aumid: a.aumid } : {}), ...(a.site ? { site: a.site } : {}), ...(a.idAumid !== undefined ? { idAumid: a.idAumid } : {}), title: a.title, body: a.body, at: a.at, ...(a.replay ? { replay: true } : {}) });
     notifTap.gone = h.gone;
     notifTap.access = h.access;
     notifTap.exit = h.exit;
@@ -102,7 +103,8 @@ const toastHooks: ToastHooks = {
 function openLink(link: DeepLink): boolean {
   if (link.kind === "aumid") {
     if (!validAumid(link.aumid) || process.platform !== "win32") return false;
-    const p = spawn("explorer.exe", [`shell:AppsFolder\\${link.aumid}`], { windowsHide: true, detached: true, stdio: "ignore" });
+    // launchAumid: tin lưu từ trước còn mang mục "!App" ẩn của Edge.
+    const p = spawn("explorer.exe", [`shell:AppsFolder\\${launchAumid(link.aumid)}`], { windowsHide: true, detached: true, stdio: "ignore" });
     p.on("error", () => { /* bỏ qua */ });
     p.unref();
     return true;
@@ -160,6 +162,8 @@ export const mainModule: MainModule = {
         if (name === undefined) appIcons.warm(iconKey); // tra xong thì onNames bên dưới vẽ lại nhãn
         return { iconKey, ...(name ? { name } : {}) };
       },
+      siteIcon: (host) => appIcons.site(host),
+      privacy: () => !!appCtx.settings.privacyMode || mods.host.privacyRequested(),
       openLink,
       openAgent: (sid) => inboxTap.openAgent?.(sid) ?? false,
       openFix: (uri) => { void shell.openExternal(uri).catch(() => { /* bỏ qua */ }); },

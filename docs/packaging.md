@@ -37,6 +37,7 @@ Top mục lớn sau khi giảm (`node scripts/size-report.mjs <win-unpacked> --i
 3. `files` loại `*.map` và `*.d.ts`; bỏ `test/`, `README`, bản SJIS/UTF8 và khai báo kiểu của `qrcode-generator`.
 4. Mô hình giọng nói whisper.cpp và giọng Piper **không** nằm trong bộ cài: đã tải theo yêu cầu (`voice:install`, `tts:install`), kiểm SHA-256 ghim cứng, lưu ở `~/.agent-island/voice` và `.../tts` (xem `src/main/modules/voice.ts`, `tts.ts`). Không cần làm thêm.
 5. Tiến trình chính gộp thành một tệp lúc đóng gói (`scripts/bundle-main.mjs`, electron-builder gọi qua `beforePack`): `app.asar` 9,91 → 5,53 MB, mở app nhanh hơn khoảng 0,2 giây (`NOTES/perf-sau.md`). Điểm vào của bản đóng gói là `dist/main/main/khoi-dong.js`; chạy từ mã nguồn vẫn dùng `dist/main/main/index.js` với từng tệp rời. Tệp mới được nạp bằng đường dẫn riêng (preload, worker, tiến trình con) phải thêm vào `files` trong `electron-builder.yml`, nếu không bản đóng gói sẽ thiếu tệp đó.
+6. Thư viện Microsoft Visual C++ (`vcomp140`, `msvcp140`, `vcruntime140`, `vcruntime140_1`, ~0,9 MB) **có** trong cả bộ cài và zip: `npm run vcrt` (`scripts/fetch-vcrt.mjs`) tạo `build/vcrt` từ Visual Studio hoặc từ `vc_redist.x64.exe` chính thức (kiểm chữ ký, không chạy trình cài). `dist`, `dist:portable`, `dist:all` và `release.yml` tự gọi; gọi electron-builder trực tiếp thì chạy lệnh đó trước.
 
 ### 1.2 Đã thử và KHÔNG có lợi
 

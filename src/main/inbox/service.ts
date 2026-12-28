@@ -1,6 +1,7 @@
 import { isCorruptError } from "./sqlite";
 import { vipMatch } from "../../core/notif-rules";
-import { aumidOfRoutes, showsAppName, SELF_NAME, agentPlaceOfRoutes, builtinIconKey, isSelfToast } from "../../core/app-identity";
+import { aumidOfRoutes, showsAppName, SELF_NAME, agentPlaceOfRoutes, builtinIconKey, isSelfToast, siteOfRoutes } from "../../core/app-identity";
+import { isBareDomain, siteName, siteOfHost } from "../../core/web-sites";
 import { decide, explain, ShowWindow, toDecideItem, type DecideContext, type DecideRules, type MuteEntry } from "../../core/inbox-decide";
 import { buildDigest, type DigestItem } from "../../core/inbox-digest";
 import { initialHealth, localDay, reduceHealth, toHealthView, type HealthState } from "../../core/inbox-health";
@@ -23,6 +24,8 @@ import type { IngestInput, InboxStore, StoredItem } from "./store";
 export interface QuietContext { dnd: boolean; dndOwners: string[]; quietProfile?: boolean; locked: boolean; screenShare: boolean; fullscreen: boolean }
 
 export interface ServiceDeps {
+  /** Chế độ riêng tư đang bật (người dùng bật, hoặc mic/camera đang dùng). */
+  privacy?(): boolean;
   /** Kho hỏng vừa được để sang một bên và dựng lại (store.orphanedTo có đường dẫn bản cũ). */
   onRebuilt?(): void;
   store: InboxStore;
@@ -58,6 +61,8 @@ export interface ServiceDeps {
   lang?(): Lang;
   /** Khóa icon + tên thật (nếu đã biết) của app theo AUMID. Thiếu → không icon, nhãn như cũ. */
   appIdentity?(aumid: string): { iconKey: string; name?: string } | undefined;
+  /** Khóa icon của một trang web (icon Edge đã lưu hoặc ô hình tự vẽ). */
+  siteIcon?(host: string): string | undefined;
 }
 
 const FIX_URI: Partial<Record<HealthReason, string>> = {
@@ -98,6 +103,8 @@ export function createInboxService(d: ServiceDeps) {
   };
   /** Che mã khi đang chia sẻ màn hình (và người dùng không tắt `maskOnShare`). */
   const maskNow = () => (d.maskOnShare?.() ?? true) && d.context().screenShare;
+  const discreet = () => !!d.privacy?.() || d.context().screenShare;
+  let wasDiscreet = false;
 
   // ------------------------------------------------------------------ sức khỏe nguồn
   const healthOf = (s: Source): HealthState => {
@@ -116,9 +123,11 @@ export function createInboxService(d: ServiceDeps) {
   };
 
   // ------------------------------------------------------------------ hiển thị
-  const labelOf = (logical: string) => { const l = localSourceLabel(logical, sourceLabel(logical), lang()); return logical.startsWith("app:") ? l.replace(/(^|\s)(\p{L})/gu, (_m, sp: string, c: string) => sp + c.toUpperCase()) : l; };
+  const labelOf = (logical: string) => { const l = localSourceLabel(logical, sourceLabel(logical), lang()); return logical.startsWith("app:") && !/^\S+\.[a-z]{2,}$/.test(l) ? l.replace(/(^|\s)(\p{L})/gu, (_m, sp: string, c: string) => sp + c.toUpperCase()) : l; };
   /** Icon và tên hiển thị của app gửi toast. Chỉ để HIỂN THỊ: logicalSource (gộp trùng, tắt tiếng) không đổi. */
-  const appOf = (it: StoredItem): { iconKey?: string; name?: string; scope?: boolean } => {
+  // `ambient`: bề mặt tự hiện (thẻ nhắc, viên thuốc). Riêng tư / đang chia sẻ màn hình thì miền và icon của trang NGOÀI bảng
+  // có thể nhạy cảm: hiện trình duyệt thay cho trang (như thẻ thông báo). Danh sách hộp thư tự làm mờ miền.
+  const appOf = (it: StoredItem, ambient = false): { iconKey?: string; name?: string; scope?: boolean } => {
     // Mục của agent: icon và tên nơi đang chạy (VS Code / app Claude / terminal). Tắt tiếng vẫn theo "Agent".
     const place = it.logicalSource === "agent" ? agentPlaceOfRoutes(it.route, it.routes) : undefined;
     if (place) return { iconKey: builtinIconKey(place), name: place === "vscode" ? "VS Code" : place === "cli" ? "Terminal" : lang() === "en" ? "Claude app" : "App Claude", scope: true };
@@ -126,6 +135,14 @@ export function createInboxService(d: ServiceDeps) {
     // Thông báo của chính app (mọi đường toast, kể cả khi Windows không cho AUMID): logo của app.
     const toast = [it.route, ...(it.routes ?? [])].some((r) => r === "windows-toast" || r.startsWith("windows-toast|"));
     if (toast && isSelfToast(aumid, it.title)) return { iconKey: builtinIconKey("island"), name: SELF_NAME, scope: true };
+    // Thông báo của một trang web: tên và icon của trang; tắt tiếng vẫn theo "Trình duyệt".
+    const site = siteOfRoutes(it.route, it.routes);
+    if (site && ambient && discreet() && !siteOfHost(site)) {
+      const browser = aumid ? d.appIdentity?.(aumid) : undefined;
+      const name = browser?.name && !isBareDomain(browser.name) ? browser.name : labelOf(it.logicalSource);
+      return { ...(browser ? { iconKey: browser.iconKey } : {}), name, scope: true };
+    }
+    if (site) { const iconKey = d.siteIcon?.(site); return { ...(iconKey ? { iconKey } : {}), name: siteName(site), scope: true }; }
     const app = aumid ? d.appIdentity?.(aumid) : undefined;
     if (!aumid || !app) return {};
     return { iconKey: app.iconKey, ...(app.name && showsAppName(it.logicalSource, aumid) ? { name: app.name } : {}) };
@@ -146,12 +163,12 @@ export function createInboxService(d: ServiceDeps) {
     });
     while (plain.size > PLAIN_MAX) { const k = plain.keys().next().value; if (k === undefined) break; plain.delete(k); }
   };
-  const toView = (it: StoredItem): InboxView => {
+  const toView = (it: StoredItem, ambient = false): InboxView => {
     const sensitive = it.sensitivity !== "none";
     if (plain.size > 0 && !settings().showSensitive) plain.clear(); // người dùng tắt: không để chữ thô nằm lại trong RAM
     const shown = sensitive && settings().showSensitive && !maskNow() && !d.context().locked ? plain.get(it.id) : undefined;
     const at = now();
-    const app = appOf(it);
+    const app = appOf(it, ambient);
     const v: InboxView = {
       id: it.id, kind: it.kind, logicalSource: it.logicalSource, sourceLabel: app.name ?? labelOf(it.logicalSource),
       ...(app.iconKey ? { iconKey: app.iconKey } : {}),
@@ -173,7 +190,7 @@ export function createInboxService(d: ServiceDeps) {
     return v;
   };
   const topPriority = (c: InboxCounts) => (c.urgentUnread > 0 ? 3 : c.unread > 0 ? 1 : 0);
-  const latestIconKey = (c: InboxCounts): string | undefined => { const it = c.unread > 0 ? store.newestUnread() : undefined; return it ? appOf(it).iconKey : undefined; };
+  const latestIconKey = (c: InboxCounts): string | undefined => { const it = c.unread > 0 ? store.newestUnread() : undefined; return it ? appOf(it, true).iconKey : undefined; };
   const changed = () => { try { const c = store.counts(); d.onChanged(c, topPriority(c), latestIconKey(c)); } catch (e) { d.log(`đếm hộp thư lỗi: ${(e as Error).message}`); } };
 
   // ------------------------------------------------------------------ nhập và quyết định
@@ -237,7 +254,8 @@ export function createInboxService(d: ServiceDeps) {
       actions: ["open", "mark-read", "snooze", ...(n.conversation ? (["mute-conversation"] as const) : []), ...(secret ? (["copy-code"] as const) : [])],
       priority: n.hintPriority ?? 1, sensitivity: n.sensitivity, aiEligible: n.aiEligible, alreadyReadAtSource: n.alreadyReadAtSource,
     };
-    if (n.aumid ?? raw.routeHint) input.routeHint = (n.aumid ?? raw.routeHint) as string;
+    // Giữ cả phần "|web=<trang>" (normalize chỉ bỏ nó khỏi n.aumid).
+    if (raw.routeHint?.trim()) input.routeHint = raw.routeHint.trim();
     if (src.accountId) input.accountId = src.accountId;
     if (n.externalId) input.externalId = n.externalId;
     if (n.sourceTs !== undefined) input.sourceTs = n.sourceTs;
@@ -409,7 +427,7 @@ export function createInboxService(d: ServiceDeps) {
               if (remindFired.length >= MAX_REMINDS_PER_MIN) continue;
               firedGroups.add(group); remindFired.push(at);
               store.setRemind(it.id, step.remind);
-              d.remind(toView(it));
+              d.remind(toView(it, true));
               continue;
             }
           }
@@ -428,6 +446,8 @@ export function createInboxService(d: ServiceDeps) {
     try { store.sweepOtp(); } catch { /* bỏ qua */ }
     // Hồ sơ yên lặng vừa kết thúc → mở cửa sổ tóm tắt "Bạn đã bỏ lỡ".
     observeQuiet(at);
+    // Riêng tư / chia sẻ màn hình bật hay tắt: vẽ lại icon trên viên thuốc.
+    if (discreet() !== wasDiscreet) { wasDiscreet = !wasDiscreet; changed(); }
     lastTickAt = at;
     if (new Date(at).getMinutes() === 0) { try { store.purge(); changed(); } catch { /* bỏ qua */ } }
   }
@@ -446,7 +466,7 @@ export function createInboxService(d: ServiceDeps) {
   // ------------------------------------------------------------------ API cho IPC
   const list = (q: InboxQuery): InboxListResult => {
     const r = store.query(q);
-    return { items: r.items.map(toView), counts: r.counts, query: q };
+    return { items: r.items.map((it) => toView(it)), counts: r.counts, query: q };
   };
 
   const mark = (id: string, action: InboxMarkAction): boolean => {

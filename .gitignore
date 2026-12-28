@@ -1,6 +1,8 @@
 node_modules
 /dist
 /release
+# DLL Microsoft tải lúc build (scripts/fetch-vcrt.mjs)
+/build/vcrt
 *.log
 
 # Khóa ký bản cập nhật: tuyệt đối không đưa vào kho mã

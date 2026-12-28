@@ -4,7 +4,9 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { Activity } from "../../core/activity";
-import { isInstalled, nodeAvailable, readSettings } from "../../cli/hooks-config";
+import { installedRuntime, isInstalled, nodeAvailable, readSettings } from "../../cli/hooks-config";
+import { findNode } from "../../cli/node-detect";
+import { PS_HOOK_NAME } from "../../cli/ps-hook";
 import { CLAUDE_SETTINGS, DATA_DIR, SPOOL_FILE } from "../paths";
 import { applyPresets, cleanPresetIds, PRESETS, undoPresetPatch } from "../../core/presets";
 import { AUTOSTART_ARGS, canRegisterAutostart, readLoginState, type LoginItemApi } from "../autostart";
@@ -110,10 +112,14 @@ export interface ClaudeTestDeps {
   /** Cấu hình Claude Code đã có mục hook của Agent Island chưa. */
   hookConfigured(): boolean;
   hasNode(): boolean;
+  /** Cấu hình đang dùng hook.ps1 (máy không có Node.js) → đường dẫn tệp đó; khi ấy chạy thử nó thay cho hook.js. */
+  psHook?(): string | undefined;
   /** Chạy hook với một payload; trả mã thoát (null = lỗi/quá hạn). */
   run(hookJs: string, payload: Record<string, unknown>): Promise<number | null>;
   /** Nội dung tệp spool (hook ghi vào đây khi không gửi được tới app). */
   readSpool(): string;
+  /** App có thật sự nhận được phiên thử không (hook luôn thoát 0 nên mã thoát không nói được gì). Vắng = không kiểm. */
+  received?(sessionId: string): boolean | Promise<boolean>;
   /** Hẹn đóng phiên giả sau `ms` (không giữ tiến trình sống). */
   later(fn: () => void, ms: number): void;
   newId(): string;
@@ -124,31 +130,37 @@ export interface ClaudeTestDeps {
 export type ClaudeTestResult = { ok: true; sessionId: string } | { ok: false; error: "not-installed" | "node-missing" | "not-delivered" | "hook-failed"; message: string };
 
 const CLAUDE_MSG = {
-  vi: { "not-installed": "Chưa cài hook Claude Code. Bấm “Cài hook” trước rồi thử lại.", "node-missing": "Không tìm thấy Node.js trên PATH: hook sẽ không chạy. Cài Node.js rồi thử lại.", "not-delivered": "Hook chạy được nhưng island chưa nhận sự kiện (đã ghi vào hàng đợi). Kiểm tra island đang chạy rồi thử lại.", "hook-failed": "Hook thoát với lỗi khi chạy thử." },
-  en: { "not-installed": "The Claude Code hook is not installed. Click “Install hook” first, then try again.", "node-missing": "Node.js was not found on PATH, so the hook cannot run. Install Node.js and try again.", "not-delivered": "The hook ran but the island did not receive the event (it was queued). Make sure the island is running and try again.", "hook-failed": "The hook exited with an error during the test." },
+  vi: { "not-installed": "Chưa cài hook Claude Code. Bấm “Cài hook” trước rồi thử lại.", "node-missing": "Không tìm thấy Node.js trên PATH: hook sẽ không chạy. Bấm “Cài lại” (trên Windows hook sẽ chuyển sang PowerShell) hoặc cài Node.js rồi thử lại.", "not-delivered": "Hook chạy được nhưng island chưa nhận sự kiện (đã ghi vào hàng đợi). Kiểm tra island đang chạy rồi thử lại.", "hook-failed": "Hook thoát với lỗi khi chạy thử.", silent: "Hook chạy xong nhưng island không nhận được sự kiện nào. Kiểm tra chức năng Agent đang bật, và chính sách bảo mật của máy không chặn PowerShell hoặc script, rồi thử lại." },
+  en: { "not-installed": "The Claude Code hook is not installed. Click “Install hook” first, then try again.", "node-missing": "Node.js was not found on PATH, so the hook cannot run. Press “Reinstall” (on Windows the hook switches to PowerShell) or install Node.js, then try again.", "not-delivered": "The hook ran but the island did not receive the event (it was queued). Make sure the island is running and try again.", "hook-failed": "The hook exited with an error during the test.", silent: "The hook finished but the island received nothing. Check that the Agent feature is on and that a security policy on this PC is not blocking PowerShell or scripts, then try again." },
 } as const;
 
 /** Chạy hook THẬT (đúng thứ Claude Code sẽ chạy) với một phiên giả; thấy phiên xuất hiện trên island vài giây rồi tự đóng. */
 export async function runClaudeTest(d: ClaudeTestDeps): Promise<ClaudeTestResult> {
   const fail = (error: Exclude<ClaudeTestResult, { ok: true }>["error"]): ClaudeTestResult => ({ ok: false, error, message: CLAUDE_MSG[d.lang][error] });
   if (!d.hasHookFile() || !d.hookConfigured()) return fail("not-installed");
-  if (!d.hasNode()) return fail("node-missing");
+  const ps = d.psHook?.();
+  const script = ps ?? d.hookJs;
+  if (!ps && !d.hasNode()) return fail("node-missing");
   const sessionId = `agent-island-test-${d.newId()}`;
   const payloads = claudeTestPayloads(sessionId, join(d.dataDir, "claude-test"), d.lang);
-  for (const p of payloads) if ((await d.run(d.hookJs, p)) !== 0) return fail("hook-failed");
+  for (const p of payloads) if ((await d.run(script, p)) !== 0) return fail("hook-failed");
   if (d.readSpool().includes(sessionId)) return fail("not-delivered");
-  d.later(() => { void d.run(d.hookJs, { session_id: sessionId, cwd: join(d.dataDir, "claude-test"), hook_event_name: "SessionEnd", reason: "other" }); }, d.endAfterMs ?? 6000);
+  if (d.received && !(await d.received(sessionId))) return { ok: false, error: "not-delivered", message: CLAUDE_MSG[d.lang].silent };
+  d.later(() => { void d.run(script, { session_id: sessionId, cwd: join(d.dataDir, "claude-test"), hook_event_name: "SessionEnd", reason: "other" }); }, d.endAfterMs ?? 6000);
   return { ok: true, sessionId };
 }
 
-/** Chạy hook.js bằng `node` trên PATH (như Claude Code), payload qua stdin, không shell, tối đa 6 s. */
+/** Chạy hook.js bằng `node` (hoặc hook.ps1 bằng PowerShell), payload qua stdin, không shell, tối đa 6 s (PowerShell: 15 s). */
 function runHook(hookJs: string, payload: Record<string, unknown>): Promise<number | null> {
   return new Promise((done) => {
     let finished = false;
     const end = (c: number | null) => { if (!finished) { finished = true; done(c); } };
     try {
-      const p = spawn("node", [hookJs], { windowsHide: true, stdio: ["pipe", "ignore", "ignore"], env: { ...process.env, AGENT_ISLAND_INTERNAL: "", CLAUDE_CODE_ENTRYPOINT: "cli" } });
-      const t = setTimeout(() => { p.kill(); end(null); }, 6000);
+      const ps = /\.ps1$/i.test(hookJs);
+      const cmd = ps ? "powershell.exe" : findNode() ?? "node";
+      const args = ps ? ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", hookJs] : [hookJs];
+      const p = spawn(cmd, args, { windowsHide: true, stdio: ["pipe", "ignore", "ignore"], env: { ...process.env, AGENT_ISLAND_INTERNAL: "", CLAUDE_CODE_ENTRYPOINT: "cli" } });
+      const t = setTimeout(() => { p.kill(); end(null); }, ps ? 15_000 : 6000);
       p.on("error", () => { clearTimeout(t); end(null); });
       p.on("close", (c) => { clearTimeout(t); end(c); });
       p.stdin.on("error", () => { /* hook đã thoát */ });
@@ -164,8 +176,14 @@ function claudeDeps(lang: "vi" | "en"): ClaudeTestDeps {
     hasHookFile: () => existsSync(hookJs),
     hookConfigured: () => { try { return isInstalled(readSettings(CLAUDE_SETTINGS).data); } catch { return false; } },
     hasNode: () => nodeAvailable(),
+    psHook: () => {
+      const ps1 = join(DATA_DIR, PS_HOOK_NAME);
+      try { return installedRuntime(readSettings(CLAUDE_SETTINGS).data) === "powershell" && existsSync(ps1) ? ps1 : undefined; }
+      catch { return undefined; }
+    },
     run: runHook,
     readSpool: () => { try { return readFileSync(SPOOL_FILE, "utf8"); } catch { return ""; } },
+    received: async (id) => (await import("../app/context")).store.get(id) !== undefined,
     later: (fn, ms) => { setTimeout(fn, ms).unref?.(); },
     newId: () => randomBytes(4).toString("hex"),
   };
