@@ -39,6 +39,8 @@ export const SYMBI_WHIMS = ["gaze", "groom", "stretch", "stalk", "sniff", "nuzzl
 export type SymbiWhim = (typeof SYMBI_WHIMS)[number];
 /** giây của từng việc */
 export const WHIM_SEC: Record<SymbiWhim, number> = { gaze: 2.4, groom: 3, stretch: 2.2, stalk: 2.1, sniff: 1.9, nuzzle: 2.6, yawn: 1.7 };
+/** rad/giây: nhịp thở lúc ngủ và nhịp đung đưa khi được vuốt của Umbra. Hình (venom-pet.ts) và tiếng (voice.ts) dùng chung để khớp nhau */
+export const VENOM_BREATH = 1.5, VENOM_SWAY = 4.4;
 /** rình tới mốc này thì vồ */
 export const POUNCE_AT = 0.66;
 /** nhấn giữ dồn được chừng này sức (`charge`) thì buông tay mới bật nhảy: bấm chậm tay không làm nó nhảy */

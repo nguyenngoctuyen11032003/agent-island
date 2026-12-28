@@ -1,7 +1,7 @@
 // Khi nào phát tiếng gì: đọc khung của não, trả về các tiếng vừa tới lúc, và lời nhắn tắt dần khi hành động gây ra tiếng đã dừng giữa chừng.
 // Giới hạn tần suất ở đây nên không bao giờ thành tràng. Chủ đang gõ chữ thì im hẳn.
 import { rollCue, VOICE_FULL_ONLY, VOICE_GAP, type Cue, type Voice } from "./voice";
-import { LEAP_CHARGE, POUNCE_AT, type SymbiAct, type SymbiFrame, type SymbiSound, type SymbiWhim } from "./types";
+import { LEAP_CHARGE, POUNCE_AT, VENOM_BREATH, type SymbiAct, type SymbiFrame, type SymbiSound, type SymbiWhim } from "./types";
 
 const ENTER: Partial<Record<SymbiAct, Voice>> = { grip: "grip", roar: "call", dizzy: "daze" };
 /** việc tự làm → tiếng, vang lên khi việc đi tới mốc nào (khớp lúc miệng mở, chân chạm) */
@@ -13,6 +13,8 @@ const WHIM_UMBRA: typeof WHIM = { ...WHIM, groom: [[0.17, "groom"]], stretch: [[
 /** việc lúc rảnh chỉ thỉnh thoảng mới kèm tiếng (ms); mức "Nhỏ" còn thưa hơn */
 const HUSH = { off: Infinity, subtle: 90_000, full: 40_000 } as const;
 /** việc bị bỏ dở trước mốc này (phần của việc tự làm; giây của hành động) thì tiếng tắt theo; hành động không có mốc thì hễ dừng là tắt */
+/** thân đáp xuống ở mốc này của việc rình (brain.ts) */
+const LANDS = 0.86;
 const DONE = 0.9, OVER: Partial<Record<Voice, number>> = { call: 1.2, daze: 2.4 };
 /** nằm xuống chừng này giây là đã cuộn tròn: tiếng ngủ bắt đầu. Mèo, chó đã nằm nghỉ sẵn từ trước (rest) thì mắt nhắm gần như ngay, chỉ đợi LAIN.
  *  Bị ngắt giữa chừng (gõ chữ, hiện menu) mà giấc còn sớm thì ngủ kêu lại, đã lâu thì thôi. */
@@ -38,8 +40,8 @@ export function strikeLast(parts: SymbiFrame[]): SymbiFrame[] {
   return parts;
 }
 
-/** Nhịp thở lúc ngủ trên hình (rad/giây, xem beast.ts); vòng tiếng ngủ dài đúng hai chu kỳ này */
-export const SLEEP_BREATH = { cat: 1.7, dog: 1.6 } as const;
+/** Nhịp thở lúc ngủ trên hình (rad/giây, xem beast.ts, venom-pet.ts); vòng tiếng ngủ của Umbra, của bản tổng hợp dài đúng hai chu kỳ này */
+export const SLEEP_BREATH = { cat: 1.7, dog: 1.6, venom: VENOM_BREATH } as const;
 /** Pha thở đang thấy trên hình: `sec` giây đã qua kể từ đầu hơi hít, đo lúc `at` (ms). Lớp vẽ ghi, loa đọc để vào tiếng ngủ đúng hơi. */
 export const breathSeen = { sec: 0, at: -Infinity };
 /** Đọc pha thở từ một bán kính đang phập phồng hình sin qua ba khung liền nhau (không cần biết thân thú tính nhịp ra sao):
@@ -121,6 +123,8 @@ export function createCues(chatty = false): Cues {
 
     if (f.whim !== whim || f.wu < wu) {
       if (whimOn && wu < DONE) out.push(`${whimOn}:stop`);
+      // Umbra: cú vồ bị bỏ giữa đường bay (bấm trúng, có menu) thì không có chỗ đáp, tiếng "bộp" và "yay" phải tắt theo
+      if (!paws && whim === "stalk" && wu >= POUNCE_AT && wu < LANDS) out.push("pounce:stop");
       whim = f.whim; step = 0; whimOn = null; rubbed = false;
     }
     wu = f.wu;

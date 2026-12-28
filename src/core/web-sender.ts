@@ -6,8 +6,11 @@ import { validAumid } from "./app-identity";
 import { siteOfHost } from "./web-sites";
 
 const EDGE_PACKAGE = /^microsoft\.microsoftedge(\.[a-z]+)?_8wekyb3d8bbwe$/i;
-/** `<gói Edge>!<mã hồ sơ + dấu cách?>https://<trang>/` — mỗi trang một "app" trong cơ sở dữ liệu thông báo của Windows. */
-const PER_SITE = /^([^!]{1,100})!(?:[A-Za-z0-9+/=_-]{1,200} )?https?:\/\/([^/\s]{1,260})\/$/;
+/**
+ * `<gói Edge>!<mã hồ sơ + dấu cách?>https://<trang>/` — mỗi trang một "app" trong cơ sở dữ liệu thông báo của Windows.
+ * Ứng dụng web ghi cả địa chỉ khởi động nên có thể thêm đuôi "?…"/"#…".
+ */
+const PER_SITE = /^([^!]{1,100})!(?:[A-Za-z0-9+/=_-]{1,200} )?https?:\/\/([^/\s]{1,260})\/(?:[?#]\S{0,200})?$/;
 const HOST = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9-]{0,61}[a-z][a-z0-9-]*$|^(?:\d{1,3}\.){3}\d{1,3}$/;
 const hostOf = (s: string): string | undefined => {
   const h = s.toLowerCase().replace(/:\d{1,5}$/, "");

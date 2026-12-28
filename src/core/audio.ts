@@ -46,7 +46,7 @@ export function encodeWav16(p: Pcm): Uint8Array {
   return out;
 }
 
-export interface Prepared { pcm: Pcm; speechMs: number; gain: number; peak: number }
+export interface Prepared { pcm: Pcm; speechMs: number; gain: number; peak: number; /** Tiếng đầu tiên cách đầu bản ghi GỐC bao lâu (ms). */ onsetMs: number }
 
 const FRAME_MS = 20;
 /** Ngưỡng tối thiểu coi là có tiếng (≈ -44 dBFS): thấp hơn là tiếng nền. */
@@ -73,7 +73,7 @@ export function prepareSpeech(p: Pcm, opts: { padStartMs?: number; padEndMs?: nu
   const thr = Math.max(MIN_LEVEL, Math.min(floor * 3, loudest * 0.25));
   let first = -1, last = -1, voiced = 0;
   for (let f = 0; f < nf; f++) if (rms[f]! > thr) { voiced++; if (first < 0) first = f; last = f; }
-  if (first < 0) return { pcm: { rate: p.rate, samples: new Int16Array(0) }, speechMs: 0, gain: 1, peak: 0 };
+  if (first < 0) return { pcm: { rate: p.rate, samples: new Int16Array(0) }, speechMs: 0, gain: 1, peak: 0, onsetMs: 0 };
 
   const a = Math.max(0, first * fl - Math.round((p.rate * padStartMs) / 1000));
   const b = Math.min(p.samples.length, (last + 1) * fl + Math.round((p.rate * padEndMs) / 1000));
@@ -87,5 +87,5 @@ export function prepareSpeech(p: Pcm, opts: { padStartMs?: number; padEndMs?: nu
   const len = Math.max(lead + b - a, Math.round((p.rate * minMs) / 1000));
   const out = new Int16Array(len);
   for (let i = a; i < b; i++) out[lead + i - a] = Math.max(-32768, Math.min(32767, Math.round(p.samples[i]! * gain)));
-  return { pcm: { rate: p.rate, samples: out }, speechMs: voiced * FRAME_MS, gain, peak: peak / 32768 };
+  return { pcm: { rate: p.rate, samples: out }, speechMs: voiced * FRAME_MS, gain, peak: peak / 32768, onsetMs: first * FRAME_MS };
 }

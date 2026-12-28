@@ -112,14 +112,14 @@ describe("aumid-icons: mục '!App' ẩn của Edge và trang web", () => {
 
   it("trang web: ô hình tự vẽ, hoặc icon Edge đã lưu (khóa khác để giao diện tải lại); không chạy PowerShell", async () => {
     const x = setup();
-    const tile = x.icons.site("www.facebook.com");
+    const tile = x.icons.site("chat.zalo.me");
     expect((await x.icons.get(tile)).url).toMatch(/^data:image\/svg\+xml;base64,/);
-    expect((await x.icons.get(tile)).name).toBe("Facebook");
-    const png = x.icons.site("www.facebook.com", `data:image/png;base64,${PNG}`);
+    expect((await x.icons.get(tile)).name).toBe("Zalo");
+    const png = x.icons.site("chat.zalo.me", `data:image/png;base64,${PNG}`);
     expect(png).not.toBe(tile);
     expect((await x.icons.get(png)).url).toBe(`data:image/png;base64,${PNG}`);
     // Lần sau không đưa ảnh (vd vẽ lại danh sách hộp thư): vẫn dùng ảnh đã biết.
-    expect(x.icons.site("www.facebook.com")).toBe(png);
+    expect(x.icons.site("chat.zalo.me")).toBe(png);
     expect(x.run).not.toHaveBeenCalled();
   });
 });
@@ -129,13 +129,27 @@ describe("aumid-icons: icon trang đến muộn", () => {
     const x = setup();
     const heard = vi.fn();
     x.icons.onNames(heard);
-    x.icons.site("www.facebook.com");
+    x.icons.site("chat.zalo.me");
     expect(heard).not.toHaveBeenCalled();
-    x.icons.site("www.facebook.com", `data:image/png;base64,${PNG}`);
+    x.icons.site("chat.zalo.me", `data:image/png;base64,${PNG}`);
     expect(heard).toHaveBeenCalledTimes(1);
-    x.icons.site("www.facebook.com", `data:image/png;base64,${PNG}`);
-    x.icons.site("www.facebook.com");
+    x.icons.site("chat.zalo.me", `data:image/png;base64,${PNG}`);
+    x.icons.site("chat.zalo.me");
     expect(heard).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("aumid-icons: Facebook / Messenger vẽ logo riêng", () => {
+  it("icon Edge lưu (16-32px, mờ khi phóng) không đè logo vectơ; khóa giữ nguyên, không báo vẽ lại", async () => {
+    const x = setup();
+    const heard = vi.fn();
+    x.icons.onNames(heard);
+    for (const host of ["www.facebook.com", "www.messenger.com"]) {
+      const key = x.icons.site(host);
+      expect(x.icons.site(host, `data:image/png;base64,${PNG}`)).toBe(key);
+      expect((await x.icons.get(key)).url).toMatch(/^data:image\/svg\+xml;base64,/);
+    }
+    expect(heard).not.toHaveBeenCalled();
   });
 });
 

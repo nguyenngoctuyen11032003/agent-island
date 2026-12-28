@@ -32,3 +32,23 @@ describe("EchoMemory: chữ nghe được chính là tiếng trợ lý vừa đ�
     expect(mem("Hôm nay bạn có hai cuộc họp vào buổi chiều.").isEcho("Hôm nay bạn có 2 cuộc họp vào buổi chiều.", 5000)).toBe(true);
   });
 });
+
+describe("EchoMemory: chỉ xét vọng khi lời nghe được bắt đầu lúc loa còn kêu", () => {
+  const ack = "Mình mở YouTube phim hoạt hình cho bé nhé.";
+  /** Đọc từ giây 1 tới giây 4. */
+  const mem = () => { const m = new EchoMemory(); m.said(ack, 1000, 3000); return m; };
+  it("người dùng nhắc lại câu lệnh sau khi trợ lý đã đọc xong → giữ nguyên", () => {
+    expect(mem().strip("Mở YouTube phim hoạt hình cho bé", 9000, 6500)).toBe("Mở YouTube phim hoạt hình cho bé");
+  });
+  it("lời bắt đầu lúc loa còn kêu, hoặc ngay đuôi vọng → vẫn bỏ", () => {
+    expect(mem().strip("phim hoạt hình cho bé nhé", 9000, 3000)).toBe("");
+    expect(mem().strip("phim hoạt hình cho bé nhé", 9000, 4400)).toBe("");
+  });
+  it("hai đoạn xếp hàng: đoạn sau đọc nối tiếp đoạn trước", () => {
+    const m = new EchoMemory();
+    m.said("Được rồi mình làm ngay đây.", 1000, 3000);
+    m.said("Xong mình sẽ báo lại cho bạn biết.", 1100, 3000);
+    expect(m.strip("mình sẽ báo lại cho bạn biết", 9000, 6000)).toBe("");
+    expect(m.strip("mình sẽ báo lại cho bạn biết", 12000, 9000)).toBe("mình sẽ báo lại cho bạn biết");
+  });
+});

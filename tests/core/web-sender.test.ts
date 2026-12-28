@@ -13,6 +13,10 @@ describe("parseWebSender", () => {
     for (const id of [PER_SITE, PER_SITE_PROFILE, "MSEdge!https://www.facebook.com/"]) expect(parseWebSender(id)).toEqual({ host: "www.facebook.com", hostAumid: "MSEdge" });
     expect(parseWebSender(`${EDGE}!http://intranet.example.test:8080/`)?.host).toBe("intranet.example.test");
   });
+  it("địa chỉ khởi động của ứng dụng web có đuôi ?…/#… vẫn là trang đó", () => {
+    expect(parseWebSender(`${EDGE}!https://www.facebook.com/?ref=homescreenpwa`)).toEqual({ host: "www.facebook.com", hostAumid: "MSEdge" });
+    expect(parseWebSender("MSEdge!https://chat.zalo.me/#home")?.host).toBe("chat.zalo.me");
+  });
   it("chuỗi lạ, đường dẫn, traversal, app khác: không nhận", () => {
     for (const bad of [
       "https://evil", "https://www.facebook.com/", `${EDGE}!App`, `${EDGE}!https://evil/`, `${EDGE}!https://www.facebook.com/x`,
@@ -84,7 +88,7 @@ describe("bảng trang", () => {
   it("ô hình tự vẽ: SVG tại chỗ, trang quen có màu riêng, trang lạ lấy chữ đầu của miền", () => {
     const svg = (h: string) => Buffer.from(siteTileUrl(h).replace(/^data:image\/svg\+xml;base64,/, ""), "base64").toString("utf8");
     expect(siteTileUrl("www.facebook.com")).toMatch(/^data:image\/svg\+xml;base64,[A-Za-z0-9+/]+={0,2}$/);
-    expect(svg("www.facebook.com")).toContain("#1877F2");
+    expect(svg("www.facebook.com")).toContain("#0866FF");
     expect(svg("www.vnexpress.net")).toContain(">V</text>");
     expect(svg("www.vnexpress.net")).not.toContain("vnexpress");
     // Không tải gì từ mạng, không script.
@@ -122,5 +126,22 @@ describe("resolveWebSender", () => {
   it("không có bản ghi: chỉ dùng dòng cuối của trình duyệt", () => {
     expect(resolveWebSender({ app: "Google Chrome", aumid: "Chrome", tail: "mail.google.com", at }).site).toBe("mail.google.com");
     expect(resolveWebSender({ app: "Zalo", aumid: "com.vng.zalo", tail: "mail.google.com", at }).site).toBeUndefined();
+  });
+});
+
+describe("logo Facebook / Messenger", () => {
+  const svg = (host: string) => Buffer.from(siteTileUrl(host).split(",")[1]!, "base64").toString("utf8");
+
+  it("Facebook: vòng tròn xanh #0866FF, chữ f trắng bằng đường vẽ (không phải chữ của phông máy)", () => {
+    const s = svg("www.facebook.com");
+    expect(s).toContain('fill="#0866FF"');
+    expect(s).toContain('<circle cx="12" cy="12" r="11.9" fill="#fff"/>');
+    expect(s).not.toContain("<text");
+    expect(s).not.toContain("<rect");
+  });
+  it("Messenger: bong bóng có tia chớp, nền chuyển màu", () => {
+    const s = svg("messenger.com");
+    expect(s).toContain("<linearGradient");
+    expect(s).not.toContain("<rect");
   });
 });

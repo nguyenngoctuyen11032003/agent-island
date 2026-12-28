@@ -39,6 +39,8 @@ import { loadSettings } from "../../src/main/settings";
 
 const EDGE = "Microsoft.MicrosoftEdge.Stable_8wekyb3d8bbwe";
 const PER_SITE = `${EDGE}!https://www.facebook.com/`;
+/** Trang ngoài Facebook/Messenger (hai trang đó luôn vẽ logo riêng, không lấy icon Edge lưu). */
+const ZALO_SITE = `${EDGE}!https://chat.zalo.me/`;
 const PNG_URL = "data:image/png;base64,iVBORw0KGgoAAAAN";
 
 afterEach(() => { mainModule?.stop(); notifTap.add = undefined; procs.length = 0; rows.clear(); reads.length = 0; spawned.length = 0; cachedIcon = undefined; setFocusBridge(null); vi.useRealTimers(); });
@@ -93,13 +95,13 @@ describe("island và điểm nghe hộp thư", () => {
   });
 
   it("Edge theo trang: dùng icon Edge đã lưu khi có; không ghi 'www.facebook.com' thành tên của Edge", async () => {
-    rows.set(1, { sender: PER_SITE, arrivalMs: 1000, iconUri: "ms-appdata:///local/ToastCollectionIcons/a.png" });
+    rows.set(1, { sender: ZALO_SITE, arrivalMs: 1000, iconUri: "ms-appdata:///local/ToastCollectionIcons/a.png" });
     cachedIcon = PNG_URL;
     const x = setup();
-    x.toast({ app: "www.facebook.com", aumid: PER_SITE });
+    x.toast({ app: "chat.zalo.me", aumid: ZALO_SITE });
     expect((await appIcons.get(x.latest[0]!.iconKey!)).url).toBe(PNG_URL);
-    expect(x.tapped[0]).toMatchObject({ aumid: "MSEdge", site: "www.facebook.com" });
-    expect(appIcons.nameOf(iconKeyOf("MSEdge"))).not.toBe("www.facebook.com");
+    expect(x.tapped[0]).toMatchObject({ aumid: "MSEdge", site: "chat.zalo.me" });
+    expect(appIcons.nameOf(iconKeyOf("MSEdge"))).not.toBe("chat.zalo.me");
     // Mở app đi qua MSEdge, không phải ID theo trang (máy không phải Windows: không chạy gì).
     const win = process.platform === "win32";
     expect(notifOpen(notifList()[0]!.id)).toBe(win);
@@ -239,9 +241,9 @@ describe("biết trang muộn (thử lại)", () => {
   it("đã biết trang từ ID, bản ghi đến muộn chỉ thêm icon Edge lưu: mục đổi sang ảnh thật", async () => {
     vi.useFakeTimers();
     const x = setup();
-    x.toast({ app: "www.facebook.com", aumid: PER_SITE });
+    x.toast({ app: "chat.zalo.me", aumid: ZALO_SITE });
     const tile = notifList()[0]!.iconKey!;
-    rows.set(1, { sender: PER_SITE, arrivalMs: 1000, iconUri: "ms-appdata:///local/ToastCollectionIcons/a.png" });
+    rows.set(1, { sender: ZALO_SITE, arrivalMs: 1000, iconUri: "ms-appdata:///local/ToastCollectionIcons/a.png" });
     cachedIcon = `${PNG_URL}muon`;
     await vi.advanceTimersByTimeAsync(WEB_RETRY_MS);
     const key = notifList()[0]!.iconKey!;

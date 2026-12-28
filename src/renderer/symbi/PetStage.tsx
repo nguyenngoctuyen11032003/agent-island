@@ -32,7 +32,9 @@ export function PetStage({ settings, lang }: { settings: SymbiSettings; lang: La
   useEffect(() => {
     const el = canvas.current, g = el?.getContext("2d");
     if (!el || !g) return;
-    const player = createPlayer(), speed = createSpeed(), cues = createCues(true);
+    // miệng nhép theo đúng chỗ tiếng bắt đầu, như cửa sổ thật (symbi-overlay-main.ts)
+    let painting = false; const started: Parameters<Pet["hear"]>[] = [];
+    const player = createPlayer((v, i, from) => { if (painting) started.push([v, i, from]); else pet?.hear(v, i, from); }), speed = createSpeed(), cues = createCues(true);
     let slow = false, tuned = "", pet: Pet | null = null, raf = 0, last = 0, seen = true, w = 0, h = 0, dpr = 1;
     const b = createSymbiBrain({ scale, sleepSec: live.current.settings.sleepSec, mode: "follow", calm: live.current.calm, kind: live.current.settings.kind, asCursor: petAsCursor(live.current.settings) });
     brain.current = b;
@@ -54,12 +56,16 @@ export function PetStage({ settings, lang }: { settings: SymbiSettings; lang: La
       player.warm(s.kind, s.sound); if (tuned !== `${s.kind}:${s.sound}`) { tuned = `${s.kind}:${s.sound}`; cues.reset(); }
       const f = b.step(Math.max(0.001, dt * v));
       const heard = level(); if (slow !== (v !== 1)) { slow = v !== 1; if (slow) { player.hush(); cues.reset(); pet.hear("mute", -1); } }
-      const said = cues(f, heard, t).map((c) => [c, player.play(s.kind, c, heard)] as const);
+      painting = true;
+      const said = cues(f, heard, t);
+      for (const c of said) player.play(s.kind, c, heard);
+      painting = false;
       player.glide(s.kind, speed(f.cx, f.cy, f.dt), heard);
       pet.step(f, sc);
       g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
       pet.draw(g, { energy: s.energy, scale: sc, dpr, bones: x, say: PET_SAYS[s.kind][live.current.lang] });
-      for (const [c, variant] of said) pet.hear(c, variant);
+      for (const c of said) pet.hear(c, -1);
+      for (const h of started.splice(0)) pet.hear(...h);
     };
     const run = () => { cancelAnimationFrame(raf); if (seen && !document.hidden) { last = performance.now(); raf = requestAnimationFrame(loop); } else { player.hush(); cues.reset(); } }; // khuất rồi thì im
     // lăn chuột chỉ bị giữ lại sau khi đã bấm vào khung; chưa bấm thì trang vẫn cuộn bình thường

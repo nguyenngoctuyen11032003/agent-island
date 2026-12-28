@@ -3,7 +3,7 @@ import { createBeast } from "../../core/symbi/beast";
 import { breathSeen, createBreath, SLEEP_BREATH } from "../../core/symbi/cues";
 import type { SymbiFrame, SymbiKind } from "../../core/symbi/types";
 import { mouthOf, type Cue, type Voice } from "../../core/symbi/voice";
-import { createVenomPet } from "../../core/symbi/venom-pet";
+import { createVenomPet, venomBreath } from "../../core/symbi/venom-pet";
 import { drawCat } from "./draw-cat";
 import { drawDog } from "./draw-dog";
 import { drawVenomPet } from "./draw-venom";
@@ -21,7 +21,7 @@ function createLips(kind: SymbiKind) {
     /** đang kêu meo, gâu: miệng chỉ theo tiếng, không há thừa sau khi tiếng đã tắt */
     calling: (): boolean => voice === "call" && at < CALL_SEC,
     hear(cue: Cue, variant: number, from = 0): void { const [v, how] = cue.split(":") as [Voice, string?]; if (cue === "mute" || (how === "stop" && v === voice)) { voice = null; return; } if (cue === "unmute" || how === "stop" || variant < 0) return; const o = mouthOf(kind, v, variant); if (v === "tap" || v === "pounce") return; voice = v; open = o; at = from; },
-    step(dt: number): number { if (!voice) return 0; at += dt; if (at > 6) voice = null; return open(at); },
+    step(dt: number): number { if (!voice) return 0; at += dt; if (at > 20) voice = null; return open(at); },
   };
 }
 
@@ -44,5 +44,5 @@ export function createPet(kind: SymbiKind, tendrils: number, rand: () => number 
     return { kind, hear: lips.hear, step, draw: (g, o) => faded(c.frame, g, () => (kind === "dog" ? drawDog : drawCat)(g, c, o)), tendrils: () => {} };
   }
   const v = createVenomPet(tendrils, rand), lips = createLips(kind);
-  return { kind, hear: lips.hear, step: (f, scale) => { v.say = lips.step(f.dt); v.step(f, scale); }, draw: (g, o) => faded(v.frame, g, () => drawVenomPet(g, v, o)), tendrils: v.count };
+  return { kind, hear: lips.hear, step: (f, scale) => { v.say = lips.step(f.dt); v.step(f, scale); if (f.act === "sleep") { breathSeen.sec = venomBreath(v.time); breathSeen.at = performance.now(); } }, draw: (g, o) => faded(v.frame, g, () => drawVenomPet(g, v, o)), tendrils: v.count };
 }
