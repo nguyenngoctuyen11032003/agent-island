@@ -1,5 +1,5 @@
 import { breathSeen } from "../../core/symbi/cues";
-import { BEDS, CONTACT_MS, GLIDE, GLIDE_SPEED, glideAmount, ROLL_RATE, rollSpeed, voiceSteps, VOICE_FULL_ONLY, VOICE_RATE, VOICE_VARIANTS, VOICES, windSteps, type Cue, type Voice } from "../../core/symbi/voice";
+import { BEDS, CONTACT_MS, GLIDE, GLIDE_SPEED, glideAmount, ROLL_RATE, rollSpeed, variantsOf, voiceSteps, VOICE_FULL_ONLY, VOICE_RATE, VOICE_VARIANTS, VOICES, windSteps, type Cue, type Voice } from "../../core/symbi/voice";
 import type { TakeBank } from "../../core/symbi/takes";
 import type { SymbiKind, SymbiSound } from "../../core/symbi/types";
 import { loadTakes } from "./sounds";
@@ -145,8 +145,9 @@ export function createPlayer(onStart?: (voice: Voice, variant: number, from: num
     const src = c.createBufferSource(), gain = c.createGain(), duck = c.createGain(), me: Live = { voice, src, gain, duck, level: level * (soft ? 0.7 : 1), dying: false, begun: false, shape: kind === "venom" && voice === "rest" ? REST_UMBRA : BED[voice]! };
     src.buffer = b; src.loop = true; gain.gain.value = 0; duck.gain.value = 1; src.connect(gain).connect(duck).connect(out); src.onended = () => drop(me); live.push(me);
     // Tiếng ngủ vào đúng pha thở đang thấy trên hình (đầu vòng là đầu hơi hít); tiếng khác vào ở một chỗ bất kỳ nên không lần nào mở đầu giống lần trước
-    const from = (): number => { if (voice !== "rest" || kind === "venom") return Math.random() * b.duration; const ago = (performance.now() - breathSeen.at) / 1000; return ago < 1 ? (breathSeen.sec + ago) % b.duration : 0; };
-    const begin = (): void => { me.begun = true; src.start(c.currentTime, from()); plan(me, true); onStart?.(voice, 0, 0); };
+    const from = (): number => { const ago = (performance.now() - breathSeen.at) / 1000; if (voice === "rest" && ago < 1) return (breathSeen.sec + ago) % b.duration; return voice === "rest" && kind !== "venom" ? 0 : Math.random() * b.duration; };
+    // miệng Umbra nhép theo chỗ trong vòng; mèo, chó giữ cách cũ
+    const begin = (): void => { me.begun = true; const at = from(); src.start(c.currentTime, at); plan(me, true); onStart?.(voice, 0, kind === "venom" ? at : 0); };
     if (c.state === "running") begin(); else c.resume().then(() => { if (!me.dying) begin(); }, () => drop(me));
     return true;
   }
@@ -171,7 +172,7 @@ export function createPlayer(onStart?: (voice: Voice, variant: number, from: num
       // chỉ giữ tiếng của nhân vật đang dùng cho nhẹ bộ nhớ
       for (const k of cache.keys()) if (LEVEL[level] === 0 || !k.startsWith(`${kind}:`)) cache.delete(k);
       if (LEVEL[level] === 0) { release(); return; }
-      const add = (voice: Voice, v: number) => { if (v < VOICE_VARIANTS[voice] && (level === "full" || !VOICE_FULL_ONLY.has(voice))) jobs.push({ key: `${kind}:${voice}:${v}`, make: () => voiceSteps(kind, voice, v, bank), run: null, then: null, until: 0 }); };
+      const add = (voice: Voice, v: number) => { if (v < variantsOf(kind, voice) && (level === "full" || !VOICE_FULL_ONLY.has(voice))) jobs.push({ key: `${kind}:${voice}:${v}`, make: () => voiceSteps(kind, voice, v, bank), run: null, then: null, until: 0 }); };
       // tiếng chạm chuột trước hết, rồi gió, rồi mỗi tiếng một kiểu, sau cùng mới tới các kiểu còn lại
       for (let v = 0; v < VOICE_VARIANTS.tap; v++) add("tap", v);
       jobs.push({ key: `${kind}:wind`, make: () => windSteps(kind), run: null, then: null, until: 0 });
@@ -199,7 +200,7 @@ export function createPlayer(onStart?: (voice: Voice, variant: number, from: num
         }
         if (bed && cache.has(`${kind}:${name}:0`)) return lay(kind, name, how === "soft", loud) ? 0 : -1;
         // không lặp lại kiểu vừa nghe; kiểu nào có sẵn thì dùng ngay
-        const was = spoken.get(`${kind}:${name}`) ?? -1, n = VOICE_VARIANTS[name], ready: number[] = [];
+        const was = spoken.get(`${kind}:${name}`) ?? -1, n = variantsOf(kind, name), ready: number[] = [];
         for (let v = 0; v < n; v++) if (cache.has(`${kind}:${name}:${v}`)) ready.push(v);
         const fresh = ready.length > 1 ? ready.filter((v) => v !== was) : ready, soft = how === "soft";
         if (fresh.length) { const v = fresh[Math.floor(Math.random() * fresh.length)]!; return start(kind, name, v, soft, loud) ? v : -1; }

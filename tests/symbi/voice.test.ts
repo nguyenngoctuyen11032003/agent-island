@@ -379,6 +379,14 @@ describe("loa", () => {
     }
     vi.restoreAllMocks();
   }, 60_000);
+  it("tiếng ngủ của Umbra vào đúng pha thở trên hình khi có đo; miệng khi được vuốt nhận đúng chỗ tiếng bắt đầu", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(0.5); onTestFinished(() => { breathSeen.at = -Infinity; vi.restoreAllMocks(); });
+    const clock = vi.spyOn(performance, "now").mockReturnValue(performance.now()), heard: [Voice, number][] = [], { p, log } = await rig(undefined, (v, _, from) => heard.push([v, from])); p.warm("venom", "full");
+    await until(() => { if (log.srcs.some((x) => x.loop)) return true; breathSeen.sec = 2.5; breathSeen.at = performance.now(); p.play("venom", "rest", "full"); return log.srcs.some((x) => x.loop); });
+    expect(log.srcs.find((x) => x.loop)!.from).toBeCloseTo(2.5, 3); clock.mockRestore();
+    const n = log.srcs.length; await until(() => { if (log.srcs.length > n) return true; p.play("venom", "content", "full"); return log.srcs.length > n; });
+    const src = log.srcs.at(-1)!; expect(src.from).toBeGreaterThan(1); expect(heard.at(-1)).toEqual(["content", src.from]); p.dispose();
+  }, 60_000);
   it("thú cưng tan đi, khung thử bị khuất hay tắt tiếng thì trả thiết bị sau chừng 1,5 giây; tắt riêng một tiếng thì vẫn giữ", async () => {
     type P = Awaited<ReturnType<typeof rig>>["p"];
     for (const [name, cut, freed] of [["tan", (p: P) => p.release(), true], ["khuất", (p: P) => p.hush(), true], ["tắt tiếng", (p: P) => p.warm("cat", "off"), true], ["một tiếng", (p: P) => p.hush("tap"), false]] as const) {

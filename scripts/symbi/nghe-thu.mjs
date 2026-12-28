@@ -50,7 +50,7 @@ for (const kind of Object.keys(KINDS)) for (const voice of new Set([...was.VOICE
   const sides = {}; for (const [side, mod] of [["cu", was], ["moi", now]]) {
     if (!mod.VOICES.includes(voice)) { sides[side] = null; continue; }
     const b = bank(kind), files = [], m = [];
-    for (let i = 0; i < mod.VOICE_VARIANTS[voice]; i++) { const a = mod.renderVoice(kind, voice, i, b), f = `tieng/${kind}-${voice}-${side}-${i + 1}.wav`; writeFileSync(join(out, f), wav(mod.BEDS?.has(voice) ? long(a, ...UP[voice]) : a)); files.push(f); m.push({ sec: a.length / R, peak: a.reduce((x, y) => Math.max(x, Math.abs(y)), 0), loud: loud(a), rms: rms(a), hz: centroid(a) }); }
+    for (let i = 0; i < (mod.variantsOf?.(kind, voice) ?? mod.VOICE_VARIANTS[voice]); i++) { const a = mod.renderVoice(kind, voice, i, b), f = `tieng/${kind}-${voice}-${side}-${i + 1}.wav`; writeFileSync(join(out, f), wav(mod.BEDS?.has(voice) ? long(a, ...UP[voice]) : a)); files.push(f); m.push({ sec: a.length / R, peak: a.reduce((x, y) => Math.max(x, Math.abs(y)), 0), loud: loud(a), rms: rms(a), hz: centroid(a) }); }
     sides[side] = { files, sec: mean(m.map((x) => x.sec)), peak: Math.max(...m.map((x) => x.peak)), loud: mean(m.map((x) => x.loud)), rms: mean(m.map((x) => x.rms)), hz: mean(m.map((x) => x.hz)) };
     const s = sides[side]; csv.push([kind === "venom" ? "umbra" : kind, voice, side, files.length, s.sec.toFixed(2), s.peak.toFixed(2), s.loud.toFixed(1), s.rms.toFixed(1), Math.round(s.hz)].join());
   }
