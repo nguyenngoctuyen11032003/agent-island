@@ -38,8 +38,8 @@ describe("pickAuto", () => {
     expect(p).toMatchObject({ reason: "short", tier: "balanced", model: { id: "c-bal" } });
     expect(p.switchedFrom).toBeUndefined();
   });
-  it("code dài → model sâu", () => {
-    expect(pickAuto({ text: "```py\nprint(1)\n```", models: M, providers: [ready("claude")] }).model?.id).toBe("c-deep");
+  it("code dài cũng ở tầng cân bằng: không tự nhảy lên model đắt", () => {
+    expect(pickAuto({ text: "```py\nprint(1)\n```", models: M, providers: [ready("claude")] }).model?.id).toBe("c-bal");
   });
   it("thiếu tầng mong muốn → tầng gần nhất", () => {
     expect(pickAuto({ text: "hi", models: M, prefer: "codex", providers: [ready("claude"), ready("codex")] }).model?.id).toBe("x-bal");

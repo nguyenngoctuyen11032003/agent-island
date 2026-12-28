@@ -1025,7 +1025,7 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
     <div ref={rootRef} className={`assistant ai aix ${wide ? "aix-wide" : ""} ${drawer ? "drawer-open" : ""}`}>
       {!work && <div className="ai-head aix-head" data-gesture-zone="collapse">
         <button ref={histBtn} type="button" className="ai-ib" onClick={() => { setPicker(false); setDrawer(true); void refresh(); }} title={t("assistant.history")} aria-label={t("assistant.history")} aria-expanded={drawer}><Icon name="history" size={16} /></button>
-        {!live && <ModelPicker choice={choice} onChoose={choose} effort={prefs.effort} onEffort={(e) => updatePrefs((p) => ({ ...p, effort: e }))} prov={{ ...prov, recheck }} prefs={prefs} updatePrefs={updatePrefs} open={picker} setOpen={setPicker} grab={() => void window.island.invoke("island:keyboard", true)} />}
+        {!live && <ModelPicker choice={choice} onChoose={choose} effort={prefs.effort ?? "medium"} onEffort={(e) => updatePrefs((p) => ({ ...p, effort: e }))} prov={{ ...prov, recheck }} prefs={prefs} updatePrefs={updatePrefs} open={picker} setOpen={setPicker} grab={() => void window.island.invoke("island:keyboard", true)} />}
         {live && <span className="grow" />}
         {workOk && !live && <button type="button" className="ai-ib" onClick={() => setWork(true)} title={tw("open")} aria-label={tw("open")}><Icon name="tools" size={16} /></button>}
         <button type="button" className="ai-ib" onClick={toggleWide} title={t(wide ? "assistant.shrink" : "assistant.expand")} aria-label={t(wide ? "assistant.shrink" : "assistant.expand")} aria-pressed={wide}><Icon name={wide ? "shrink" : "expand"} size={16} /></button>

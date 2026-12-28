@@ -60,7 +60,7 @@ function Lead({ src }: { src?: AgentSource }) {
   return <span className="pill-lead" aria-hidden="true">{url ? <AppIconImg url={url} className="app-icon-pill" /> : url === null ? <AppIconWait className="app-icon-pill" /> : <Icon name="agent" size={16} />}</span>;
 }
 
-/** Bong bóng agent: icon nơi chạy; đang tra thì chừa ô cùng cỡ; nơi không có icon (codex, không rõ) thì vẽ biểu tượng loại, không để trống. */
+/** Bong bóng agent: icon nơi chạy; đang tra thì chừa ô cùng cỡ; nơi không có icon (không rõ, chưa cài) thì vẽ biểu tượng loại, không để trống. */
 function BubbleSource({ a, src, size, glyph }: { a: Activity; src: AgentSource; size: number; glyph: number }) {
   const url = useAgentIcon(src);
   if (url) return <SourceBadge src={src} size={size} />;
@@ -96,7 +96,7 @@ function Left({ a, now, media: song, compact, roster, board }: { a: Activity; no
       </span>
     );
   }
-  // Nơi chạy không có icon (codex, không rõ): rơi về huy hiệu thường; icon đang tra thì chừa ô trống, không vẽ hình khác rồi đổi.
+  // Nơi chạy không có icon (không rõ, chưa cài): rơi về huy hiệu thường; icon đang tra thì chừa ô trống, không vẽ hình khác rồi đổi.
   const app = place ? <SourceBadge src={d!.source} size={PILL_ART} /> : place === null ? <AppIconWait className="app-icon-pill" /> : null;
   const small = !!media && compact;
   return (

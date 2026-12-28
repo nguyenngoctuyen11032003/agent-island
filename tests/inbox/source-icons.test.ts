@@ -9,7 +9,7 @@ describe("icon theo nơi agent chạy và thông báo của chính app", () => {
     expect(agentPlaceOfRoutes("agent|vscode")).toBe("vscode");
     expect(agentPlaceOfRoutes("x", ["agent|desktop"])).toBe("desktop");
     expect(agentPlaceOfRoutes("agent|cli")).toBe("cli");
-    for (const r of ["agent|claude", "agent|codex", "agent|unknown", "windows-toast|vscode"]) expect(agentPlaceOfRoutes(r)).toBeUndefined();
+    for (const r of ["agent|claude", "agent|unknown", "windows-toast|vscode"]) expect(agentPlaceOfRoutes(r)).toBeUndefined();
   });
 
   it("yêu cầu quyền mang theo nơi chạy, tiêu đề vẫn là tên agent", () => {

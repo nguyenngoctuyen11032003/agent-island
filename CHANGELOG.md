@@ -6,6 +6,12 @@
 
 ## [Chưa phát hành]
 
+### Model mặc định tiết kiệm và logo đúng cho Codex (2026-12-28)
+
+- Trợ lý và agent chưa chọn model thì dùng Claude Sonnet, hoặc bản cân bằng của Codex (đuôi `-sol`), mức suy luận `medium`. Chế độ "Tự động" không còn tự nâng lên model mạnh; bạn vẫn chọn tay được. Điều khiển máy cũng dùng `medium`.
+- Phiên và thông báo của Codex hiện logo Codex/ChatGPT, lấy từ tiện ích VS Code hoặc app đã cài trên máy (không đóng gói logo vào bộ cài).
+- App Claude cài kiểu Microsoft Store vẫn có icon khi đang đóng.
+
 ### Trợ lý giọng nói, trạng thái agent, clipboard, hộp thư và thú cưng (2026-12-28)
 
 Kiểm bằng test tự động (15.416 đạt). Chưa thử trên máy sạch; chưa thử micro thật, thông báo thật và thao tác chuột thật trên bản build này.

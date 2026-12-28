@@ -1,4 +1,5 @@
 import { homedir } from "node:os";
+import { DEFAULT_CLAUDE_MODEL, DEFAULT_EFFORT } from "../models";
 import { isAbsolute, parse, resolve } from "node:path";
 import {
   apiRouteAllowed, cleanAgentText, describeTool, pickAgentProvider, toolLabel, toolStepCost,
@@ -49,6 +50,8 @@ export interface ServiceDeps {
   /** Ghi PID vào sổ (dọn khi thoát). */
   ledger?: { add(pid: number, exe: string): void; remove(pid: number): void };
   /** Kết quả từng lượt của việc giao từ chat (có convId): quay về đúng cuộc trò chuyện. */
+  /** Model khi người dùng không chọn (Codex đọc cache của CLI). Thiếu → Claude "sonnet", Codex để CLI tự chọn. */
+  defaultModel?(provider: AgentProvider): string;
   chatResult?(r: { convId: string; ok: boolean; text: string; provider: AgentProvider | "api"; model?: string; /** Người dùng vừa bấm dừng: hiện chữ, đừng đọc to. */ silent?: true }): void;
   /** Đang khởi động một việc có điều khiển máy (chưa có phiên việc): giao diện coi là "đang làm" để còn bấm dừng được. */
   opening?(on: boolean): void;
@@ -95,8 +98,6 @@ export type StartInput = { task: string; cwd: string; level?: AgentLevel; cu?: b
   dirChosen?: boolean };
 const COMPUTER_MIN_STEPS = 200;
 const COMPUTER_MIN_SHOTS = 150;
-/** Thao tác máy dùng đúng mức suy nghĩ mặc định của CLI (trước đây ép "low"/"medium" nên làm kém hơn hẳn bản gốc). */
-const COMPUTER_EFFORT = "";
 /** app-server của Codex phải mở được thread trong chừng này, nếu không thì lùi về `codex exec`. */
 const SERVER_READY_MS = 40_000;
 /** Vừa lùi thì các việc sau dùng thẳng `codex exec` một lúc, khỏi chờ lại. */
@@ -377,8 +378,10 @@ export class AgentService {
     const server = provider === "codex" && this.d.now() - this.serverBadAt > SERVER_RETRY_MS;
     const base = computer ? computerSystemPrompt(this.d.lang()) : agentSystemPrompt({ lang: this.d.lang(), cwd, cu: !!cuMcp, level, provider });
     const system = chat ? `${base}\n${chatWorkPrompt(this.d.lang(), !!this.d.cu.available(), provider, server)}` : base;
-    const model = computer || chat ? inp.model ?? (chat ? s.model : "") : s.model;
-    const effort = computer ? COMPUTER_EFFORT : s.effort;
+    // Trống = mặc định tiết kiệm của trợ lý (Claude: sonnet; Codex: model cân bằng), mức medium. Muốn mạnh hơn: Cài đặt › Chế độ làm việc.
+    const model = (computer || chat ? inp.model || (chat ? s.model : "") : s.model)
+      || (this.d.defaultModel?.(provider) ?? (provider === "claude" ? DEFAULT_CLAUDE_MODEL : ""));
+    const effort = s.effort || DEFAULT_EFFORT;
     const userConfig = computer ? false : s.userConfig;
     const userMcp = computer ? false : s.userMcp;
     const execArgs = provider === "codex" ? codexAgentArgs({ level, cwd, model, effort, userConfig, cu: cuMcp }) : [];
