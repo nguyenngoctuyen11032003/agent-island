@@ -1,15 +1,20 @@
 /**
- * Trang web hay gửi thông báo: tên hiển thị, màu và ô hình TỰ VẼ (chữ đầu hoặc hình đơn giản), không chép logo thương hiệu
- * (THIRD_PARTY_NOTICES.md). Thuần, không tải gì từ mạng.
+ * Trang web hay gửi thông báo: tên hiển thị, màu và ô hình TỰ VẼ (chữ đầu hoặc hình đơn giản). Riêng Facebook và Messenger
+ * vẽ đúng logo chính thức bằng vectơ (chủ dự án yêu cầu; THIRD_PARTY_NOTICES.md). Thuần, không tải gì từ mạng.
  */
 export type Glyph = "mail" | "bubble" | "calendar" | "video" | "play" | "send" | "phone" | "camera" | "note" | "bag";
-export interface Site { id: string; name: string; color: string; /** 1–2 chữ, hoặc hình vẽ sẵn. */ letter?: string; glyph?: Glyph; hosts: readonly string[] }
+export interface Site { id: string; name: string; color: string; /** 1–2 chữ, hoặc hình vẽ sẵn. */ letter?: string; glyph?: Glyph; /** Logo vectơ (nội dung SVG 24×24) thay cho cả ô hình và icon Edge đã lưu. */ logo?: string; hosts: readonly string[] }
 
 const s = (id: string, name: string, color: string, mark: { letter: string } | { glyph: Glyph }, ...hosts: string[]): Site => ({ id, name, color, ...mark, hosts });
 
+/** Đường vẽ logo (lưới 24×24, theo bộ Simple Icons, CC0). Facebook: vòng tròn khoét chữ f, nền trắng phía sau cho chữ trắng. */
+const FACEBOOK_LOGO = '<circle cx="12" cy="12" r="11.9" fill="#fff"/><path fill="#0866FF" d="M9.101 23.691v-7.98H6.627v-3.667h2.474v-1.58c0-4.085 1.848-5.978 5.858-5.978.401 0 .955.042 1.468.103a8.68 8.68 0 0 1 1.141.195v3.325a8.623 8.623 0 0 0-.653-.036 26.805 26.805 0 0 0-.733-.009c-.707 0-1.259.096-1.675.309a1.686 1.686 0 0 0-.679.622c-.258.42-.374.995-.374 1.752v1.297h3.919l-.386 2.103-.287 1.564h-3.246v8.245C19.396 23.238 24 18.179 24 12.044c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.628 3.874 10.35 9.101 11.647Z"/>';
+/** Messenger: bong bóng nền chuyển màu, tia chớp trắng (nền trắng nằm dưới phần khoét). */
+const MESSENGER_LOGO = '<defs><linearGradient id="m" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#0866FF"/><stop offset=".6" stop-color="#A334FA"/><stop offset="1" stop-color="#FF6F8F"/></linearGradient></defs><ellipse cx="12" cy="11.6" rx="9" ry="8" fill="#fff"/><path fill="url(#m)" d="M12 0C5.24 0 0 4.952 0 11.64c0 3.499 1.434 6.521 3.769 8.61a.96.96 0 0 1 .323.683l.065 2.135a.96.96 0 0 0 1.347.85l2.381-1.053a.96.96 0 0 1 .641-.046A13 13 0 0 0 12 23.28c6.76 0 12-4.952 12-11.64S18.76 0 12 0m7.198 8.963-3.525 5.592a1.8 1.8 0 0 1-2.603.48l-2.804-2.102a.72.72 0 0 0-.867 0l-3.785 2.872c-.505.384-1.165-.222-.825-.758l3.525-5.592a1.8 1.8 0 0 1 2.603-.48l2.804 2.102a.72.72 0 0 0 .866 0l3.786-2.872c.505-.384 1.165.222.825.758"/>';
+
 export const SITES: readonly Site[] = [
-  s("facebook", "Facebook", "#1877F2", { letter: "f" }, "facebook.com", "fb.com"),
-  s("messenger", "Messenger", "#7B3FE4", { glyph: "bubble" }, "messenger.com"),
+  { ...s("facebook", "Facebook", "#0866FF", { letter: "f" }, "facebook.com", "fb.com"), logo: FACEBOOK_LOGO },
+  { ...s("messenger", "Messenger", "#0866FF", { glyph: "bubble" }, "messenger.com"), logo: MESSENGER_LOGO },
   s("zalo", "Zalo", "#0068FF", { letter: "Z" }, "zalo.me"),
   s("gmail", "Gmail", "#C5221F", { glyph: "mail" }, "mail.google.com"),
   s("google-chat", "Google Chat", "#00832D", { glyph: "bubble" }, "chat.google.com"),
@@ -62,15 +67,17 @@ const GLYPHS: Record<Glyph, string> = {
 /** Nền cho trang lạ: chọn theo miền để hai trang khác nhau dễ phân biệt. */
 const PLAIN = ["#5B6B82", "#6D5A8C", "#3F7A6E", "#8A5A44", "#4D6A99", "#7A4F63"];
 
+const svgUrl = (body: string) => `data:image/svg+xml;base64,${btoa(`<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 24 24">${body}</svg>`)}`;
+
 /** Ô hình của một trang: data URL SVG (dùng như ảnh app). Chỉ chữ đầu của miền lạ đi vào ảnh. */
 export function siteTileUrl(host: string): string {
   const site = siteOfHost(host);
+  if (site?.logo) return svgUrl(site.logo);
   const color = site?.color ?? PLAIN[[...siteName(host)].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 0) % PLAIN.length]!;
   const letter = site ? site.letter : (/[a-z0-9]/i.exec(siteName(host))?.[0] ?? "?").toUpperCase();
   const mark = site?.glyph
     ? `<g fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${GLYPHS[site.glyph]}</g>`
     : `<text x="12" y="${(letter?.length ?? 1) > 1 ? 16 : 17}" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-size="${(letter?.length ?? 1) > 1 ? 11 : 14}" font-weight="700" fill="#fff">${letter}</text>`;
   // Viền trắng mờ: ô màu đen/sẫm vẫn thấy rõ trên nền island tối.
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="${color}"/><rect x=".5" y=".5" width="23" height="23" rx="5.5" fill="none" stroke="#fff" stroke-opacity=".22"/>${mark}</svg>`;
-  return `data:image/svg+xml;base64,${btoa(svg)}`;
+  return svgUrl(`<rect width="24" height="24" rx="6" fill="${color}"/><rect x=".5" y=".5" width="23" height="23" rx="5.5" fill="none" stroke="#fff" stroke-opacity=".22"/>${mark}`);
 }
