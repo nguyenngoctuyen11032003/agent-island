@@ -6,6 +6,7 @@ import { isAgentLevel, WORK_CHANNELS, type AgentAvailability, type AgentModeSett
 import type { AgentImage } from "../../core/agent-mode-parse";
 import type { FeatureContext } from "../ipc-registry";
 import { emitChatTaskResult, setComputerRunner } from "../app/computer-task";
+import cuFragment from "../settings-fragments/cu";
 import { broker, ctx as shell } from "../app/context";
 import { hub } from "../app/agents-hub";
 import { fragmentOf } from "../settings-fragments";
@@ -144,6 +145,7 @@ export function register(f: FeatureContext): void {
   // Trợ lý chat → Điều khiển máy: thư mục trung lập, đúng nhà cung cấp/model của cuộc trò chuyện.
   setComputerRunner({
     ready: () => !!deps.cu.available(),
+    canEnable: () => process.platform === "win32" && !fragmentOf(f.settings(), cuFragment).enabled,
     run: async (task, o) => {
       const cwd = join(DATA_DIR, "assistant-cwd");
       try { mkdirSync(cwd, { recursive: true }); } catch { /* service sẽ báo bad-cwd */ }

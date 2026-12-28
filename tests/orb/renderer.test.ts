@@ -234,6 +234,10 @@ describe("overBubble: phần bấm được của cụm trò chuyện (chữ th�
     // Đang đóng chat mà vẫn điều khiển: viên không được biến mất.
     expect(bubble({ closing: true, control: "working", status: "working" })).toContain('data-shown="true"');
   });
+  it("đang điều khiển máy: viên nói đang làm bước nào; đang nhường thì vẫn báo đang nhường", () => {
+    expect(bubble({ control: "working", status: "working", step: "Đang vẽ 12 nét" })).toContain("Đang vẽ 12 nét");
+    expect(bubble({ control: "paused", status: "paused", step: "Đang vẽ 12 nét" })).not.toContain("Đang vẽ 12 nét");
+  });
   it("có việc chờ duyệt: thẻ nằm trong khung, đứng trước xin quyền và đề xuất; viên vẫn bấm được để dừng", () => {
     const ask = { id: "p1", kind: "action", risk: "high", title: "Gửi tin cho Lan", reasons: ["high:send"], preview: "Chào", previewOf: "send", textLength: 4, expiresAt: Date.now() + 30_000 };
     const h = bubble({ control: "working", status: "working" }, { ask, perms: [{ id: 1, tool: "Bash", target: "npm run build" }], proposals: [{ text: "Nhắc việc" }] });

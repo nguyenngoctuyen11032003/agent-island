@@ -20,7 +20,7 @@ describe.skipIf(process.platform !== "win32")("helper: dừng ngay cả khi đan
   }, 20_000);
 
   it("dừng giữa lúc kéo và đang giữ phím: nhả nút chuột, nhả phím, không còn cú di chuột nào sau đó", async () => {
-    await s.h.call("kdown", ["17"]); const p = s.h.call("drag", [100, 300, 1000, 300, "l", "16"], 20_000); await sleep(250); s.h.halt!();
+    await s.h.call("move", [100, 300]); await s.h.call("kdown", ["17"]); const p = s.h.call("drag", [100, 300, 1000, 300, "l", "16"], 20_000); await sleep(250); s.h.halt!();
     expect((await p).ok).toBe(false); const l = await s.log();
     expect(l.mouse.at(-1)!.k).toBe("Ul"); expect(l.mouse.filter((e) => e.k === "Dl")).toHaveLength(1);
     for (const vk of [16, 17]) expect(l.keys.filter((k) => k.vk === vk).at(-1), `phím ${vk}`).toMatchObject({ up: true });

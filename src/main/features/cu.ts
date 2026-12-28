@@ -69,7 +69,7 @@ export function register(ctx: FeatureContext): void {
     setTimeout, clearTimeout, setInterval, clearInterval,
     openHelper: openRealHelper,
     releaseLeftHeld,
-    makeExecutor: (h, alive, avoid, sent) => realMakeExecutor(h, alive, avoid, async () => { if (protect(true) > 0) await settle(); }, sent),
+    makeExecutor: (h, alive, avoid, sent, yields) => realMakeExecutor(h, alive, avoid, async () => { if (protect(true) > 0) await settle(); }, sent, yields),
     startServer: (handle, info) => startCuServer({ handle, info, log: (m) => ctx.log(m) }),
     registerHotkey: realHotkeys.registerHotkey,
     unregisterHotkey: realHotkeys.unregisterHotkey,

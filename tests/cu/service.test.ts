@@ -207,6 +207,15 @@ describe("thẻ duyệt việc rủi ro, nhường khi người dùng chạm má
   });
 });
 
+describe("tắt nhường (yieldToUser=false): dùng máy song song", () => {
+  it("chạm chuột không làm trợ lý dừng; desktop bảo mật và phím dừng vẫn dừng", async () => {
+    const x = world({ level: "ask-high", yieldToUser: false }); await x.svc.start({ level: "ask-high" }); await x.w.handle!(...tr("move", { x: 1, y: 1 }));
+    x.w.user = true; await tick(400); expect(x.svc.status().session!.state).toBe("running");
+    expect((await x.w.handle!(...tr("move", { x: 1, y: 1 }))).ok).toBe(true); expect(x.w.execs).toEqual(["move", "move"]);
+    x.w.secure = true; await tick(400); expect(x.svc.status().session!.state).toBe("stopped");
+  });
+});
+
 describe("gợi ý trả lời thẻ bằng giọng nói (cu:voice-hint)", () => {
   it("chỉ gắn cho đúng thẻ đang chờ; id sai/cũ bỏ qua; tắt lại được; không đổi hạn hay quyết định", async () => {
     const x = world(); await x.svc.start({ level: "ask-medium" });

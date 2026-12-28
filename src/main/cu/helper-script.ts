@@ -187,9 +187,19 @@ public static class CU {
     POINT p; GetCursorPos(out p);
     if (Math.Abs(p.x - x) > 1 || Math.Abs(p.y - y) > 1) { SetCursorPos(x, y); }
   }
+  // Đi tới đích như tay người (nhanh dần rồi chậm dần, xa thì lâu hơn) để người dùng nhìn theo được; dừng khẩn cắt ngang ngay ở Send.
+  static void Glide(int x, int y) {
+    POINT p; GetCursorPos(out p);
+    double dist = Math.Sqrt((double)(x - p.x) * (x - p.x) + (double)(y - p.y) * (y - p.y));
+    if (dist > 6) {
+      double ms = Math.Min(550.0, 160 + dist * 0.3), t; var w = System.Diagnostics.Stopwatch.StartNew();
+      while ((t = w.Elapsed.TotalMilliseconds / ms) < 1) { double k = t * t * (3 - 2 * t); MoveTo(p.x + (int)Math.Round((x - p.x) * k), p.y + (int)Math.Round((y - p.y) * k)); Thread.Sleep(8); }
+    }
+    MoveTo(x, y);
+  }
   // Đưa con trỏ tới điểm đích; "tại con trỏ" = chỗ trợ lý đã đặt lần cuối (người dùng có thể vừa nhích nhẹ). Trả false nếu không phải di chuyển.
   static bool Goto(int x, int y) {
-    if (x != CUR && y != CUR) { MoveTo(x, y); return true; }
+    if (x != CUR && y != CUR) { Glide(x, y); return true; }
     if (!injValid) return false;
     POINT p; GetCursorPos(out p); if (p.x == injX && p.y == injY) return false;
     if (Math.Abs(p.x - injX) > TAKE || Math.Abs(p.y - injY) > TAKE) return false;
@@ -208,7 +218,7 @@ public static class CU {
   static void Held(string b, bool on) { if (b == "r") heldR = on; else if (b == "m") heldM = on; else heldL = on; }
 
   public static string Pos2() { return Pos(); }
-  public static string Move(int x, int y) { MoveTo(x, y); Thread.Sleep(10); Mark(); return Pos(); }
+  public static string Move(int x, int y) { Glide(x, y); Thread.Sleep(10); Mark(); return Pos(); }
   public static string Click(int x, int y, string b, int n, string mods) {
     int[] m = Mods(mods);
     if (Goto(x, y)) Thread.Sleep(25);
@@ -225,7 +235,7 @@ public static class CU {
   public static string Drag(int x1, int y1, int x2, int y2, string b, string mods) {
     int[] m = Mods(mods);
     if (x1 == CUR || y1 == CUR) { Goto(CUR, CUR); POINT p; GetCursorPos(out p); x1 = p.x; y1 = p.y; }
-    MoveTo(x1, y1); Thread.Sleep(40);
+    Glide(x1, y1); Thread.Sleep(40);
     ModsDown(m);
     try {
       Press(b); Thread.Sleep(50);
@@ -261,17 +271,17 @@ public static class CU {
       return "{\"ok\":false,\"why\":\"other-window\",\"title\":" + J(root == IntPtr.Zero ? "" : Title(root)) + ",\"exe\":" + J(pid == 0 ? "" : Exe(pid)) + "}";
     }
     trailN = 0; offX = offY = 0;
-    MoveTo(x, y); PenAt(x, y); Thread.Sleep(12);
+    Glide(x, y); PenAt(x, y); Thread.Sleep(12);
     Press("l"); Thread.Sleep(8);
     return "{\"ok\":true,\"hwnd\":" + fg.ToInt64() + "}";
   }
-  public static string PenMove(string pts) {
+  public static string PenMove(string pts, bool yield) {
     if (!heldL) return "{\"ok\":false,\"why\":\"pen-up\"}";
     var clock = System.Diagnostics.Stopwatch.StartNew(); double due = 0; bool user = false;
     foreach (string q in pts.Split(';')) {
       string[] v = q.Split(','); due += int.Parse(v[2]);
       while (clock.Elapsed.TotalMilliseconds < due - 0.5) Thread.Sleep(1);
-      if (PenPushed()) { user = true; break; }
+      if (yield && PenPushed()) { user = true; break; }
       PenAt(int.Parse(v[0]), int.Parse(v[1]));
     }
     if (user) Unpress("l"); else Mark();
@@ -760,7 +770,7 @@ while ($null -ne ($line = [CU]::Next())) {
       'mbtn' { $r = [CU]::Button([int]$a[2], [int]$a[3], $a[4], ($a[5] -eq '1')) }
       'drag' { $r = [CU]::Drag([int]$a[2], [int]$a[3], [int]$a[4], [int]$a[5], $a[6], $a[7]) }
       'pdown' { $r = [CU]::PenDown([int]$a[2], [int]$a[3], [long]$a[4]) }
-      'pmove' { $r = [CU]::PenMove($a[2]) }
+      'pmove' { $r = [CU]::PenMove($a[2], ($a[3] -ne '0')) }
       'pup' { $r = [CU]::PenUp() }
       'wheel' { $r = [CU]::Wheel([int]$a[2], [int]$a[3], [int]$a[4], [int]$a[5], $a[6]) }
       'hold' { $r = [CU]::Hold([int[]]($a[2].Split(',') | ForEach-Object { [int]$_ }), [int]$a[3]) }

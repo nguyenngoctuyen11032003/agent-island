@@ -67,6 +67,9 @@ export interface ChatDeps {
   workEnabled?(): boolean;
   /** Bật công tắc Chế độ làm việc (chỉ gọi khi người dùng bấm thẻ needsEnable). */
   enableWork?(): void | Promise<void>;
+  /** Như trên cho Điều khiển máy (features.cu.enabled) và hành động `computer`. */
+  computerEnabled?(): boolean;
+  enableComputer?(): void | Promise<void>;
   /** Mô tả đích thực mà hành động sẽ tác động (ví dụ tên app tìm được), để hiện trên thẻ xác nhận. */
   preview(a: IslandAction): string | undefined;
   /** Đường dẫn đích của hành động `open` lúc tạo thẻ (lưu vào thẻ; xác nhận chỉ mở đúng đường dẫn này). undefined = chưa xem trước được. */
@@ -388,7 +391,7 @@ export class ChatController {
         const was = r.actions[i];
         const brief = isJob(a) && was && isJob(was) ? buildBrief({ question, past: spoken, task: a.task, proposed: was.task }) : undefined;
         const path = a.type === "open" ? this.d.openPath?.(a.query) : undefined;
-        const needsEnable = a.type === "work" && this.d.workEnabled?.() === false;
+        const needsEnable = (a.type === "work" && this.d.workEnabled?.() === false) || (a.type === "computer" && this.d.computerEnabled?.() === false);
         return { action: a, state: "pending" as const, preview: this.d.preview(a), ...(path ? { path } : {}), ...(needsEnable ? { needsEnable: true } : {}), ...(brief ? { brief } : {}) };
       });
       const autoRun = actions.map((it) => (fast || this.mayAuto(it, said, agreed)) && !it.needsEnable);
@@ -494,10 +497,10 @@ export class ChatController {
       }
       toRun = { ...a, path: item.path };
     }
-    // Chế độ làm việc đang tắt: bấm thẻ là sự đồng ý của người dùng để BẬT công tắc (không có đường mã nào tự bật).
-    if (a.type === "work" && item.needsEnable) {
-      try { await this.d.enableWork?.(); } catch (e) {
-        const note = `Không bật được Chế độ làm việc: ${(e as Error).message}`;
+    // Công tắc đang tắt: bấm thẻ là sự đồng ý của người dùng để BẬT (không có đường mã nào tự bật).
+    if ((a.type === "work" || a.type === "computer") && item.needsEnable) {
+      try { await (a.type === "work" ? this.d.enableWork?.() : this.d.enableComputer?.()); } catch (e) {
+        const note = `Không bật được ${a.type === "work" ? "Chế độ làm việc" : "Điều khiển máy"}: ${(e as Error).message}`;
         this.d.store.setActionState(convId, msgId, index, "failed", note);
         this.d.emit({ type: "action", convId, msgId, index, state: "failed", note });
         return { ok: false, message: note };

@@ -469,7 +469,7 @@ export function App() {
   const act = useAssistantActivity(stageRef, view === "assistant", orb.view.orbMounted && (reduce || micLevelNeeded), orb.view.orbMounted || ocOpen);
   const live = act.live || isHeld(holds, "live");
   const oc = useOrbChat({
-    settings: parseOrbChatSettings(snap?.settings.features?.orbchat), act, busyHold: live || isHeld(holds, "speech"), speech: isHeld(holds, "speech"), urgent: permsPending || act.proposals.length > 0 || !!cu.ask, control: reviewing ? "idle" : cu.phase,
+    settings: parseOrbChatSettings(snap?.settings.features?.orbchat), act, busyHold: live || isHeld(holds, "speech"), speech: isHeld(holds, "speech"), urgent: permsPending || act.proposals.length > 0 || !!cu.ask, control: reviewing ? "idle" : cu.phase, step: cu.step,
     prepare: () => { setView("assistant"); setForceClosed(false); setNoticeOpen(false); },
     auto: bubbleAuto || cuHold,
   });

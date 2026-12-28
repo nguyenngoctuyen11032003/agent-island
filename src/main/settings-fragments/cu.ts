@@ -10,14 +10,15 @@ import { bool, int, oneOf, record } from "./validate";
  *  - hotkey: phím dừng khẩn cấp toàn cục (đăng ký chỉ khi có phiên). Không hợp lệ/đụng phím hệ thống → giữ giá trị cũ.
  *  - maxActionsPerMin: giới hạn tần suất hành động (1–120).
  *  - showPointer: con trỏ riêng của trợ lý hiện ở điểm sắp thao tác. Bật sẵn, kể cả với cài đặt lưu từ bản chưa có mục này.
+ *  - yieldToUser: chạm chuột/bàn phím thì trợ lý nhường. MẶC ĐỊNH TẮT (người dùng dùng máy song song); dừng bằng phím dừng khẩn cấp hoặc bong bóng.
  *  - rev: phiên bản của dạng lưu (chỉ để nhận ra cài đặt cũ). Phiên điều khiển không còn hạn giờ nên không có mục thời hạn.
  */
-export interface CuSettings { enabled: boolean; level: SessionLevel; hotkey: string; maxActionsPerMin: number; showPointer: boolean; rev: number }
+export interface CuSettings { enabled: boolean; level: SessionLevel; hotkey: string; maxActionsPerMin: number; showPointer: boolean; yieldToUser: boolean; rev: number }
 
 const REV = 2;
 const cu = defineFragment<CuSettings>({
   ns: "cu",
-  defaults: { enabled: false, level: "ask-high", hotkey: DEFAULT_STOP_HOTKEY, maxActionsPerMin: 90, showPointer: true, rev: REV },
+  defaults: { enabled: false, level: "ask-high", hotkey: DEFAULT_STOP_HOTKEY, maxActionsPerMin: 90, showPointer: true, yieldToUser: false, rev: REV },
   validate: (raw, fb) => {
     const r = record(raw);
     const hk = checkStopHotkey(r.hotkey);
@@ -29,6 +30,7 @@ const cu = defineFragment<CuSettings>({
       hotkey: hk.ok ? hk.accelerator : (checkStopHotkey(fb.hotkey).ok ? fb.hotkey : DEFAULT_STOP_HOTKEY),
       maxActionsPerMin: int(r.maxActionsPerMin, 1, 120, fb.maxActionsPerMin),
       showPointer: bool(r.showPointer, fb.showPointer),
+      yieldToUser: bool(r.yieldToUser, fb.yieldToUser),
       rev: REV,
     };
   },

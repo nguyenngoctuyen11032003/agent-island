@@ -91,7 +91,7 @@ describe("kho nhật ký", () => {
 
 describe("mảnh cài đặt cu", () => {
   it("MẶC ĐỊNH TẮT; mặc định hợp lý", () => {
-    expect(cuFragment.defaults).toEqual({ enabled: false, level: "ask-high", hotkey: "Ctrl+Alt+Shift+S", maxActionsPerMin: 90, showPointer: true, rev: 2 });
+    expect(cuFragment.defaults).toEqual({ enabled: false, level: "ask-high", hotkey: "Ctrl+Alt+Shift+S", maxActionsPerMin: 90, showPointer: true, yieldToUser: false, rev: 2 });
     expect(cuFragment.validate(undefined, cuFragment.defaults).enabled).toBe(false); expect(cuFragment.validate({ enabled: "yes" }, cuFragment.defaults).enabled).toBe(false);
   });
   it("kiểm tra đầu vào: kẹp số, mức lạ, phím tắt yếu/hệ thống bị bỏ", () => {
@@ -105,7 +105,7 @@ describe("mảnh cài đặt cu", () => {
   it("con trỏ của trợ lý: bật sẵn; cài đặt lưu từ bản cũ (chưa có mục này) nâng lên thành bật mà giữ nguyên phần còn lại; đã tắt thì vẫn tắt; giá trị lạ giữ mức đang dùng", () => {
     const old = { enabled: true, level: "ask-high", maxMinutes: 45, hotkey: "Ctrl+Shift+K", maxActionsPerMin: 60 };
     const { maxMinutes: _gone, ...kept } = old;
-    expect(cuFragment.validate(old, cuFragment.defaults)).toEqual({ ...kept, showPointer: true, rev: 2 });
+    expect(cuFragment.validate(old, cuFragment.defaults)).toEqual({ ...kept, showPointer: true, yieldToUser: false, rev: 2 });
     const off = cuFragment.validate({ ...old, showPointer: false }, cuFragment.defaults); expect(off.showPointer).toBe(false);
     expect(cuFragment.validate({ ...off, showPointer: "có" }, off).showPointer).toBe(false);
   });

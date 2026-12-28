@@ -8,8 +8,8 @@ import { ConfirmButton, Group, Num, Row, Toggle } from "../settings-ui";
 import type { CuT } from "./i18n";
 import { actionKey, decisionKey, fill, riskKey, riskTone, startFailKey, stopKey } from "./model";
 
-export interface CuConfig { enabled: boolean; level: SessionLevel; hotkey: string; maxActionsPerMin: number; showPointer: boolean }
-export const CU_DEFAULTS: CuConfig = { enabled: false, level: "ask-high", hotkey: "Ctrl+Alt+Shift+S", maxActionsPerMin: 90, showPointer: true };
+export interface CuConfig { enabled: boolean; level: SessionLevel; hotkey: string; maxActionsPerMin: number; showPointer: boolean; yieldToUser: boolean }
+export const CU_DEFAULTS: CuConfig = { enabled: false, level: "ask-high", hotkey: "Ctrl+Alt+Shift+S", maxActionsPerMin: 90, showPointer: true, yieldToUser: false };
 
 export interface CuSettingsViewProps {
   t: CuT;
@@ -138,6 +138,9 @@ export function CuSettingsView(p: CuSettingsViewProps): ReactNode {
             </Row>
             <Row title={t("cu.maxActionsTitle")} desc={t("cu.maxActionsDesc")}>
               <Num v={cfg.maxActionsPerMin} min={1} max={120} unit={t("cu.actionsUnit")} set={(n) => on.setCfg({ maxActionsPerMin: n })} />
+            </Row>
+            <Row title={t("cu.yieldTitle")} desc={t("cu.yieldDesc")}>
+              <Toggle on={cfg.yieldToUser} onChange={(v) => on.setCfg({ yieldToUser: v })} label={t("cu.yieldTitle")} />
             </Row>
             <Row title={t("cu.pointerTitle")} desc={t("cu.pointerDesc")}>
               <Toggle on={cfg.showPointer} onChange={(v) => on.setCfg({ showPointer: v })} label={t("cu.pointerTitle")} />

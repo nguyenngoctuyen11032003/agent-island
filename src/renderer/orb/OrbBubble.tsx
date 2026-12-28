@@ -163,7 +163,7 @@ export function OrbBubble({ oc, spot, perms = [], ask, proposals = [], onProposa
 
   // Tắt mic là chuyển sang gõ: mở ô nhập (có bàn phím thì Esc mới đóng được bóng). Bật mic: đóng ô, trả bàn phím.
   const toggleMic = () => {
-    if (!oc.live) closeInput(); else if (oc.open) setTyping(true);
+    if (oc.live) setTyping(true); else closeInput();
     oc.mic();
   };
 
@@ -202,9 +202,11 @@ export function OrbBubble({ oc, spot, perms = [], ask, proposals = [], onProposa
   const vars = { "--ocb-l": `${spot.room.left}px`, "--ocb-r": `${spot.room.right}px` } as CSSProperties;
   // Nghỉ và không có gì chờ: mời hỏi thay vì "Sẵn sàng".
   const barText = oc.status === "idle" && !waiting ? L.ask : stateText;
+  // Đang thao tác: nói đang làm bước nào; nhường bạn / nghe / đọc thì giữ nhãn trạng thái.
+  const doing = oc.status === "working" && !waiting && oc.step ? oc.step : stateText;
   const head = (
     <span className="ocb-head" role="status" aria-live="polite">
-      <span className="ocb-state">{stateText}</span>
+      <span className="ocb-state">{doing}</span>
     </span>
   );
   return (
@@ -212,7 +214,7 @@ export function OrbBubble({ oc, spot, perms = [], ask, proposals = [], onProposa
       onKeyDown={(e) => { if (e.key === "Escape" && oc.open) { e.preventDefault(); e.stopPropagation(); oc.close(); } }}>
       {oc.canEnd && !controlling && <button type="button" className="ocb-x ocb-end" data-hit="6" onMouseDown={keep} onClick={oc.end} aria-label={L.end} title={L.end}><Icon name="x" size={12} /></button>}
       {controlling ? (
-        <button type="button" className="ocb-pill" data-hit="" onMouseDown={keep} onClick={() => oc.interrupt()} aria-label={`${stateText} ${L.stop}`} title={L.stop}>
+        <button type="button" className="ocb-pill" data-hit="" onMouseDown={keep} onClick={() => oc.interrupt()} aria-label={`${doing} ${L.stop}`} title={L.stop}>
           {head}
           <span className="ocb-stop" aria-hidden="true"><Icon name="stop" size={14} /></span>
         </button>

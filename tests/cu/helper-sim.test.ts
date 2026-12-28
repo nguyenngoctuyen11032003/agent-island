@@ -75,6 +75,7 @@ describe.skipIf(process.platform !== "win32")("helper C# với chuột/phím gi�
       await s.h.call("pup");
     });
     it("bàn rung nhẹ giữa nét: vẽ tiếp; người dùng kéo chuột đi: NHẢ nút ngay và báo", async () => {
+      await s.h.call("move", [291, 296]); await s.log(); // chuột đã ở điểm đầu: chỉ đếm cú di của nét vẽ
       await s.h.call("pdown", [291, 296, 0]); await s.set("uvx", 60); expect(await s.h.call("pmove", [path(12)])).toMatchObject({ user: false });
       await s.set("uvx", 900); const r = await s.h.call("pmove", [path(40)]); expect(r).toMatchObject({ ok: true, user: true });
       const { mouse } = await s.log(); expect(mouse.at(-1)!.k).toBe("Ul"); expect(mouse.filter((e) => e.k === "m").length).toBeLessThan(45);

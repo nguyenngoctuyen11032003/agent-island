@@ -85,6 +85,7 @@ export function LiveView({ idleSeconds = null, hint, perms = null, voice, phase,
                   <div key={j} className="action-card pending">
                     <div className="act-text">{describeAction(a.action, lang)}</div>
                     {a.preview && <div className="sub wrap">{a.preview}</div>}
+                    {last.actions![j]!.needsEnable && <div className="sub wrap">{t(a.action.type === "computer" ? "assistant.needsEnableCu" : "assistant.needsEnable")}</div>}
                     <div className="actions"><button type="button" className="btn primary small" onClick={() => onDecide(last, j, "confirm")}>{t("assistant.confirm")}</button><button type="button" className="btn small" onClick={() => onDecide(last, j, "dismiss")}>{t("assistant.skip")}</button></div>
                   </div>
                 ))}

@@ -139,8 +139,8 @@ export function realExecutorDeps(helper: ExecutorDepsHelper, alive: () => boolea
 }
 type ExecutorDepsHelper = ExecutorDeps["helper"];
 
-export function realMakeExecutor(helper: ExecutorDepsHelper, alive: () => boolean, avoid: (x: number, y: number) => void, protect: () => Promise<void>, sent?: () => void): CuExecutor {
-  return createExecutor(realExecutorDeps(helper, alive, avoid, protect, sent));
+export function realMakeExecutor(helper: ExecutorDepsHelper, alive: () => boolean, avoid: (x: number, y: number) => void, protect: () => Promise<void>, sent?: () => void, yields?: () => boolean): CuExecutor {
+  return createExecutor({ ...realExecutorDeps(helper, alive, avoid, protect, sent), ...(yields ? { yields } : {}) });
 }
 
 export const realHotkeys: Pick<ServiceDeps, "registerHotkey" | "unregisterHotkey"> = {
