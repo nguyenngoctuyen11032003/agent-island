@@ -616,6 +616,8 @@ export function createVoice(emit: (ev: unknown) => void, deps: VoiceDeps = {}) {
     if (!pcm) throw new VoiceError("bad-audio", "Âm thanh không đúng định dạng");
     const prep = prepareSpeech(pcm);
     const base = { model: MODELS[sel.model].label, gpu: sel.gpu, speechMs: prep.speechMs };
+    /** Lúc người nói cất tiếng (bản ghi vừa kết thúc khi tới đây): để lọc vọng không nuốt câu nói sau khi loa đã im. */
+    const heardAt = t0 - (pcm.samples.length / pcm.rate) * 1000 + prep.onsetMs;
     /** Chữ cuối + cờ tin cậy (và học mức giọng từ câu tin được). */
     const said = (text: string, conf: Conf | null): { text: string; lowTrust: boolean; longOnly?: true } => {
       if (!text) return { text, lowTrust: false };
@@ -641,10 +643,11 @@ export function createVoice(emit: (ev: unknown) => void, deps: VoiceDeps = {}) {
       try {
         let h = await inferServer(srv, bytes, p.lang, prompt, signal);
         let text = finish(h.text, h.conf), retried = false, lang: VoicePrefs["lang"] = p.lang;
-        // Whisper chép lại chính gợi ý (câu ngắn/âm yếu) → coi như không nghe ra.
-        if (!legacy && text && isPromptEcho(text, prompt)) text = "";
+        // Chữ nằm gọn trong gợi ý: có thể whisper chép lại gợi ý (câu ngắn/âm yếu), cũng có thể người dùng nói thật ("hẹn giờ", "cuộc họp").
+        // Nghe lại không gợi ý để phân xử; câu ngắn cũng vậy, nếu không thì lời thật bị bỏ luôn.
+        if (!legacy && text && isPromptEcho(text, prompt)) { retried = true; h = await inferServer(srv, bytes, p.lang, "", signal); text = finish(h.text, h.conf); }
         // Chỉ nghe thấy tiếng của chính trợ lý → trả rỗng ngay, KHÔNG thử lại (bản dịch sang ngôn ngữ kia sẽ lọt qua bộ lọc).
-        if (text && !echo.strip(text, Date.now())) return { text: "", lowTrust: false, ms: Date.now() - t0, ...base };
+        if (text && !echo.strip(text, Date.now(), heardAt)) return { text: "", lowTrust: false, ms: Date.now() - t0, ...base };
         // Ngôn ngữ thứ hai (core/stt-lang.ts): rỗng hoặc whisper tự thấy đoán → thử ngôn ngữ kia, chọn bản tin cậy hơn.
         if (!legacy && shouldTryOtherLang({ text, logprob: h.conf?.avgLogprob ?? null }, prep.speechMs)) {
           const alt = otherLang(p.lang);
@@ -657,8 +660,8 @@ export function createVoice(emit: (ev: unknown) => void, deps: VoiceDeps = {}) {
           } catch { /* ngôn ngữ thứ hai lỗi: giữ kết quả chính */ }
         }
         // Gợi ý từ vựng đôi khi làm whisper bỏ trắng cả câu dù rõ ràng có tiếng nói: chạy lại không gợi ý.
-        if (!text && prep.speechMs >= RETRY_NO_HINT_MS) { retried = true; h = await inferServer(srv, bytes, p.lang, "", signal); text = finish(h.text, h.conf); }
-        return { ...said(echo.strip(text, Date.now()), h.conf), ms: Date.now() - t0, ...base, retried, lang };
+        if (!text && !retried && prep.speechMs >= RETRY_NO_HINT_MS) { retried = true; h = await inferServer(srv, bytes, p.lang, "", signal); text = finish(h.text, h.conf); }
+        return { ...said(echo.strip(text, Date.now(), heardAt), h.conf), ms: Date.now() - t0, ...base, retried, lang };
       }
       catch {
         if (server === srv) stopServer();
@@ -682,13 +685,13 @@ export function createVoice(emit: (ev: unknown) => void, deps: VoiceDeps = {}) {
       }
       let text = finish(out, null), retried = false;
       if (!text && prep.speechMs >= RETRY_NO_HINT_MS) { retried = true; text = finish(await run(sel.exe!, args(sel, false), sel.gpu, signal), null); }
-      return { ...said(echo.strip(text, Date.now()), null), ms: Date.now() - t0, model: MODELS[sel.model].label, gpu: sel.gpu, speechMs: prep.speechMs, retried };
+      return { ...said(echo.strip(text, Date.now(), heardAt), null), ms: Date.now() - t0, model: MODELS[sel.model].label, gpu: sel.gpu, speechMs: prep.speechMs, retried };
     } catch (e) { throw await classify(e); }
     finally { rmSync(tmp, { force: true }); }
   }
 
   const mod: MainModule & {
-    status: typeof status; install: typeof install; repair: typeof repair; transcribe: typeof transcribe; plan: typeof plan; uninstall(): void; cleanTemp(): void; warm: typeof warm; noteSpoken(text: string): void; setVocabProvider(f: VocabProvider): void; setAppProvider(f: AppProvider): void; active(p: VoicePrefs): { model: string; gpu: boolean } | null;
+    status: typeof status; install: typeof install; repair: typeof repair; transcribe: typeof transcribe; plan: typeof plan; uninstall(): void; cleanTemp(): void; warm: typeof warm; noteSpoken(text: string, playMs?: number): void; setVocabProvider(f: VocabProvider): void; setAppProvider(f: AppProvider): void; active(p: VoicePrefs): { model: string; gpu: boolean } | null;
   } = {
     id: "voice",
     requiredPermissions: ["Micro (chỉ khi bạn bấm nút mic). Âm thanh được nhận dạng trên máy, không gửi đi và không lưu lại"],
@@ -698,8 +701,8 @@ export function createVoice(emit: (ev: unknown) => void, deps: VoiceDeps = {}) {
       try { for (const f of readdirSync(VOICE_DIR)) if (/^utt-\d+\.wav$/.test(f)) rmSync(join(VOICE_DIR, f), { force: true }); } catch { /* chưa có thư mục */ }
     },
     status, install, repair, transcribe, plan, warm,
-    /** Gọi mỗi khi trợ lý bắt đầu đọc to một đoạn. */
-    noteSpoken(text: string) { echo.said(text, Date.now()); },
+    /** Gọi mỗi khi trợ lý bắt đầu đọc to một đoạn; `playMs` = đoạn tiếng dài bao lâu. */
+    noteSpoken(text: string, playMs?: number) { echo.said(text, Date.now(), playMs); },
     setVocabProvider(f: VocabProvider) { vocabProvider = f; vocabCache = null; },
     setAppProvider(f: AppProvider) { appProvider = f; vocabCache = null; },
     active(p) { const s = pick(p); return s.exe && s.hasModel ? { model: MODELS[s.model].label, gpu: s.gpu } : null; },

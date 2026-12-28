@@ -3,7 +3,7 @@ import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, use
 import { visibleText } from "../../core/actions";
 import { MAX_CHAT_CHARS, type ConversationSummary } from "../../core/chat-types";
 import { PROVIDER_IDS, type ChatSendOptions, type ProviderId } from "../../core/provider-types";
-import { FIRST_CHUNK_MIN, plainForSpeech, SentenceChunker } from "../../core/speech";
+import { plainForSpeech } from "../../core/speech";
 import { ECHO_TAIL_MS, liveListenDelay } from "../../core/live-timing";
 import { cueEndsAt } from "../audio-busy";
 import type { Snapshot } from "../../core/types";
@@ -20,7 +20,8 @@ import { liveIdle } from "../../core/activity-holds";
 import { END_ASK_WINDOW_MS, endReplies, endStep } from "../../core/voice-end-intent";
 import { liveErrorPolicy } from "../../core/voice-live-policy";
 import { announceActivityEnd, getAssistantDraft, getAssistantEdit, setAssistantDraft, setAssistantEdit, setHold, touchHold, type AssistantEdit } from "../holds";
-import { mergeDraft, pickSpeechId } from "./input-rules";
+import { mergeDraft } from "./input-rules";
+import { SpeechFeed } from "./speech-feed";
 import { PermQueue } from "../permq/PermQueue";
 import { windowActions } from "../permq/actions";
 import { permDefaults } from "../permq/defaults";
@@ -349,25 +350,21 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
   /** Người dùng ngắt: dừng giọng VÀ không đọc tiếp chữ còn stream về trước `done`. */
   const silence = useCallback(() => { speakRef.current = false; hush(); }, [hush]);
   useEffect(() => onEndLiveRequest(() => { setLive(false); hush(); }), [hush]);
-  const speech = useRef<{ id: string | null; len: number; chunker: SentenceChunker }>({ id: null, len: 0, chunker: new SentenceChunker(24, 120, FIRST_CHUNK_MIN, voiceLang) });
+  const speech = useRef<SpeechFeed>(null!);
+  speech.current ??= new SpeechFeed();
   useEffect(() => {
     const sp = speech.current;
-    const picked = pickSpeechId(st.activeId, st.msgs.at(-1), fresh.current, quiet.current);
-    const next = picked === muted.current ? null : picked;
-    if (sp.id && sp.id === muted.current) sp.id = null;
-    if (next && next !== sp.id) {
-      sp.id = next; sp.len = 0; sp.chunker = new SentenceChunker(24, 120, FIRST_CHUNK_MIN, voiceLang);
-      fresh.current.delete(next);
+    if (sp.open(st.activeId, st.msgs.at(-1), fresh.current, quiet.current, muted.current, voiceLang)) {
       // Báo cáo việc giao tới giữa lúc đang nói chuyện: luôn đọc.
       if (!st.activeId && live) speakRef.current = true;
-      traceBind(next);
+      traceBind(sp.id!);
       if (live) setCaption({ you: lastUser(st.msgs)?.content ?? "", ai: "" });
     }
     if (!sp.id) return;
     const m = st.msgs.find((x) => x.id === sp.id) as UiMessage | undefined;
     if (!m) return;
     if (m.error) {
-      sp.id = null;
+      sp.close();
       if (live) {
         // Lỗi thật: lỗi cần bạn xử lý (chưa cài/đăng nhập/hết hạn mức) hoặc lặp lại nhiều lần ⇒ kết thúc kèm lý do (thẻ lỗi có nút xử lý);
         // lỗi thoáng qua (mạng, hết giờ) ⇒ GIỮ Live, báo ngay trên màn Live, bạn nói lại là thử lại.
@@ -377,15 +374,15 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
       }
       return;
     }
-    if (!speakRef.current) { if (!m.streaming) sp.id = null; return; }
+    if (!speakRef.current) { if (!m.streaming) sp.close(); return; }
     const vis = visibleText(m.content);
-    if (m.stopped) { sp.id = null; return; }
-    if (vis && sp.len === 0) traceMark("streamIn");
-    const chunks = sp.chunker.push(vis.slice(sp.len)); sp.len = vis.length;
+    if (m.stopped) { sp.close(); return; }
+    if (vis && sp.empty) traceMark("streamIn");
+    const chunks = sp.push(vis, !!m.streaming);
     if (chunks.length) traceMark("chunk1");
     say(chunks);
     if (live) setCaption((c) => ({ ...c, ai: plainForSpeech(vis, voiceLang), md: vis }));
-    if (!m.streaming) { say(sp.chunker.flush()); sp.id = null; liveErrs.current = 0; }
+    if (!m.streaming) liveErrs.current = 0;
   }, [st.msgs, st.activeId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ---------- thông báo cho trình đọc màn hình: theo câu/đoạn (không đọc từng ký tự), lỗi thì khẩn ---------- */

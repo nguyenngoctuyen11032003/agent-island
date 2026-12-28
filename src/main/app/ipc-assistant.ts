@@ -3,6 +3,8 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pickEngine, type VoiceEnginePref } from "../../core/voice-engine";
+import { parseWav16 } from "../../core/audio";
+import { parseOrbChatSettings } from "../../core/orb-chat";
 import { createWinStt } from "../audio/win-stt";
 import { DATA_DIR } from "../paths";
 import { isBlockedOpenPath } from "../../core/actions";
@@ -163,7 +165,13 @@ export function registerAssistantIpc(): { stop: () => Promise<void> } {
   h("tts:speak", async (_e, text: unknown) => {
     if (typeof text !== "string") return { ok: false, message: "bad input" };
     const t0 = performance.now();
-    try { voiceMod.noteSpoken(text); const wav = await ttsMod.speak(text); return { ok: true, wav: new Uint8Array(wav), ms: Math.round(performance.now() - t0) }; } catch (e) { return { ok: false, message: (e as Error).message }; }
+    try {
+      const wav = await ttsMod.speak(text);
+      // Độ dài tiếng (theo tốc độ đọc đang đặt): bộ lọc vọng cần biết loa kêu tới lúc nào.
+      const pcm = parseWav16(new Uint8Array(wav));
+      voiceMod.noteSpoken(text, pcm ? (pcm.samples.length / pcm.rate) * 1000 * (100 / parseOrbChatSettings(ctx.settings.features?.orbchat).rate) : undefined);
+      return { ok: true, wav: new Uint8Array(wav), ms: Math.round(performance.now() - t0) };
+    } catch (e) { return { ok: false, message: (e as Error).message }; }
   });
   const voicePrefs = () => ({ lang: ctx.settings.voiceLang, quality: ctx.settings.voiceQuality, gpu: ctx.settings.voiceGpu });
   h("voice:status", () => {
