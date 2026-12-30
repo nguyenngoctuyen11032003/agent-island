@@ -1,5 +1,6 @@
 import { existsSync, rmSync, statSync } from "node:fs";
 import { newestTranscriptMtime } from "../adapters/claude-live";
+import { lastWrite } from "../adapters/codex-discover";
 import { closeDenied, holdWaiting, reduce, resolveOne, resolvePermissionWait, shiftClock, tick, type HeldPermission } from "../core/reducer";
 import { stalePermsFor } from "../core/notify-class";
 import { HISTORY_MS, type AgentEvent, type AgentSource, type Session } from "../core/types";
@@ -210,7 +211,7 @@ export class SessionStore {
       if (s.state === "ended") continue;
       let mtime: number | undefined;
       if (s.transcriptPath) {
-        try { mtime = statSync(s.transcriptPath).mtimeMs; } catch { /* không đọc được */ }
+        try { const st = statSync(s.transcriptPath); mtime = s.source === "codex" ? lastWrite(st) : st.mtimeMs; } catch { /* không đọc được */ }
         // Phiên đang chạy mà transcript chính đứng yên: agent phụ / workflow có thể vẫn đang ghi.
         if (mtime !== undefined && (s.state === "running" || s.state === "stale") && now - mtime > this.staleMs / 2) mtime = newestTranscriptMtime(s.transcriptPath, mtime);
       }

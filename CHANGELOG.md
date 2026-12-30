@@ -6,6 +6,10 @@
 
 ## [Chưa phát hành]
 
+### Phiên Codex giao việc tiếp không còn kẹt ở "Xong" (2026-12-30)
+
+- Giao thêm việc trong một phiên Codex đã xong thì tab Agent chuyển lại "đang chạy". Nguyên nhân: app Codex trên Windows giữ tệp rollout mở nên giờ sửa (mtime) đứng yên, island tưởng phiên đã im lâu. Island nay lấy giờ của bản ghi cuối trong tệp. Lỗi này cũng có thể làm một lượt dài bị gắn "im lặng" hoặc bị kết thúc oan.
+
 ### Model mặc định tiết kiệm và logo đúng cho Codex (2026-12-28)
 
 - Trợ lý và agent chưa chọn model thì dùng Claude Sonnet, hoặc bản cân bằng của Codex (đuôi `-sol`), mức suy luận `medium`. Chế độ "Tự động" không còn tự nâng lên model mạnh; bạn vẫn chọn tay được. Điều khiển máy cũng dùng `medium`.

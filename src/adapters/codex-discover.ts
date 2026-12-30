@@ -24,6 +24,7 @@ export interface CodexRollout {
   cwd: string;
   originator?: string;
   path: string;
+  /** Lần ghi cuối (không chỉ mtime của tệp, xem `lastWrite`). */
   mtime: number;
   /** Lượt gần nhất theo bản ghi task_started / task_complete / turn_aborted. */
   turn: "running" | "done" | "aborted" | "none";
@@ -87,6 +88,22 @@ export function parseTurn(text: string, cut: boolean, mtime: number): { turn: Co
   return { turn, turnAt, openTool: turn === "running" && open.size > 0 };
 }
 
+/**
+ * Lần ghi cuối theo hệ thống tệp. App Codex trên Windows giữ rollout mở nên mtime đứng ở lúc mở tệp dù nội dung vẫn được ghi;
+ * ctime thì vẫn tăng theo mỗi lần ghi. Chỉ dùng mtime thì lượt mới của phiên cũ bị coi là "đã im lâu".
+ */
+export const lastWrite = (st: { mtimeMs: number; ctimeMs: number }): number => Math.max(st.mtimeMs, st.ctimeMs);
+
+/** Giờ của bản ghi cuối trong phần đuôi (dòng đang ghi dở vẫn có giờ ở đầu dòng). undefined: đuôi không chứa đầu dòng nào. */
+function lastRecordAt(text: string): number | undefined {
+  const lines = text.split("\n");
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const at = Date.parse(/^\{"timestamp":"([^"]{20,40})"/.exec(lines[i]!)?.[1] ?? "");
+    if (at > 0) return at;
+  }
+  return undefined;
+}
+
 const cache = new Map<string, { key: string; value: CodexRollout | null }>();
 
 export function readCodexRollout(path: string): CodexRollout | null {
@@ -97,7 +114,9 @@ export function readCodexRollout(path: string): CodexRollout | null {
     if (hit?.key === key) return hit.value;
     const meta = parseSessionMeta(slice(path, 0, Math.min(HEAD_BYTES, st.size)));
     const n = Math.min(TAIL_BYTES, st.size);
-    const value = meta ? { ...meta, path, mtime: st.mtimeMs, ...parseTurn(slice(path, st.size - n, n), st.size > n, st.mtimeMs) } : null;
+    const tail = slice(path, st.size - n, n);
+    const mtime = Math.max(st.mtimeMs, lastRecordAt(tail) ?? lastWrite(st));
+    const value = meta ? { ...meta, path, mtime, ...parseTurn(tail, st.size > n, mtime) } : null;
     if (cache.size > 200) cache.clear();
     cache.set(path, { key, value });
     return value;
@@ -138,9 +157,10 @@ export function recentRollouts(sessionsDir: string, since: number): CodexRollout
       if (!name.startsWith("rollout-") || !name.endsWith(".jsonl")) continue;
       if (++files > MAX_FILES) return out;
       const path = join(d, name);
-      try { if (statSync(path).mtimeMs < since) continue; } catch { continue; }
+      try { if (lastWrite(statSync(path)) < since) continue; } catch { continue; }
+      // ctime còn đổi khi chỉ đổi thuộc tính tệp: lọc lại theo giờ ghi thật của nội dung.
       const r = readCodexRollout(path);
-      if (r) out.push(r);
+      if (r && r.mtime >= since) out.push(r);
     }
   }
   return out;
