@@ -50,7 +50,7 @@
   },
   "dependencies": {
     "motion": "^15.0.3",
-    "qrcode-generator": "^1.5.2",
+    "qrcode-generator": "^2.0.4",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
