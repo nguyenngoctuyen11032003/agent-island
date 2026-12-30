@@ -14,6 +14,7 @@ vi.mock("../../src/main/settings-fragments/codex", () => ({ default: {} }));
 vi.mock("../../src/adapters/claude-cloud", () => ({ readCloudSessions: () => null, planCloud: () => ({ events: [], touch: [], titles: [], turns: [] }) }));
 vi.mock("../../src/adapters/codex-sessions", () => ({ codexHome: () => process.env.CODEX_HOME, codexRunning: async () => env.running }));
 
+import { readCodexRollout } from "../../src/adapters/codex-discover";
 import { discoverSessions } from "../../src/main/app/discover";
 import { SessionStore } from "../../src/main/store";
 
@@ -80,6 +81,32 @@ describe("tìm phiên Codex không cần hook", () => {
     rollout("luot", [ev("task_complete", now - 22_000), ev("task_started")]);
     await discoverSessions(now);
     expect(rows()).toEqual([["luot", "running"]]);
+  });
+  // App Codex trên Windows giữ rollout mở: nội dung vẫn được ghi nhưng mtime đứng ở lúc mở tệp.
+  // Dùng giờ thật vì ctime (dấu hiệu "vừa ghi" duy nhất của hệ điều hành) không đặt giả được.
+  it("mtime đứng yên: giao tiếp việc mới trong phiên đã xong vẫn chuyển sang đang chạy", async () => {
+    now = Date.now();
+    const opened = now - 20 * 60_000;
+    const first = [ev("task_started", now - 19 * 60_000), ev("task_complete", now - 7 * 60_000)];
+    s.apply({ sessionId: "tiep", type: "session_start", ts: opened, source: "codex" });
+    s.apply({ sessionId: "tiep", type: "prompt", ts: opened + 1, source: "codex" });
+    rollout("tiep", first, opened);
+    await discoverSessions(now);
+    expect(rows()).toEqual([["tiep", "done"]]);
+    rollout("tiep", [...first, ev("task_started")], opened);
+    await discoverSessions(now);
+    expect(rows()).toEqual([["tiep", "running"]]);
+  });
+  it("mtime đứng yên quá 4 giờ, mốc bắt đầu lượt đã trôi khỏi phần đuôi: vẫn đang chạy, không bị coi là im lặng", async () => {
+    now = Date.now();
+    const big = line("response_item", { type: "function_call_output", call_id: "c0", output: "x".repeat(300_000) }, now - 3000);
+    const after = line("response_item", { type: "message" }, now - 2000);
+    const f = rollout("dai", [ev("task_started", now - 60_000), big, after], now - 5 * 3600_000);
+    await discoverSessions(now);
+    expect(rows()).toEqual([["dai", "running"]]);
+    expect(readCodexRollout(f)!.mtime).toBe(now - 2000);
+    s.sweep(now + 1000);
+    expect(rows()).toEqual([["dai", "running"]]);
   });
   it("phiên bị kết thúc do im lặng sống lại khi rollout được ghi tiếp; phiên bạn đã xóa thì không", async () => {
     rollout("song", []);
